@@ -30,8 +30,10 @@ Onde mexer, dentro do `<script>` do arquivo (seção DADOS):
 - **`SCREENS`**: uma linha por pasta de `frontend/app/src/pages`:
   `[pasta, nome, "caminho:nível ..." (nível do App.tsx ou pub), "ids das rotas que chama"]`.
   A posição é calculada pela ordem (grade de 4 colunas).
-- **Telas Next** (`n_*`): lista logo abaixo. Quando uma página migrar para o
-  Next, inclua a pasta na máquina certa ou crie outra.
+- **`NEXT_SCREENS`** (`n_*`): uma linha por pasta de `frontend/app_nextjs/app`:
+  `[pasta, nome, "caminho:nível ..." (nível do requireUser no page.tsx: pub, 0 = só login, 1/2/5), "ids das rotas que chama", quantos page.tsx buscam com apiFetch]`.
+  Página nova no Next entra na pasta certa (ou numa linha nova) e também em
+  `frontend/app_nextjs/testes/rotas.ts`. O `n_server` (Servidor Next) fica fixo no topo da placa.
 - **`CTRLS`**: uma linha por arquivo de `backend/src/routes`:
   `[id, bairro, prefixo, nome, arquivo de rota, controllers, linhas, endpoints, portaria, bancos, externos, descrição]`.
   O bairro (`DIST`: equipe, fiscal, finan, atend, tv, rede) define a posição.

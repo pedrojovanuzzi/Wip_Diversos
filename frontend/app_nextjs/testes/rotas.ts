@@ -92,6 +92,7 @@ export const ROTAS: [string, Nivel][] = [
   // Equipe e ponto
   ["/TimeTracking/Admin", 5],
   ["/TimeTracking/Report", 5],
+  ["/TimeTracking/Report/Funcionarios", 5],
   ["/TimeTracking/Map", 5],
   ["/phone-location", 2],
   ["/grafico-instalacoes", 2],

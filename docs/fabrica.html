@@ -101,7 +101,7 @@ h1 { font: 800 2.2rem/.92 var(--f-display); text-transform: uppercase; letter-sp
 .pick select:hover { border-color: #5a5249; }
 
 /* minimapa e dica */
-.mini { position: fixed; z-index: 3; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 240px; aspect-ratio: 3200 / 1960; background: rgba(17, 15, 14, .94); border: 1px solid var(--panel-hi); border-radius: 4px; box-shadow: 0 10px 28px rgba(0, 0, 0, .5); cursor: crosshair; touch-action: none; }
+.mini { position: fixed; z-index: 3; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 240px; aspect-ratio: 3200 / 3060; background: rgba(17, 15, 14, .94); border: 1px solid var(--panel-hi); border-radius: 4px; box-shadow: 0 10px 28px rgba(0, 0, 0, .5); cursor: crosshair; touch-action: none; }
 .mini svg { display: block; width: 100%; height: 100%; }
 .maphint { position: fixed; z-index: 2; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 32px); font-size: .75rem; color: var(--ink-dim); background: rgba(17, 15, 14, .88); padding: 3px 10px; border-radius: 3px; pointer-events: none; white-space: nowrap; }
 @media (max-width: 1280px) { .maphint { display: none; } }
@@ -333,13 +333,13 @@ ol.steps li.err button { color: var(--bad); }
   </section>
 </aside>
 
-<div class="mini" id="mini" aria-hidden="true"><svg id="minisvg" viewBox="0 0 3200 1960" preserveAspectRatio="none"></svg></div>
+<div class="mini" id="mini" aria-hidden="true"><svg id="minisvg" viewBox="0 0 3200 3060" preserveAspectRatio="none"></svg></div>
 <div class="maphint">arraste para mover · roda do mouse ou pinça para zoom · clique numa máquina para rodar o pedido dela</div>
 
 <script>
 (() => {
 const REPO = "https://github.com/pedrojovanuzzi/Wip_Diversos/";
-const WORLD = { w: 3200, h: 1960 };
+const WORLD = { w: 3200, h: 3060 };
 const BUS_X = 880, CTRL_LANE = 1545, DB_LANE = 1255, OUT_LANE = 2870;
 
 /* ======================= DADOS ======================= */
@@ -407,40 +407,87 @@ SCREENS.forEach(([dir, name, paths, apis], i) => add("s_" + dir.toLowerCase(), {
   k: "screen", x: 130 + (i % 4) * 180, y: 170 + Math.floor(i / 4) * 115, tag: "pages/" + dir, name,
   paths: paths.split(" ").map(p => { const j = p.lastIndexOf(":"); return [p.slice(0, j), p.slice(j + 1)]; }),
   apis: apis ? apis.split(" ") : [], dir: "frontend/app/src/pages/" + dir,
-  desc: "Tela do app React (Create React App). Chama o backend com fetch/axios em process.env.REACT_APP_URL, mandando o token no header.",
+  desc: "Tela do app React (Create React App). Desde 03/12/2026 o nginx não serve mais o app/build: o site abre o Next. Chama o backend com fetch/axios em process.env.REACT_APP_URL, mandando o token no header.",
 }));
 
 // ---- Telas no Next.js (frontend/app_nextjs/app) ----
-// As 79 rotas do App.tsx antigo existem no Next. Parte foi portada à mão (pasta
-// da rota); o resto é cópia do React em app/_telas, carregada só no navegador.
-[
-  ["n_auth", "Início · equipe", "app/auth, app/page.tsx, Create, auditoria, arquivos, TimeTracking, phone-location, grafico-instalacoes", "c_auth c_backup c_auditoria c_files c_timetracking c_phone c_chamados"],
-  ["n_fiscal", "Notas fiscais", "app/NFSE (+ ServicosAdicionais), nfe/comodato, NfeComodato, Nfcom (+ Buscar, DeclaracaoQuitacao, DeclaracoesQuitacao), BuscarNfe, BuscarNfseGerada, GerarNotaDeServicoIndependente, Prefeitura", "c_nfse c_nfe c_nfcom c_prefeitura"],
-  ["n_pix", "Pix · cobrança", "app/Pix (Admin, automatico, automaticoAdmin, findPaid, [tipo], Cancelar/Cobranca), mensalidades (+ relatorio, [login]), calculadora-debitos, codef", "c_pix c_mensalidades c_codef"],
-  ["n_licencas", "Licenças", "app/licencas", "c_licenca"],
-  ["n_whats", "WhatsApp · atendimento", "app/Whatsapp (+ [id]), (marketing)/whatsapp/broadcast, whatsapp-teste, solicitacoes-servico, servicos/links, s/[token], chamados/ficha-tecnica (+ nova), ZapSignConfig, zapsign-config, zapsign-teste", "c_whatsapp c_watest c_solic c_servlink c_ficha c_zapsign c_zaptpl"],
-  ["n_feedback", "Feedback", "app/feedback/Opnion, feedbackCreate, feedback/[technician]/[id]", "c_feedback"],
-  ["n_infra", "Rede · logs", "app/Onu, PowerDns, Pm2Logs, ServerLogs, LogViewer, ClientAnalytics (+ Logs, Servidores, SemQueue, Consumo, Monitor/[id]), DDDOS, ClientLogsSearch", "c_onu c_powerdns c_pm2 c_serverlogs c_analytics c_servidor c_dos"],
-  ["n_tv", "TV · câmeras · totem", "app/tv-wip, SerContratos, Streaming, Cameras/Admin, Cameras/Setup/[uuid], WatchTv/Conta/[token], TokenAutoAtendimento (+ pagar-fatura, criar-chamado, fazer-cadastro), doc/[fileName]", "c_tvwip c_sercontratos c_streaming c_cameras c_watchconta c_token c_totem"],
-].forEach(([id, name, dirs, apis], i) => add(id, {
-  k: "next", x: 130 + (i % 4) * 180, y: 1350 + Math.floor(i / 4) * 100, tag: "app_nextjs", name, apis: apis.split(" "),
-  dir: "frontend/app_nextjs/app",
-  desc: "Next.js 15 (App Router, porta 3001). Todas as rotas do app React já existem aqui, com a mesma URL e o mesmo nível. Cada tela tem um page.tsx (servidor: confere o nível e busca no backend o que a tela mostra ao abrir) e um Client (navegador: recebe os dados por props e faz as ações com axios). Pastas: " + dirs + ".",
-  files: [["frontend/app_nextjs/MIGRATION_INSTRUCTIONS.md", 0, "como a migração está organizada"], ["frontend/app_nextjs/lib/api.ts", 0, "apiFetch (busca no servidor)"], ["frontend/app_nextjs/scripts/checar-origem.mjs", 0, "telas atrasadas em relação ao React"]],
-}));
+// Uma linha por pasta de app/ ("" = o app/page.tsx da raiz):
+// [pasta, nome, "caminho:nível ..." (nível do requireUser no page.tsx: pub, 0 = só login, 1/2/5), "ids das rotas que chama", quantos page.tsx buscam no servidor (apiFetch)]
+// Todas as rotas do React existem aqui, com a mesma URL e o mesmo nível. A posição é calculada pela ordem (grade de 4 colunas).
+add("n_server", { k: "core", x: 670, y: 1325, tag: "porta 3001", name: "Servidor Next", links: ["gate"],
+  desc: "O servidor do Next.js 15 (App Router), processo 'nextjs' no PM2. É o que o nginx serve em / desde 03/12/2026 (/api e /stream continuam indo para o backend e o MediaMTX). Não é um segundo backend: não tem banco nem regra de negócio. Ele roda os page.tsx (conferem o login pelo cookie com /auth/validate e buscam no Express, com apiFetch, o que a tela mostra ao abrir) e o login (loginAction grava o token num cookie). O navegador recebe a página já com os dados; os botões e formulários (arquivos Client, \"use client\") chamam o Express direto com axios. Toda busca passa pela mesma portaria do Express. O app/loading.tsx aparece na hora enquanto o page.tsx busca, e o app/error.tsx mostra a tela de erro (com Tentar de novo) se um page.tsx falhar sem tratar.",
+  files: [["frontend/app_nextjs/lib/api.ts", 17, "apiFetch (busca no servidor)"], ["frontend/app_nextjs/lib/auth.ts", 35, "getUser / requireUser"], ["frontend/app_nextjs/app/auth/login/actions.ts", 13, "loginAction"], ["frontend/app_nextjs/app/loading.tsx", 0, "loading.tsx (carregando de todas as telas)"], ["frontend/app_nextjs/app/error.tsx", 0, "error.tsx (erro de todas as telas)"], ["frontend/app_nextjs/MIGRATION_INSTRUCTIONS.md", 0, "como a migração está organizada"], ["frontend/app_nextjs/scripts/checar-origem.mjs", 0, "telas atrasadas em relação ao React"]] });
+const NEXT_SCREENS = [
+  ["", "Início", "/:1", "c_home c_backup", 0],
+  ["auth", "Login", "/auth/login:pub", "c_auth", 0],
+  ["Create", "Usuários", "/Create:5", "c_auth", 1],
+  ["auditoria", "Auditoria", "/auditoria:5", "c_auditoria", 1],
+  ["NFSE", "NFS-e", "/NFSE:2 /NFSE/ServicosAdicionais:2", "c_nfse", 2],
+  ["BuscarNfseGerada", "Buscar NFS-e", "/BuscarNfseGerada:2", "c_nfse", 0],
+  ["GerarNotaDeServicoIndependente", "NFS-e avulsa", "/GerarNotaDeServicoIndependente:2", "c_nfse", 0],
+  ["nfe", "NF-e comodato", "/nfe/comodato:2", "c_nfe", 0],
+  ["NfeComodato", "NF-e comodato (atalho)", "/NfeComodato:2", "c_nfe", 0],
+  ["BuscarNfe", "Buscar NF-e", "/BuscarNfe:2", "c_nfe", 0],
+  ["Nfcom", "NFCom", "/Nfcom:2 /Nfcom/Buscar:1 /Nfcom/DeclaracaoQuitacao:2 /Nfcom/DeclaracoesQuitacao:2", "c_nfcom c_nfse", 4],
+  ["Prefeitura", "Login Prefeitura", "/Prefeitura/Login:pub /Prefeitura/CodeOtp:pub", "c_prefeitura", 0],
+  ["Pix", "Pix", "/Pix:2 /Pix/automatico:2 /Pix/findPaid:2 /Pix/[tipo]:2 /Pix/Cancelar/Cobranca:2 /Pix/Admin:5 /Pix/automaticoAdmin:5", "c_pix", 0],
+  ["calculadora-debitos", "Calculadora de débitos", "/calculadora-debitos:2", "", 0],
+  ["TokenAutoAtendimento", "Totem autoatendimento", "/TokenAutoAtendimento:pub /TokenAutoAtendimento/pagar-fatura:pub /TokenAutoAtendimento/criar-chamado:pub /TokenAutoAtendimento/fazer-cadastro:pub", "c_token c_totem", 0],
+  ["licencas", "Licenças", "/licencas:5", "c_licenca", 1],
+  ["codef", "Codef", "/codef:5", "c_codef", 1],
+  ["mensalidades", "Mensalidades (MK-Auth)", "/mensalidades:2 /mensalidades/[login]:2 /mensalidades/relatorio:5", "c_mensalidades", 3],
+  ["Whatsapp", "Chat WhatsApp", "/Whatsapp:2 /Whatsapp/[id]:2", "c_whatsapp", 0],
+  ["(marketing)", "Disparo em massa", "/whatsapp/broadcast:5", "c_whatsapp", 0],
+  ["whatsapp-teste", "Teste do robô", "/whatsapp-teste:0", "c_watest", 1],
+  ["ZapSignConfig", "ZapSign", "/ZapSignConfig:2", "c_zaptpl", 0],
+  ["zapsign-config", "ZapSign (admin)", "/zapsign-config:5", "c_zaptpl", 0],
+  ["zapsign-teste", "Teste ZapSign", "/zapsign-teste:0", "c_zapsign", 0],
+  ["solicitacoes-servico", "Solicitações", "/solicitacoes-servico:2", "c_solic c_servlink c_sercontratos", 1],
+  ["servicos", "Links de serviço", "/servicos/links:2", "c_servlink", 1],
+  ["s", "Link do cliente", "/s/[token]:pub", "c_servlink", 1],
+  ["grafico-instalacoes", "Gráfico instalações", "/grafico-instalacoes:2", "c_chamados", 1],
+  ["chamados", "Ficha técnica", "/chamados/ficha-tecnica:0 /chamados/ficha-tecnica/nova:0", "c_ficha c_analytics", 1],
+  ["feedback", "Feedback (cliente)", "/feedback/Opnion:pub /feedback/[technician]/[id]:pub", "c_feedback", 2],
+  ["feedbackCreate", "Criar feedback", "/feedbackCreate:2", "c_feedback c_timetracking", 1],
+  ["ClientAnalytics", "Análise de clientes", "/ClientAnalytics:2 /ClientAnalytics/Logs:2 /ClientAnalytics/Consumo:2 /ClientAnalytics/SemQueue:2 /ClientAnalytics/Monitor/[id]:2 /ClientAnalytics/Servidores:5", "c_analytics c_servidor", 2],
+  ["DDDOS", "Monitor DDoS", "/DDDOS:2", "c_dos", 1],
+  ["ServerLogs", "Logs do servidor", "/ServerLogs:2", "c_serverlogs", 1],
+  ["ClientLogsSearch", "Busca em logs", "/ClientLogsSearch:2", "c_serverlogs", 1],
+  ["LogViewer", "Visualizar log", "/LogViewer:2", "c_serverlogs", 0],
+  ["Pm2Logs", "Logs PM2", "/Pm2Logs:5", "c_pm2", 0],
+  ["Onu", "ONU", "/Onu:2 /Onu/AutorizarOnu:2 /Onu/DesautorizarOnu:2 /Onu/Settings:5", "c_onu", 0],
+  ["PowerDns", "PowerDNS", "/PowerDns:2", "c_powerdns", 0],
+  ["tv-wip", "TV WIP", "/tv-wip:2", "c_tvwip", 1],
+  ["SerContratos", "Contratos", "/SerContratos:0", "c_sercontratos c_cameras", 1],
+  ["Streaming", "Streaming", "/Streaming:0", "c_streaming", 1],
+  ["Cameras", "Câmeras", "/Cameras/Admin:5 /Cameras/Setup/[uuid]:pub", "c_cameras", 2],
+  ["WatchTv", "Conta Watch TV", "/WatchTv/Conta/[token]:pub", "c_watchconta", 1],
+  ["TimeTracking", "Ponto eletrônico", "/TimeTracking/ClockIn:pub /TimeTracking/Admin:5 /TimeTracking/Map:5 /TimeTracking/Report:5 /TimeTracking/Report/Funcionarios:5", "c_timetracking", 5],
+  ["phone-location", "Localização técnicos", "/phone-location:2", "c_phone", 1],
+  ["arquivos", "Arquivos", "/arquivos:2", "c_files", 1],
+  ["doc", "Visualizar PDF", "/doc/[fileName]:pub", "", 0],
+];
+NEXT_SCREENS.forEach(([dir, name, paths, apis, srv], i) => {
+  const ps = paths.split(" ").map(p => { const j = p.lastIndexOf(":"); return [p.slice(0, j), p.slice(j + 1)]; });
+  add("n_" + (dir.replace(/-/g, "_").replace(/[^a-z0-9_]/gi, "").toLowerCase() || "inicio"), {
+    k: "next", x: 130 + (i % 4) * 180, y: 1440 + Math.floor(i / 4) * 100, tag: "app/" + (dir || "page.tsx"), name, next: true,
+    paths: ps, apis: apis ? apis.split(" ") : [], dir: "frontend/app_nextjs/app" + (dir ? "/" + dir : ""),
+    desc: "Tela do Next.js. " + (srv ? srv + " de " + ps.length + (ps.length > 1 ? " páginas buscam" : " página busca") + " os dados no servidor (page.tsx com apiFetch) e chegam prontas ao navegador; " : "O page.tsx só confere o login e o nível; ") + "as ações da tela (arquivo Client) chamam o Express direto com axios. O Servidor Next (porta 3001) fica entre o navegador e o Express.",
+  });
+});
 
 // ---- Outros clientes e entradas externas ----
-add("app_loc", { k: "app", x: 130, y: 1680, tag: "Localizacao_app", name: "App de localização", apis: ["c_phone"],
+add("app_loc", { k: "app", x: 130, y: 2780, tag: "Localizacao_app", name: "App de localização", apis: ["c_phone"],
   desc: "App React Native (Expo) que o técnico instala. Manda a posição em segundo plano para /api/phone-location/position, mesmo com o app fechado.",
   files: [["backend/Localizacao_app/src/backgroundTask.ts", 12, "tarefa em 2º plano"], ["backend/Localizacao_app/src/api.ts", 24, "envio"]] });
-add("hotspot", { k: "app", x: 310, y: 1680, tag: "frontend/app/hotspot", name: "Hotspot MikroTik", apis: [],
+add("hotspot", { k: "app", x: 310, y: 2780, tag: "frontend/app/hotspot", name: "Hotspot MikroTik", apis: [],
   desc: "Páginas HTML de login do hotspot (login, status, logout...), servidas pelo próprio roteador MikroTik. Não passam pelo backend.",
   files: [["frontend/app/hotspot/login.html", 0, "login.html"]] });
-add("in_meta", { k: "dock", x: 490, y: 1680, tag: "Meta", name: "WhatsApp (entrada)", apis: ["c_wahook"],
+add("in_meta", { k: "dock", x: 490, y: 2780, tag: "Meta", name: "WhatsApp (entrada)", apis: ["c_wahook"],
   desc: "A Meta (WhatsApp Cloud API) chama o webhook sempre que um cliente manda mensagem." });
-add("in_efi", { k: "dock", x: 670, y: 1680, tag: "Efí", name: "Banco Efí (entrada)", apis: ["c_pix", "c_mensalidades"],
+add("in_efi", { k: "dock", x: 670, y: 2780, tag: "Efí", name: "Banco Efí (entrada)", apis: ["c_pix", "c_mensalidades"],
   desc: "A Efí avisa por webhook quando um Pix é pago, uma recorrência do Pix Automático muda ou um bolix da tela Mensalidades é pago." });
-add("in_watch", { k: "dock", x: 490, y: 1800, tag: "Watch Brasil", name: "Watch (retorno)", apis: ["c_watch"],
+add("in_watch", { k: "dock", x: 490, y: 2900, tag: "Watch Brasil", name: "Watch (retorno)", apis: ["c_watch"],
   desc: "Depois do login na Watch Brasil, o navegador do cliente volta para /api/watchbrasil/redirect." });
 
 // ---- Núcleo e portaria ----
@@ -579,13 +626,13 @@ add("pdns", { k: "db", x: 2730, y: 1400, tag: "createDns.ts", name: "Banco do Po
   ["t_onu", "extract_onu.py", "Extrator de ONUs", "Script Python na raiz: lê uma lista de ONUs exportada da OLT e gera um UPDATE em SQL.", [["extract_onu.py", 0, "extract_onu.py"]], ["mkauth"]],
   ["t_cc", "CodeCharta", "Mapa CodeCharta", "backend.cc.json.gz: a 'cidade' do código (tamanho e complexidade de cada arquivo). Abra em codecharta.com.", [["backend.cc.json.gz", 0, "backend.cc.json.gz"]], []],
   ["t_split", "mkauth-addons/split_efi", "Addon Split", "Addon PHP instalado no próprio servidor do MK-Auth (não roda no backend). Perfis por banco (Efí pronto; Sicoob em construção em provedores/). Os clientes são escolhidos à mão na tela e passam para uma conta 'fat' própria do perfil; o cron de 5 em 5 min registra cada título novo no banco já com repasse (split): a soma dos serviços adicionais do título (linhas 'Valor adicional: …' do sis_mlanc) vai inteira para a conta do parceiro e a mensalidade fica na conta que emite. O retorno.php dá a baixa. mkauth-addons/deploy-vm.ps1 manda e instala na VM de teste com um comando.", [["mkauth-addons/split_efi/README.md", 0, "README"], ["mkauth-addons/deploy-vm.ps1", 0, "deploy-vm.ps1"], ["mkauth-addons/split_efi/lib.php", 0, "lib.php"], ["mkauth-addons/split_efi/provedores/efi.php", 0, "provedor Efí"], ["mkauth-addons/split_efi/provedores/sicoob.php", 0, "provedor Sicoob"], ["mkauth-addons/split_efi/retorno.php", 0, "retorno.php"]], ["mkauth", "out_efi"]],
-  ["t_pw", "playwright", "Testes das páginas", "npm run test:paginas (frontend/app_nextjs): abre as 79 rotas do Next num Chrome de verdade contra um backend de mentira (testes/mock) e reprova página que quebra, dá erro de hydration, manda para o login sem motivo ou chama rota da API sem mock. Também testa a portaria por nível.", [["frontend/app_nextjs/testes/LEIAME.md", 0, "como usar"], ["frontend/app_nextjs/testes/mock/respostas.mjs", 0, "respostas do mock"], ["frontend/app_nextjs/testes/rotas.ts", 0, "páginas testadas"]], ["n_auth", "n_fiscal", "n_pix", "n_whats", "n_infra", "n_tv"]],
+  ["t_pw", "playwright", "Testes das páginas", "npm run test:paginas (frontend/app_nextjs): abre as rotas do Next (testes/rotas.ts) num Chrome de verdade contra um backend de mentira (testes/mock) e reprova página que quebra, dá erro de hydration, manda para o login sem motivo ou chama rota da API sem mock. Também testa a portaria por nível.", [["frontend/app_nextjs/testes/LEIAME.md", 0, "como usar"], ["frontend/app_nextjs/testes/mock/respostas.mjs", 0, "respostas do mock"], ["frontend/app_nextjs/testes/rotas.ts", 0, "páginas testadas"]], ["n_server"]],
 ].forEach(([id, tag, name, desc, files, links], i) => add(id, { k: "tool", x: 1110 + (i % 2) * 240, y: 1300 + Math.floor(i / 2) * 120, tag, name, desc, files, links }));
 
 const PLATES = [
   [40, 80, 760, 1110, "Frontend React", "frontend/app · 36 pastas de tela"],
-  [40, 1250, 760, 260, "Frontend Next.js", "frontend/app_nextjs · as 79 rotas"],
-  [40, 1570, 760, 320, "Outros clientes e entradas", "app de celular, hotspot e webhooks"],
+  [40, 1250, 760, 1400, "Frontend Next.js", "frontend/app_nextjs · 48 pastas, 80 páginas"],
+  [40, 2670, 760, 320, "Outros clientes e entradas", "app de celular, hotspot e webhooks"],
   [970, 540, 520, 560, "Portaria", "backend/src/app.ts + middleware/"],
   [970, 1200, 520, 570, "Ferramentas", "fora do caminho das requisições"],
   [1580, 80, 400, 380, "Equipe e acesso", ""],
@@ -791,8 +838,8 @@ PLATES.forEach(([x, y, w, h, t, sub]) => {
   if (sub) { const st = el("text", { x: x + 18, y: y + h - 16, class: "sub" }, g); st.textContent = sub; }
 });
 // barramento principal (decorativo): onde todas as telas descem até o portão, com faixa de segurança pintada
-for (let i = -1; i <= 1; i++) el("path", { class: "bus", d: `M${BUS_X + i * 14} 140V1860` }, gPlates);
-for (const s of [-34, 34]) el("path", { class: "lane", d: `M${BUS_X + s} 140V1860` }, gPlates);
+for (let i = -1; i <= 1; i++) el("path", { class: "bus", d: `M${BUS_X + i * 14} 140V${WORLD.h - 100}` }, gPlates);
+for (const s of [-34, 34]) el("path", { class: "lane", d: `M${BUS_X + s} 140V${WORLD.h - 100}` }, gPlates);
 
 const gBelts = el("g", {}, svg), gDyn = el("g", { class: "dyn" }, svg), gSigns = el("g", {}, svg), gMach = el("g", {}, svg), gItem = el("g", {}, svg);
 // placa com o nome de cada setor, por cima das esteiras para nenhuma linha cortar o texto
@@ -874,7 +921,7 @@ const LV = { "PÚB": "#6fbf72", AUTH: "#d9a62c", N1: "#7fa8e0", N2: "#7fa8e0", N
 function levelOf(id) {
   const m = M[id];
   if (m.k === "ctrl") { const l = (m.guard.match(/nível (\d)/) || [])[1]; return l ? "N" + l : /AuthGuard/.test(m.guard) ? "AUTH" : "PÚB"; }
-  if (m.paths) { const lv = m.paths.map(p => p[1]); return lv.includes("pub") ? "PÚB" : "N" + Math.min(...lv.map(Number)); }
+  if (m.paths) { const lv = m.paths.map(p => p[1]); if (lv.includes("pub")) return "PÚB"; const n = Math.min(...lv.map(Number)); return n ? "N" + n : "AUTH"; }
   return null;
 }
 function lvBadge(g, lv, x, y, end) {
@@ -1107,7 +1154,7 @@ function buildMissions() {
   const count = k => Object.keys(M).filter(id => M[id].k === k).length;
   [["rotas no backend", CTRLS.length], ["endpoints", CTRLS.reduce((s, c) => s + c[7], 0)],
    ["linhas de controller", CTRLS.reduce((s, c) => s + c[6], 0).toLocaleString("pt-BR")], ["telas React", SCREENS.length],
-   ["grupos no Next", count("next")], ["bancos", count("db")], ["serviços externos", count("out")], ["horários no relógio", M.cron.files.length]]
+   ["telas Next", NEXT_SCREENS.length], ["bancos", count("db")], ["serviços externos", count("out")], ["horários no relógio", M.cron.files.length]]
     .forEach(([t, v]) => { const d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = t; dd.textContent = v; d.append(dt, dd); $("counters").appendChild(d); });
   // legenda dos tipos de máquina: clicar destaca todas daquele tipo
   for (const k in KIND) {
@@ -1343,11 +1390,11 @@ function inspect(id, fromStep) {
     if (users.length) { lbl("Telas que chamam"); chipRow(users, bx); }
   }
   if (m.paths) {
-    lbl("Endereços da tela (nível exigido no App.tsx)");
+    lbl(m.next ? "Endereços da tela (nível exigido no page.tsx)" : "Endereços da tela (nível exigido no App.tsx)");
     const ul = document.createElement("ul"); ul.className = "paths";
     m.paths.forEach(([pth, lv]) => {
-      const li = document.createElement("li"), b = document.createElement("span"), t = lv === "pub" ? "PÚB" : "N" + lv;
-      b.className = "lv"; b.style.setProperty("--c", LV[t] || "#a69e8f"); b.textContent = t; b.title = lv === "pub" ? "sem login" : "nível " + lv;
+      const li = document.createElement("li"), b = document.createElement("span"), t = lv === "pub" ? "PÚB" : lv === "0" ? "AUTH" : "N" + lv;
+      b.className = "lv"; b.style.setProperty("--c", LV[t] || "#a69e8f"); b.textContent = t; b.title = lv === "pub" ? "sem login" : lv === "0" ? "só login, qualquer nível" : "nível " + lv;
       li.append(b, pth); ul.appendChild(li);
     });
     bx.appendChild(ul);
