@@ -63,6 +63,7 @@ import { TimeClock } from "./pages/TimeTracking/TimeClock";
 import { EmployeeManager } from "./pages/TimeTracking/Admin/EmployeeManager";
 import { TimeTrackingMap } from "./pages/TimeTracking/TimeTrackingMap";
 import { MonthlyReport } from "./pages/TimeTracking/Reports/MonthlyReport";
+import { EmployeeListReport } from "./pages/TimeTracking/Reports/EmployeeListReport";
 import { EnviarMensagem } from "./pages/Marketing/EnviarMensagem";
 import { GerenciarLicencas } from "./pages/Licencas/GerenciarLicencas";
 import { GraficoInstalacoes } from "./pages/Chamados/GraficoInstalacoes";
@@ -775,6 +776,16 @@ function App() {
             element={
               user?.token && user.permission >= 5 ? (
                 <MonthlyReport />
+              ) : (
+                <Navigate to="/auth/login" />
+              )
+            }
+          />
+          <Route
+            path="/TimeTracking/Report/Funcionarios"
+            element={
+              user?.token && user.permission >= 5 ? (
+                <EmployeeListReport />
               ) : (
                 <Navigate to="/auth/login" />
               )

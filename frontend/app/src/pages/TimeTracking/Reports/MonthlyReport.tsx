@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { useReactToPrint } from "react-to-print";
 import moment from "moment";
+import { Link } from "react-router-dom";
 import { AiOutlinePrinter } from "react-icons/ai";
 import { NavBar } from "../../../components/navbar/NavBar";
 import { SignatureModal } from "../../../components/SignatureModal";
@@ -622,6 +623,12 @@ export const MonthlyReport = () => {
             >
               <AiOutlinePrinter /> Imprimir / PDF
             </button>
+            <Link
+              to="/TimeTracking/Report/Funcionarios"
+              className="bg-gray-700 text-white px-4 py-2 rounded hover:bg-gray-800"
+            >
+              Lista de funcionários (PDF)
+            </Link>
           </div>
         </div>
 

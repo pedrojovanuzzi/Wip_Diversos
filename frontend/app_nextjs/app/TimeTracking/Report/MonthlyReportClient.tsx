@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { useReactToPrint } from "react-to-print";
 import moment from "moment";
+import Link from "next/link";
 import { AiOutlinePrinter } from "react-icons/ai";
 import NavBar from "@/components/NavBar";
 // A assinatura usa canvas: só no navegador.
@@ -641,6 +642,12 @@ export default function MonthlyReportClient({
             >
               <AiOutlinePrinter /> Imprimir / PDF
             </button>
+            <Link
+              href="/TimeTracking/Report/Funcionarios"
+              className="bg-gray-700 text-white px-4 py-2 rounded hover:bg-gray-800"
+            >
+              Lista de funcionários (PDF)
+            </Link>
           </div>
         </div>
 
