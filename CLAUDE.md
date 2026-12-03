@@ -9,6 +9,27 @@ continuarem sincronizadas. Isso vale para tela nova, componente, campo,
 botão, chamada de API, regra de permissão, correção de bug e ajuste visual.
 Se a página ainda não existir no Next, avise em vez de pular em silêncio.
 
+## Documentação da API (Swagger / `docs/openapi.json`)
+
+`docs/openapi.json` é a especificação OpenAPI do backend, **gerada do código**
+por `backend/src/docs/openapi.ts` (prefixos do `app.ts` + cada rota de
+`routes/*.ts`, com a portaria, uploads, parâmetros e o comentário acima da
+rota). Com `API_DOCS=true` no `.env` o backend mostra o Swagger UI em
+`/api/docs` (nunca em produção: a página não tem login).
+
+**Sempre que criar, alterar, renomear ou remover rota, middleware de portaria
+ou prefixo no `app.ts`, atualize a documentação na mesma tarefa:**
+
+1. Escreva um comentário acima de cada rota nova dizendo o que ela faz (e, se
+   for pública, por quê). Ele vira a descrição no Swagger.
+2. Rode `npm run docs:openapi` (em `backend/`) e inclua o `docs/openapi.json`
+   gerado na mudança.
+3. Confira no fim com `npm run docs:openapi:check`.
+4. Middleware de portaria novo precisa ser ensinado ao gerador (em
+   `middlewareImportado` ou `classificar`, no `openapi.ts`, e no
+   `securitySchemes` se for outra credencial). Se não, a rota aparece com
+   "passa também por <nome>" em vez do nível certo: confira isso na saída.
+
 ## Mapa da fábrica (`docs/fabrica.html`)
 
 `docs/fabrica.html` é um mapa interativo do repositório inteiro: telas do
@@ -62,3 +83,5 @@ textos fixos da trilha de estudo e do glossário continuam manuais.
 As esteiras são desenhadas sozinhas a partir de `apis`, `dbs`, `ext`, `links`
 e dos passos dos pedidos. Ao mexer em posições fixas, não sobreponha máquinas
 nem placas. No fim, rode `node --check` no conteúdo do `<script>`.
+
+

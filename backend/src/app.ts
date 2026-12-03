@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import cron from "node-cron";
+import { montarDocumentacao } from "./docs/swagger";
 
 // Routes
 import Auth from "./routes/Auth.Routes";
@@ -127,6 +128,8 @@ export class App {
     this.server.use("/api/codef", CodefRoutes);
     this.server.use("/api/auditoria", AuditoriaRoutes);
     this.server.use("/api/mensalidades", MensalidadesRoutes);
+    // Swagger UI em /api/docs, gerado do código das rotas (só com API_DOCS=true).
+    if (process.env.API_DOCS === "true") montarDocumentacao(this.server);
   }
 
   private agendarBackup() {

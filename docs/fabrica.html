@@ -493,10 +493,10 @@ add("in_watch", { k: "dock", x: 490, y: 2900, tag: "Watch Brasil", name: "Watch 
 // ---- Núcleo e portaria ----
 add("gate", { k: "core", x: 1050, y: 1000, tag: "app.ts", name: "Portão Express",
   desc: "server.ts sobe o Express na porta 3000. Toda requisição passa por cors, express.json, urlencoded e auditoriaMiddleware (grava criar/editar/remover de usuário logado em audit_logs). O 'trust proxy' faz req.ip ser o IP real visto pelo nginx.",
-  files: [["server.ts", 24, "listen(3000)"], ["app.ts", 76, "middleware()"], ["utils/auditoria.ts", 173, "auditoriaMiddleware"]] });
+  files: [["server.ts", 24, "listen(3000)"], ["app.ts", 82, "middleware()"], ["utils/auditoria.ts", 173, "auditoriaMiddleware"]] });
 add("router", { k: "core", x: 1210, y: 1000, tag: "app.ts", name: "Roteador 40 rotas",
   desc: "router() liga cada prefixo /api/... a um arquivo em routes/. Cada rota é uma máquina no bairro à direita.",
-  files: [["app.ts", 84, "router()"]] });
+  files: [["app.ts", 90, "router()"]] });
 add("limiter", { k: "guard", x: 1390, y: 640, tag: "rate-limit", name: "Contador de tentativas",
   desc: "express-rate-limit só na rota de login: 10 senhas erradas por IP a cada 15 minutos. Login certo não conta, para não travar o escritório inteiro saindo pelo mesmo IP.",
   files: [["routes/Auth.Routes.ts", 20, "loginLimiter"]] });
@@ -579,7 +579,7 @@ add("jobs", { k: "worker", x: 2535, y: 800, tag: "tabela Jobs", name: "Produçã
   files: [["controller/NFSE.ts", 547, "processarGeracaoNfseJob"], ["entities/Jobs.ts", 0, "Jobs"]] });
 add("cron", { k: "clock", x: 2725, y: 800, tag: "node-cron", name: "Relógio", links: ["c_backup", "c_pix", "c_licenca", "c_tvwip", "c_sercontratos", "c_mensalidades"],
   desc: "Agendado no app.ts: 03:00 todo dia, backup. 03:00 do dia 1º, cobranças do Pix Automático. 03:15 todo dia, mensalidades de licença. 03:20 todo dia, recalcula a tabela clientes_watchtv pelo MK-Auth (1 = tem a Watch TV, pelo contrato ou pelo plano combo), sem mexer no que o atendente marcou à mão. 04:00 todo dia, conferência do Pix Automático. E no TvWipService: 03:10 todo dia, varredura da TV WIP (fuso de São Paulo). Pix, licenças, TV WIP e Watch TV também rodam quando o servidor sobe, para recuperar o que se perdeu com a máquina desligada. A cada 5 minutos confere na Efí os bolix pagos e dá baixa (services/BolixEfi.ts conferirPagamentosNaEfi). A cada 5 minutos também confere os lembretes de boleto por e-mail e roda as etapas que chegaram no horário (services/MensalidadesLembretes.ts). A cada minuto, com a engrenagem da tela Mensalidades ligada, gera o bolix da Efí das mensalidades em aberto que ainda não têm (services/MensalidadesAutomacao.ts).",
-  files: [["app.ts", 130, "backup 03:00"], ["app.ts", 147, "Pix dia 1º"], ["services/TvWipService.ts", 88, "TV WIP 03:10"], ["app.ts", 210, "licenças 03:15"], ["app.ts", 232, "Watch TV 03:20"], ["app.ts", 161, "conferência 04:00"], ["services/MensalidadesAutomacao.ts", 340, "bolix a cada minuto"]] });
+  files: [["app.ts", 137, "backup 03:00"], ["app.ts", 154, "Pix dia 1º"], ["services/TvWipService.ts", 88, "TV WIP 03:10"], ["app.ts", 215, "licenças 03:15"], ["app.ts", 237, "Watch TV 03:20"], ["app.ts", 166, "conferência 04:00"], ["services/MensalidadesAutomacao.ts", 340, "bolix a cada minuto"]] });
 add("services", { k: "clock", x: 2535, y: 910, tag: "server.ts", name: "Serviços contínuos", links: ["c_analytics", "c_streaming", "c_tvwip", "c_cameras"],
   desc: "Ligados assim que o servidor sobe: ClientMonitorService (retoma monitoramentos e mede a cada tick), StreamingTesteService (timer que encerra testes da Watch TV vencidos) e TvWipService (agenda a varredura das 03:10). Quando o banco das câmeras conecta, os planos de gravação são carregados e relidos de tempos em tempos (setInterval), para uma mudança de plano valer sem reiniciar.",
   files: [["server.ts", 27, "start()"], ["services/ClientMonitorService.ts", 82, "tick"], ["services/StreamingTesteService.ts", 28, "timer"], ["config/cameraStoragePlans.ts", 112, "releitura dos planos"]] });
@@ -627,6 +627,7 @@ add("pdns", { k: "db", x: 2730, y: 1400, tag: "createDns.ts", name: "Banco do Po
   ["t_cc", "CodeCharta", "Mapa CodeCharta", "backend.cc.json.gz: a 'cidade' do código (tamanho e complexidade de cada arquivo). Abra em codecharta.com.", [["backend.cc.json.gz", 0, "backend.cc.json.gz"]], []],
   ["t_split", "mkauth-addons/split_efi", "Addon Split", "Addon PHP instalado no próprio servidor do MK-Auth (não roda no backend). Perfis por banco (Efí pronto; Sicoob em construção em provedores/). Os clientes são escolhidos à mão na tela e passam para uma conta 'fat' própria do perfil; o cron de 5 em 5 min registra cada título novo no banco já com repasse (split): a soma dos serviços adicionais do título (linhas 'Valor adicional: …' do sis_mlanc) vai inteira para a conta do parceiro e a mensalidade fica na conta que emite. O retorno.php dá a baixa. mkauth-addons/deploy-vm.ps1 manda e instala na VM de teste com um comando.", [["mkauth-addons/split_efi/README.md", 0, "README"], ["mkauth-addons/deploy-vm.ps1", 0, "deploy-vm.ps1"], ["mkauth-addons/split_efi/lib.php", 0, "lib.php"], ["mkauth-addons/split_efi/provedores/efi.php", 0, "provedor Efí"], ["mkauth-addons/split_efi/provedores/sicoob.php", 0, "provedor Sicoob"], ["mkauth-addons/split_efi/retorno.php", 0, "retorno.php"]], ["mkauth", "out_efi"]],
   ["t_pw", "playwright", "Testes das páginas", "npm run test:paginas (frontend/app_nextjs): abre as rotas do Next (testes/rotas.ts) num Chrome de verdade contra um backend de mentira (testes/mock) e reprova página que quebra, dá erro de hydration, manda para o login sem motivo ou chama rota da API sem mock. Também testa a portaria por nível.", [["frontend/app_nextjs/testes/LEIAME.md", 0, "como usar"], ["frontend/app_nextjs/testes/mock/respostas.mjs", 0, "respostas do mock"], ["frontend/app_nextjs/testes/rotas.ts", 0, "páginas testadas"]], ["n_server"]],
+  ["t_openapi", "OpenAPI · Swagger", "Documentação da API", "Gerada do código, sem anotação: o gerador (src/docs/openapi.ts) lê os prefixos do app.ts e cada rota de routes/*.ts com a portaria (AuthGuard, protegido(n), somenteAdmin, chave do app, token da TV WIP, assinatura da Meta), uploads, limites de tentativas e o comentário acima da rota. npm run docs:openapi grava docs/openapi.json (importa no Postman/Insomnia); npm run docs:openapi:check falha se estiver desatualizado. Com API_DOCS=true no .env o backend mostra o Swagger UI em /api/docs (desligado em produção: a página não tem login). Corpo e resposta de cada rota não aparecem: o código não declara esquema.", [["backend/src/docs/openapi.ts", 0, "gerador"], ["backend/src/docs/swagger.ts", 0, "Swagger UI"], ["scripts/gerar-openapi.ts", 0, "npm run docs:openapi"], ["docs/openapi.json", 0, "especificação gerada"]], ["gate", "router"]],
 ].forEach(([id, tag, name, desc, files, links], i) => add(id, { k: "tool", x: 1110 + (i % 2) * 240, y: 1300 + Math.floor(i / 2) * 120, tag, name, desc, files, links }));
 
 const PLATES = [
@@ -634,7 +635,7 @@ const PLATES = [
   [40, 1250, 760, 1400, "Frontend Next.js", "frontend/app_nextjs · 48 pastas, 80 páginas"],
   [40, 2670, 760, 320, "Outros clientes e entradas", "app de celular, hotspot e webhooks"],
   [970, 540, 520, 560, "Portaria", "backend/src/app.ts + middleware/"],
-  [970, 1200, 520, 570, "Ferramentas", "fora do caminho das requisições"],
+  [970, 1200, 520, 660, "Ferramentas", "fora do caminho das requisições"],
   [1580, 80, 400, 380, "Equipe e acesso", ""],
   [1580, 480, 400, 270, "Fiscal", ""],
   [1580, 770, 400, 380, "Financeiro", ""],
@@ -651,8 +652,8 @@ const S = (m, t, d, f, l, x = {}) => ({ m, t, d, f, l, ...x });
 const MISSIONS = [
   { id: "login", title: "Login", http: "POST /api/auth/login", item: "REQ", color: "#d9a62c", steps: [
     S("s_auth", "Funcionário clica em Entrar", "A tela de login envia { login, password }.", "frontend/app/src/pages/auth", 0),
-    S("gate", "Entra pelo portão", "cors, express.json (o corpo vira req.body) e auditoriaMiddleware.", "app.ts", 76),
-    S("router", "Escolhe a esteira", "O prefixo /api/auth manda para routes/Auth.Routes.ts.", "app.ts", 84),
+    S("gate", "Entra pelo portão", "cors, express.json (o corpo vira req.body) e auditoriaMiddleware.", "app.ts", 82),
+    S("router", "Escolhe a esteira", "O prefixo /api/auth manda para routes/Auth.Routes.ts.", "app.ts", 90),
     S("limiter", "Passa pelo contador", "Menos de 10 erros deste IP nos últimos 15 minutos: pode seguir.", "routes/Auth.Routes.ts", 20),
     S("c_auth", "Valida o formulário", "express-validator: login obrigatório e senha com 6+ caracteres. Se falhar, devolve 400.", "controller/Auth.ts", 328),
     S("dbMain", "Procura o usuário", "userRepository.findOne({ where: { login } }) no MySQL principal.", "controller/Auth.ts", 350),
@@ -661,7 +662,7 @@ const MISSIONS = [
   ]},
   { id: "whats", title: "Mensagem no WhatsApp", http: "POST /api/whatsappWebHook", item: "MSG", color: "#6fc277", steps: [
     S("in_meta", "Cliente manda \"oi\"", "A Meta entrega a mensagem no webhook."),
-    S("gate", "Entra pelo portão", "Os mesmos middlewares de sempre.", "app.ts", 76),
+    S("gate", "Entra pelo portão", "Os mesmos middlewares de sempre.", "app.ts", 82),
     S("router", "Rota pública", "/api/whatsappWebHook não tem AuthGuard: quem chama é a Meta, não um funcionário.", "routes/WhatsappWebHook.routes.ts", 7),
     S("c_wahook", "Recebe e despacha", "Grava o messageId no Redis por 24h (SET NX) para ignorar mensagem repetida, enfileira e responde 200 na hora, para a Meta não reenviar.", "controller/whatsapp/handlers/webhook.handler.ts", 38),
     S("redis", "Fila de entrada", "O job entra em whatsapp-incoming.", "controller/whatsapp/handlers/webhook.handler.ts", 188),
@@ -674,7 +675,7 @@ const MISSIONS = [
   ]},
   { id: "nfse", title: "Emitir NFS-e", http: "POST /api/nfse", item: "RPS", color: "#6ea6e6", steps: [
     S("s_nfse", "Operador escolhe os clientes", "Na tela /NFSE ele marca os clientes e envia alíquota, ambiente, último RPS e a senha do certificado.", "frontend/app/src/pages/Nfse", 0),
-    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 76),
+    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 82),
     S("router", "Esteira /api/nfse", "Vai para routes/NFSE.routes.ts, que usa protegido(2).", "routes/NFSE.routes.ts", 44),
     S("auth", "Confere o crachá", "AuthGuard: tira o token do header, jwt.verify e carrega req.user.", "middleware/AuthGuard.ts", 22),
     S("perm", "Confere o nível", "exigirPermissao(2): operador ou acima pode seguir.", "middleware/PermissionGuard.ts", 11),
@@ -686,7 +687,7 @@ const MISSIONS = [
   ]},
   { id: "pix", title: "Pix pago", http: "POST /api/Pix/PixAutomatico/webhookCobr", item: "PIX", color: "#4fc3b0", steps: [
     S("in_efi", "Cliente pagou", "A Efí chama o webhook da cobrança do Pix Automático."),
-    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 76),
+    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 82),
     S("router", "Esteira /api/Pix", "Os webhooks não têm AuthGuard: quem chama é o banco.", "routes/Pix.routes.ts", 135),
     S("c_pix", "Anota e responde rápido", "PixAutomaticWebhookCobr registra a notificação e responde 200 { recebido: true } antes de processar.", "controller/Pix.ts", 912),
     S("dbMain", "Notificação guardada", "Fica em PixAutomaticoNotificacao. Se o processamento falhar, a conferência das 04:00 pega de novo.", "services/PixAutomaticoService.ts", 105),
@@ -695,7 +696,7 @@ const MISSIONS = [
   ]},
   { id: "loc", title: "Técnico em campo", http: "POST /api/phone-location/position", item: "GPS", color: "#e07a5f", steps: [
     S("app_loc", "Celular manda a posição", "O app Expo roda uma tarefa em segundo plano que pega o GPS e envia, mesmo com o app fechado.", "backend/Localizacao_app/src/backgroundTask.ts", 12),
-    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 76),
+    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 82),
     S("router", "Esteira /api/phone-location", "A rota /position é pública: o celular se identifica pelo device_token no corpo, não por login.", "routes/PhoneLocation.routes.ts", 8),
     S("c_phone", "Confere o aparelho", "updatePosition valida o device_token e atualiza a posição.", "controller/PhoneLocation.ts", 96),
     S("dbMain", "Posição salva", "Fica na tabela PhoneLocation.", "entities/PhoneLocation.ts", 0),
@@ -703,15 +704,15 @@ const MISSIONS = [
     S("s_phonelocation", "Técnicos no mapa", "O painel mostra onde cada técnico está.", "frontend/app/src/pages/PhoneLocation", 0, { end: "200" }),
   ]},
   { id: "backup", title: "Backup das 03:00", http: "cron \"0 3 * * *\"", item: "SQL", color: "#b58be0", steps: [
-    S("cron", "O relógio bate 03:00", "node-cron dispara o agendamento. Ninguém precisa pedir nada.", "app.ts", 128),
+    S("cron", "O relógio bate 03:00", "node-cron dispara o agendamento. Ninguém precisa pedir nada.", "app.ts", 137),
     S("c_backup", "gerarTodos", "BackupController percorre a lista de bancos.", "controller/Backup.ts", 376),
     S("dbMain", "mysqldump", "Gera um .sql de cada banco. Se um falhar, pula e segue com os outros.", "controller/Backup.ts", 189),
     S("out_drive", "Sobe para o OneDrive", "Cria uma sessão de upload no Microsoft Graph e envia o arquivo para a pasta Backup.", "controller/Backup.ts", 227, { end: "salvo" }),
   ]},
   { id: "licenca", title: "Mensalidade de licença", http: "POST /api/licenca/mensalidades/avulsa", item: "R$", color: "#c9b458", steps: [
-    S("cron", "O relógio bate 03:15", "Todo dia o agendamento roda gerarMensalidades: uma mensalidade por licença ativa cujo software tem regra com \"gerar todo mês\". Repetir não duplica.", "app.ts", 206),
+    S("cron", "O relógio bate 03:15", "Todo dia o agendamento roda gerarMensalidades: uma mensalidade por licença ativa cujo software tem regra com \"gerar todo mês\". Repetir não duplica.", "app.ts", 207),
     S("s_licencas", "Ou o admin cria uma avulsa", "Na aba Mensalidades, \"Nova cobrança avulsa\": escolhe o cliente da licença, competência, vencimento e valor. Valor e vencimento em branco vêm da regra do software.", "frontend/app/src/pages/Licencas/MensalidadesLicenca.tsx", 200),
-    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 76),
+    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 82),
     S("router", "Esteira /api/licenca", "routes/Licenca.Routes.ts: tudo de mensalidade é protegido(5).", "routes/Licenca.Routes.ts", 46),
     S("auth", "Confere o crachá", "AuthGuard: jwt.verify e req.user.", "middleware/AuthGuard.ts", 22),
     S("perm", "Confere o nível", "exigirPermissao(5): só administrador.", "middleware/PermissionGuard.ts", 11),
@@ -725,7 +726,7 @@ const MISSIONS = [
   ]},
   { id: "nfcom", title: "Emitir NFCom", http: "POST /api/NFCom/emitirNFCom", item: "XML", color: "#7fb3d5", steps: [
     S("s_nfcom", "Operador escolhe as faturas", "Na tela /Nfcom ele marca as faturas dos clientes e envia a senha do certificado.", "frontend/app/src/pages/Nfcom/Nfcom.tsx", 0),
-    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 76),
+    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 82),
     S("router", "Esteira /api/NFCom", "emitirNFCom usa o guard de operador (nível 2).", "routes/NFCom.routes.ts", 16),
     S("auth", "Confere o crachá", "AuthGuard: jwt.verify e req.user.", "middleware/AuthGuard.ts", 22),
     S("perm", "Confere o nível", "exigirPermissao(2): operador ou acima.", "middleware/PermissionGuard.ts", 11),
@@ -743,7 +744,7 @@ const MISSIONS = [
 function guardSteps(o) {
   const s = [
     S("s_pix", "Funcionário pede um Pix", "A tela /Pix já confere o nível no App.tsx, mas isso só esconde a tela: quem protege de verdade é o backend. O pedido vai " + (o.tok === "none" ? "sem token." : o.tok === "bad" ? "com um token vencido." : "com o token no header."), "frontend/app/src/App.tsx", 488),
-    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 76),
+    S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 82),
     S("router", "Esteira /api/Pix", "A rota /gerador usa protegido(2): precisa de crachá e de nível 2.", "routes/Pix.routes.ts", 16),
   ];
   if (o.tok === "none") return s.concat(
@@ -778,7 +779,7 @@ function autoMission(cid, entry) {
     S(entry, ext ? E.name + " chama a rota" : "Abre a tela " + E.name,
       ext ? E.desc : (E.paths ? "Endereços: " + E.paths.map(p => p[0]).join(", ") + ". " : "") + "A tela chama " + c.prefix + ".",
       E.dir || (E.files[0] || [])[0] || null, 0),
-    S("gate", "Entra pelo portão", "cors, express.json e auditoriaMiddleware.", "app.ts", 76),
+    S("gate", "Entra pelo portão", "cors, express.json e auditoriaMiddleware.", "app.ts", 82),
     S("router", "Esteira " + c.prefix, "O prefixo vai para " + rf + "." + (pub ? " Rota pública: " + c.guard + "." : ""), rf, 0),
   ];
   if (!pub) steps.push(S("auth", "Confere o crachá", "AuthGuard: jwt.verify no token e carrega req.user. Sem token válido, para aqui com 401.", "middleware/AuthGuard.ts", 22));
