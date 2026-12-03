@@ -91,6 +91,7 @@ const TITULOS: Record<string, string> = {
   "/TimeTracking/ClockIn": "Registrar Ponto",
   "/TimeTracking/Map": "Ponto — Mapa",
   "/TimeTracking/Report": "Ponto — Relatório",
+  "/TimeTracking/Report/Funcionarios": "Ponto — Funcionários",
 
   "/TokenAutoAtendimento": "Autoatendimento",
   "/TokenAutoAtendimento/criar-chamado": "Abrir Chamado",
