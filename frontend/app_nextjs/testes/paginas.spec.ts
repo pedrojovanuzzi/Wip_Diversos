@@ -79,7 +79,10 @@ test.describe("portaria", () => {
       await page.goto(rota);
       // Sem login cai no /auth/login; logado sem o nível, o login devolve
       // para a Home (quem já tem cookie não fica na tela de login).
-      expect(["/auth/login", "/"]).toContain(new URL(page.url()).pathname);
+      // Sem login o middleware redireciona na resposta HTTP. Sem nível, o
+      // loading.tsx já foi enviado quando o page.tsx chama redirect(), e o Next
+      // redireciona no navegador: por isso espera a URL mudar.
+      await page.waitForURL((u) => ["/auth/login", "/"].includes(u.pathname));
     });
   }
 });
