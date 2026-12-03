@@ -1521,9 +1521,10 @@ class Nfcom {
         order: { id: "DESC" },
       });
 
-      // Fatura que já tem NFCom (não cancelada) no mesmo ambiente sai da
-      // lista: só aparece o que ainda falta gerar. Nota de homologação não
-      // esconde a fatura da produção.
+      // Fatura que já tem NFCom (não cancelada) no mesmo ambiente continua na
+      // lista, numa linha à parte com ja_gerada: true e o número da nota, para
+      // a tela mostrar que já foi gerada sem deixar marcar. Nota de
+      // homologação não conta para a produção.
       const jaGeradas = faturasResponse.length
         ? await DataSource.getRepository(NFCom).find({
             where: {
@@ -1531,40 +1532,67 @@ class Nfcom {
               status: Not("cancelada"),
               tpAmb: ambiente === "homologacao" ? 2 : 1,
             },
-            select: { fatura_id: true },
+            select: { fatura_id: true, nNF: true },
           })
         : [];
-      const faturasComNota = new Set(jaGeradas.map((n) => Number(n.fatura_id)));
-      const faturasPendentes = faturasResponse.filter(
-        (f) => !faturasComNota.has(Number(f.id)),
+      const notaDaFatura = new Map(
+        jaGeradas.map((n) => [Number(n.fatura_id), n.nNF]),
       );
 
+      const linha = (
+        cliente: (typeof clientesResponse)[number],
+        fat: typeof faturasResponse,
+        jaGerada: boolean,
+      ) => {
+        if (!fat.length) return null;
+        return {
+          ...cliente,
+          ja_gerada: jaGerada,
+          nfcom: jaGerada
+            ? fat.map((f) => notaDaFatura.get(Number(f.id))).join(", ")
+            : null,
+          fatura: {
+            titulo: fat.map((f) => f.id).join(", ") || null,
+            login: fat.map((f) => f.login).join(", ") || null,
+            datavenc:
+              fat
+                .map((f) => new Date(f.datavenc).toLocaleDateString("pt-BR"))
+                .join(", ") || null,
+            tipo: fat.map((f) => f.tipo).join(", ") || null,
+            valor:
+              fat
+                .map((f) =>
+                  (Number(f.valor) - (cliente.desconto || 0)).toFixed(2),
+                )
+                .join(", ") || null,
+          },
+        };
+      };
+
       const arr = clientesResponse
-        .map((cliente) => {
-          const fat = faturasPendentes.filter((f) => f.login === cliente.login);
-          if (!fat.length) return null;
-          return {
-            ...cliente,
-            fatura: {
-              titulo: fat.map((f) => f.id).join(", ") || null,
-              login: fat.map((f) => f.login).join(", ") || null,
-              datavenc:
-                fat
-                  .map((f) => new Date(f.datavenc).toLocaleDateString("pt-BR"))
-                  .join(", ") || null,
-              tipo: fat.map((f) => f.tipo).join(", ") || null,
-              valor:
-                fat
-                  .map((f) =>
-                    (Number(f.valor) - (cliente.desconto || 0)).toFixed(2),
-                  )
-                  .join(", ") || null,
-            },
-          };
+        .flatMap((cliente) => {
+          const doCliente = faturasResponse.filter(
+            (f) => f.login === cliente.login,
+          );
+          return [
+            linha(
+              cliente,
+              doCliente.filter((f) => !notaDaFatura.has(Number(f.id))),
+              false,
+            ),
+            linha(
+              cliente,
+              doCliente.filter((f) => notaDaFatura.has(Number(f.id))),
+              true,
+            ),
+          ];
         })
         .filter((i): i is NonNullable<typeof i> => i !== null)
-        .sort((a, b) =>
-          (b?.fatura?.titulo || "").localeCompare(a?.fatura?.titulo || ""),
+        // Pendentes primeiro; dentro de cada grupo, título mais novo primeiro.
+        .sort(
+          (a, b) =>
+            Number(a.ja_gerada) - Number(b.ja_gerada) ||
+            (b?.fatura?.titulo || "").localeCompare(a?.fatura?.titulo || ""),
         );
       res.status(200).json(arr);
     } catch {

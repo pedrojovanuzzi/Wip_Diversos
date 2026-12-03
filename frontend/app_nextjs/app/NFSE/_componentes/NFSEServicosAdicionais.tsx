@@ -92,17 +92,23 @@ export function NFSEServicosAdicionais({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ambiente]);
 
+  // Só dá para emitir nota de quem tem valor: total R$ 0,00 não entra na seleção.
+  const temValor = (c: ClienteServico) => Number(c.valor_total || 0) > 0;
+  const selecionaveis = clientes.filter(temValor);
+
   const toggle = (login: string) => {
+    const c = clientes.find((x) => x.login === login);
+    if (!c || !temValor(c)) return;
     setSelecionados((prev) =>
       prev.includes(login) ? prev.filter((l) => l !== login) : [...prev, login],
     );
   };
 
   const toggleAll = () => {
-    if (selecionados.length === clientes.length) {
+    if (selecionados.length === selecionaveis.length) {
       setSelecionados([]);
     } else {
-      setSelecionados(clientes.map((c) => c.login));
+      setSelecionados(selecionaveis.map((c) => c.login));
     }
   };
 
@@ -215,8 +221,9 @@ export function NFSEServicosAdicionais({
                     type="checkbox"
                     checked={
                       selecionados.length > 0 &&
-                      selecionados.length === clientes.length
+                      selecionados.length === selecionaveis.length
                     }
+                    disabled={selecionaveis.length === 0}
                     onChange={toggleAll}
                   />
                 </th>
@@ -236,11 +243,16 @@ export function NFSEServicosAdicionais({
                 </tr>
               ) : (
                 clientes.map((c) => (
-                  <tr key={c.login} className="border-t hover:bg-gray-50">
+                  <tr
+                    key={c.login}
+                    className={`border-t hover:bg-gray-50 ${temValor(c) ? "" : "opacity-50"}`}
+                  >
                     <td className="p-2 text-center">
                       <input
                         type="checkbox"
                         checked={selecionados.includes(c.login)}
+                        disabled={!temValor(c)}
+                        title={temValor(c) ? undefined : "Total R$ 0,00: não gera nota"}
                         onChange={() => toggle(c.login)}
                       />
                     </td>

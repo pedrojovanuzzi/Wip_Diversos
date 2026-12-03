@@ -159,9 +159,19 @@ export const RESPOSTAS = [
   }],
   ["GET", "/chamados/analytics/clientes/mensal", { year: 2026, series: meses12((month) => ({ month, total: 100 })) }],
   ["POST", "/nfse/BuscarClientes", []],
-  ["POST", "/nfse/BuscarClientesServicos", []],
+  // Um com valor (dá para marcar) e um com total zero (checkbox desativado).
+  ["POST", "/nfse/BuscarClientesServicos", [
+    { login: "CLIENTE1", nome: "Cliente Um", cidade: "Arealva", qtd_streamer: 1, nome_streamer: "WatchTV Brasil", valor_streamer: 49.9, valor_total: 49.9 },
+    { login: "CLIENTE2", nome: "Cliente Dois", cidade: "Arealva", qtd_streamer: 1, nome_streamer: "WatchTV Brasil", valor_streamer: 0, valor_total: 0 },
+  ]],
   ["GET", "/nfse/ultimoRps", { ultimoRps: 10 }],
-  ["POST", "/NFCom/buscarClientes", []],
+  // Um título a gerar e um que já tem NFCom (ja_gerada: aparece, mas não marca).
+  ["POST", "/NFCom/buscarClientes", [
+    { login: "CLIENTE1", cpf_cnpj: "123", cli_ativado: "s", desconto: 0, ja_gerada: false, nfcom: null,
+      fatura: { titulo: "266506", login: "CLIENTE1", datavenc: "21/12/2026", tipo: "mensalidade", valor: "99.90" } },
+    { login: "CLIENTE2", cpf_cnpj: "456", cli_ativado: "s", desconto: 0, ja_gerada: true, nfcom: "1234",
+      fatura: { titulo: "266400", login: "CLIENTE2", datavenc: "10/12/2026", tipo: "mensalidade", valor: "89.90" } },
+  ]],
   ["GET", "/NFCom/getNfcomByChaveDeOlhoNoImposto", { Chave: "" }],
   ["GET", "/NFCom/declaracaoQuitacao/declaranteDefaults", {}],
   ["GET", "/NFCom/declaracaoQuitacao/listar", []],

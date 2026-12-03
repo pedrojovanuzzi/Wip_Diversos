@@ -63,9 +63,16 @@ export default function Nfcom() {
   const [password, setPassword] = useState<string>(""); // senha para emitir nf
   // Somas derivadas da lista. Antes o total era acumulado DURANTE a
   // renderização, mutando o estado dentro de uma <td> escondida.
-  const valorTotal = useMemo(
-    () => clientes.reduce((s, c) => s + Number(c.fatura?.valor || 0), 0),
+  // Linhas com ja_gerada já têm NFCom neste ambiente: aparecem na lista,
+  // mas não entram na seleção nem nos totais.
+  const pendentes = useMemo(
+    () => clientes.filter((c) => !c.ja_gerada && c.fatura?.titulo),
     [clientes],
+  );
+  const qtdGeradas = clientes.length - pendentes.length;
+  const valorTotal = useMemo(
+    () => pendentes.reduce((s, c) => s + Number(c.fatura?.valor || 0), 0),
+    [pendentes],
   );
   const valorSelecionado = useMemo(
     () =>
@@ -81,6 +88,7 @@ export default function Nfcom() {
   const { addJob, showError, showSuccess } = useNotification();
 
   const handleCheckboxChange = (clienteId: number) => {
+    if (!pendentes.some((c) => c.fatura.titulo === clienteId)) return;
     setClientesSelecionados((prevSelecionados) => {
       if (prevSelecionados.includes(clienteId)) {
         return prevSelecionados.filter((id) => id !== clienteId);
@@ -91,18 +99,15 @@ export default function Nfcom() {
   };
 
   const handleSelectAll = () => {
-    if (clientesSelecionados.length === clientes.length) {
+    if (clientesSelecionados.length === pendentes.length) {
       setClientesSelecionados([]);
     } else {
-      const titulosValidos = clientes
-        .filter((cliente) => cliente.fatura && cliente.fatura.titulo)
-        .map((cliente) => cliente.fatura.titulo);
-      setClientesSelecionados(titulosValidos);
+      setClientesSelecionados(pendentes.map((cliente) => cliente.fatura.titulo));
     }
   };
 
-  // Busca de novo ao trocar o ambiente: a lista esconde o que já tem nota
-  // gerada naquele ambiente.
+  // Busca de novo ao trocar o ambiente: o que já tem nota gerada muda conforme
+  // o ambiente.
   useEffect(() => {
     handleSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -217,6 +222,8 @@ export default function Nfcom() {
       );
       console.log("Clientes encontrados:", resposta.data);
       setClientes(resposta.data);
+      // Lista nova: título marcado antes pode ter ganhado nota (ou mudado de ambiente).
+      setClientesSelecionados([]);
     } catch (erro) {
       console.error("Erro ao Buscar Clientes:", erro);
       if (
@@ -281,7 +288,12 @@ export default function Nfcom() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
               <div>
                 <h2 className="font-bold text-gray-800">
-                  {clientes.length} título(s) encontrado(s)
+                  {pendentes.length} título(s) a gerar
+                  {qtdGeradas > 0 && (
+                    <span className="ml-2 text-sm font-normal text-gray-500">
+                      · {qtdGeradas} já gerado(s)
+                    </span>
+                  )}
                 </h2>
                 <p className="text-xs text-gray-500">
                   {clientesSelecionados.length} selecionado(s) · clique na linha
@@ -290,7 +302,7 @@ export default function Nfcom() {
               </div>
               <div className="flex gap-6 text-right">
                 <div>
-                  <p className="text-xs text-gray-500">Total listado</p>
+                  <p className="text-xs text-gray-500">Total a gerar</p>
                   <p className="font-semibold text-gray-800">
                     {moeda(valorTotal)}
                   </p>
@@ -314,8 +326,9 @@ export default function Nfcom() {
                         type="checkbox"
                         checked={
                           clientesSelecionados.length > 0 &&
-                          clientesSelecionados.length === clientes.length
+                          clientesSelecionados.length === pendentes.length
                         }
+                        disabled={pendentes.length === 0}
                         onChange={handleSelectAll}
                       />
                     </th>
@@ -329,32 +342,48 @@ export default function Nfcom() {
                 </thead>
                 <tbody>
                   {clientes.map((cliente) => {
-                    const marcado = clientesSelecionados.includes(
-                      cliente.fatura.titulo,
-                    );
+                    const gerada = !!cliente.ja_gerada;
+                    const marcado =
+                      !gerada &&
+                      clientesSelecionados.includes(cliente.fatura.titulo);
                     return (
                       <tr
-                        key={cliente.id}
+                        key={`${cliente.fatura.titulo}-${gerada ? "g" : "p"}`}
                         onClick={() =>
-                          handleCheckboxChange(cliente.fatura.titulo)
+                          !gerada && handleCheckboxChange(cliente.fatura.titulo)
                         }
-                        className={`cursor-pointer border-t border-gray-100 ${
-                          marcado ? "bg-indigo-50" : "hover:bg-gray-50"
+                        title={gerada ? "NFCom já gerada para este título" : undefined}
+                        className={`border-t border-gray-100 ${
+                          gerada
+                            ? "cursor-not-allowed bg-gray-50 text-gray-400"
+                            : marcado
+                              ? "cursor-pointer bg-indigo-50"
+                              : "cursor-pointer hover:bg-gray-50"
                         }`}
                       >
                         <td className="px-3 py-2">
                           <input
-                            className="cursor-pointer"
+                            className={gerada ? "cursor-not-allowed" : "cursor-pointer"}
                             type="checkbox"
                             checked={marcado}
+                            disabled={gerada}
                             onChange={() =>
                               handleCheckboxChange(cliente.fatura.titulo)
                             }
                             onClick={(e) => e.stopPropagation()}
                           />
                         </td>
-                        <td className="px-3 py-2">{cliente.fatura.titulo}</td>
-                        <td className="px-3 py-2 font-medium text-gray-800">
+                        <td className="px-3 py-2">
+                          {cliente.fatura.titulo}
+                          {gerada && (
+                            <span className="ml-2 whitespace-nowrap rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                              Gerada{cliente.nfcom ? ` · NFCom nº ${cliente.nfcom}` : ""}
+                            </span>
+                          )}
+                        </td>
+                        <td
+                          className={`px-3 py-2 font-medium ${gerada ? "" : "text-gray-800"}`}
+                        >
                           {cliente.login}
                         </td>
                         <td className="px-3 py-2">{cliente.fatura.datavenc}</td>
