@@ -15,7 +15,7 @@ interface Employee {
   active: boolean;
 }
 
-/** Folha com a lista de funcionários do ponto (nome, CBO, CPF, ativo), para imprimir ou salvar em PDF. */
+/** Folha com a lista de colaboradores do ponto (nome, CBO, CPF, ativo), para imprimir ou salvar em PDF. */
 export const EmployeeListReport = () => {
   const { user } = useAuth();
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -30,13 +30,13 @@ export const EmployeeListReport = () => {
       .then((res) =>
         setEmployees(
           [...res.data].sort((a: Employee, b: Employee) =>
-            a.name.localeCompare(b.name, "pt-BR"),
+            (a.name || "").trim().localeCompare((b.name || "").trim(), "pt-BR", { sensitivity: "base" }),
           ),
         ),
       )
       .catch((e) => {
         console.error(e);
-        setErro("Erro ao buscar funcionários.");
+        setErro("Erro ao buscar colaboradores.");
       })
       .finally(() => setLoading(false));
   }, [user?.token]);
@@ -44,7 +44,7 @@ export const EmployeeListReport = () => {
   const componentRef = useRef<HTMLDivElement>(null);
   const handlePrint = useReactToPrint({
     contentRef: componentRef,
-    documentTitle: `Funcionarios_${moment().format("YYYY-MM-DD")}`,
+    documentTitle: `Colaboradores_${moment().format("YYYY-MM-DD")}`,
     pageStyle: `
       @page { size: A4; margin: 12mm; }
       @media print {
@@ -58,7 +58,7 @@ export const EmployeeListReport = () => {
       <NavBar></NavBar>
       <div className="p-8 bg-gray-100 min-h-screen">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-          <h1 className="text-3xl font-bold text-gray-800">Funcionários</h1>
+          <h1 className="text-3xl font-bold text-gray-800">Colaboradores</h1>
           <div className="flex gap-2">
             <Link
               to="/TimeTracking/Report"
@@ -82,7 +82,7 @@ export const EmployeeListReport = () => {
           <div className="text-center border-b pb-2 mb-2">
             <p className="text-base font-bold uppercase">WIP TELECOM MULTIMIDIA EIRELI</p>
             <p className="text-sm">CNPJ: 20.843.290/0001-42</p>
-            <h2 className="text-sm font-bold uppercase mt-3">Relação de Funcionários</h2>
+            <h2 className="text-sm font-bold uppercase mt-3">Relação de Colaboradores</h2>
             <p className="text-xs text-gray-600">
               Emitido em {moment().format("DD/MM/YYYY HH:mm")}
             </p>
@@ -91,7 +91,7 @@ export const EmployeeListReport = () => {
           <table className="w-full border-collapse border border-gray-300 text-xs">
             <thead>
               <tr className="bg-gray-100">
-                <th className="border border-gray-300 p-2 text-left">Nome do Funcionário</th>
+                <th className="border border-gray-300 p-2 text-left">Nome do Colaborador</th>
                 <th className="border border-gray-300 p-2 text-left">CBO</th>
                 <th className="border border-gray-300 p-2 text-left">CPF</th>
                 <th className="border border-gray-300 p-2 text-center">Ativo no Sistema</th>
@@ -107,7 +107,7 @@ export const EmployeeListReport = () => {
               ) : employees.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="p-4 text-center text-gray-500">
-                    Nenhum funcionário cadastrado.
+                    Nenhum colaborador cadastrado.
                   </td>
                 </tr>
               ) : (
@@ -127,7 +127,7 @@ export const EmployeeListReport = () => {
 
           {!loading && employees.length > 0 && (
             <p className="text-xs text-gray-600 mt-2">
-              Total: {employees.length} funcionário(s) —{" "}
+              Total: {employees.length} colaborador(es) —{" "}
               {employees.filter((e) => e.active).length} ativo(s)
             </p>
           )}

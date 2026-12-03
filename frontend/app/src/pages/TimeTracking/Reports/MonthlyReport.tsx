@@ -627,7 +627,7 @@ export const MonthlyReport = () => {
               to="/TimeTracking/Report/Funcionarios"
               className="bg-gray-700 text-white px-4 py-2 rounded hover:bg-gray-800"
             >
-              Lista de funcionários (PDF)
+              Lista de colaboradores (PDF)
             </Link>
           </div>
         </div>

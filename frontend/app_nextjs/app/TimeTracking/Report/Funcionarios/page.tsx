@@ -4,7 +4,7 @@ import { apiFetch } from "@/lib/api";
 import FuncionariosClient, { type Employee } from "./FuncionariosClient";
 
 export const metadata = {
-  title: "Lista de funcionários — Wip Diversos",
+  title: "Lista de colaboradores — Wip Diversos",
 };
 
 export default async function FuncionariosPage() {
@@ -13,7 +13,7 @@ export default async function FuncionariosPage() {
 
   // Nível 5: a API manda o CPF junto.
   const funcionarios = await apiFetch<Employee[]>("/time-tracking/employee")
-    .then((lista) => [...lista].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")))
+    .then((lista) => [...lista].sort((a, b) => (a.name || "").trim().localeCompare((b.name || "").trim(), "pt-BR", { sensitivity: "base" })))
     .catch((e) => {
       console.error("Error fetching employees:", e);
       return null;
