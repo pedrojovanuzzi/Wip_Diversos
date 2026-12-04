@@ -3,6 +3,9 @@ import { getTokenFromCookie } from "./auth";
 
 const API_URL = process.env.REACT_APP_URL;
 
+/** Tempo máximo de uma chamada server-side ao backend. */
+const API_TIMEOUT_MS = 30_000;
+
 interface ApiOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   token?: string;
@@ -35,6 +38,9 @@ export async function apiFetch<T = unknown>(
   }
 
   const res = await fetch(`${API_URL}${path}`, {
+    // Sem limite, um backend travado deixava a página em "Carregando..." para
+    // sempre. Quem precisar de mais tempo passa o próprio `signal`.
+    signal: AbortSignal.timeout(API_TIMEOUT_MS),
     ...rest,
     headers: finalHeaders,
     body: body !== undefined ? JSON.stringify(body) : undefined,

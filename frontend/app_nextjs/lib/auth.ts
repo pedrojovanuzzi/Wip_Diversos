@@ -11,6 +11,9 @@ export interface User {
 
 export const AUTH_COOKIE = "user";
 
+/** Tempo máximo esperando o backend validar o token. */
+const VALIDATE_TIMEOUT_MS = 8_000;
+
 /**
  * Lê o token do cookie da request atual.
  * O cookie é setado pelo app antigo (React) como JSON.stringify(token), então
@@ -51,6 +54,10 @@ export const getUser = cache(async (): Promise<User | null> => {
       },
       body: JSON.stringify({}),
       cache: "no-store",
+      // Sem limite, um backend travado (aceita a conexão mas não responde)
+      // prendia o layout raiz e toda página: a tela ficava em "Carregando..."
+      // para sempre. Passou do tempo, trata como sem login.
+      signal: AbortSignal.timeout(VALIDATE_TIMEOUT_MS),
     });
 
     if (!res.ok) return null;
