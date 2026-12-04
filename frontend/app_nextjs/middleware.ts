@@ -4,7 +4,11 @@ import { NextRequest, NextResponse } from "next/server";
  * Guard de rotas.
  *   - PROTECTED_PREFIXES: exige o cookie "user" (o prefixo cobre as subrotas)
  *   - PUBLIC_EXACT e /feedback/*: abertas
- *   - "/auth/login" redireciona pra "/" se já houver cookie
+ *   - "/auth/login" NÃO redireciona aqui só por ter cookie: quem decide é a
+ *     própria página, depois de validar o token. Se o middleware mandasse pra
+ *     "/" só pela presença do cookie, um token vencido (ou o backend fora do
+ *     ar) fazia "/" mandar pro login e o login mandar de volta pra "/", em
+ *     loop, e a tela ficava eternamente em "Carregando...".
  *   - rota que não está em nenhuma lista fica aberta aqui (as públicas do app
  *     antigo: /s/:token, /Prefeitura/*, /TokenAutoAtendimento/*, /doc/*,
  *     /Cameras/Setup/*, /WatchTv/Conta/*)
@@ -76,10 +80,6 @@ function isProtected(pathname: string): boolean {
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const hasCookie = req.cookies.has("user");
-
-  if (pathname === "/auth/login" && hasCookie) {
-    return NextResponse.redirect(new URL("/", req.url));
-  }
 
   if (isProtected(pathname) && !hasCookie) {
     const url = new URL("/auth/login", req.url);
