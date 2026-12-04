@@ -1,7 +1,8 @@
 import "server-only";
 import { getTokenFromCookie } from "./auth";
+import { apiUrlServidor } from "./apiUrl";
 
-const API_URL = process.env.REACT_APP_URL;
+const API_URL = apiUrlServidor();
 
 /** Tempo máximo de uma chamada server-side ao backend. */
 const API_TIMEOUT_MS = 30_000;
@@ -21,7 +22,7 @@ export async function apiFetch<T = unknown>(
   path: string,
   opts: ApiOptions = {},
 ): Promise<T> {
-  if (!API_URL) throw new Error("REACT_APP_URL não configurada");
+  if (!API_URL) throw new Error("API_URL_INTERNA/REACT_APP_URL não configurada");
 
   const { body, token: tokenOverride, noAuth, headers, ...rest } = opts;
 

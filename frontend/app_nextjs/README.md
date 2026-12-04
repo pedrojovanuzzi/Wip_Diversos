@@ -9,7 +9,7 @@ validada aqui.
 
 ```bash
 cd frontend/app_nextjs
-cp .env.example .env.local   # ajustar API_URL e NEXT_PUBLIC_API_URL
+cp .env.template .env        # preencher; ver os comentários do arquivo
 npm install
 npm run dev                  # http://localhost:3000
 ```
@@ -25,6 +25,10 @@ npm run dev                  # http://localhost:3000
 - **Variáveis de ambiente**: mantemos as mesmas do app antigo (`REACT_APP_*`),
   expostas a Client Components via `next.config.js > env`. Assim os dois apps
   podem compartilhar o `.env` durante a migração.
+- **`API_URL_INTERNA`** (só servidor, opcional): endereço do backend usado
+  pelo servidor do Next (validar login, `apiFetch`, Server Actions). Em
+  produção use `http://localhost:3000/api`, para não sair pela internet e pelo
+  Cloudflare a cada página. Sem ela, vale a `REACT_APP_URL`. Ver `lib/apiUrl.ts`.
 
 ## Padrão de migração (referência pra portar mais páginas)
 

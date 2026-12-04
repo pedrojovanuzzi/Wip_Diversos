@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { cache } from "react";
+import { apiUrlServidor } from "./apiUrl";
 
 export interface User {
   id: number;
@@ -39,9 +40,9 @@ export const getUser = cache(async (): Promise<User | null> => {
   const token = await getTokenFromCookie();
   if (!token) return null;
 
-  const apiUrl = process.env.REACT_APP_URL;
+  const apiUrl = apiUrlServidor();
   if (!apiUrl) {
-    console.warn("[auth] REACT_APP_URL não definida — não é possível validar token");
+    console.warn("[auth] API_URL_INTERNA/REACT_APP_URL não definida — não é possível validar token");
     return null;
   }
 

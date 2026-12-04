@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AUTH_COOKIE } from "@/lib/auth";
+import { apiUrlServidor } from "@/lib/apiUrl";
 
 export interface LoginState {
   error?: string;
@@ -21,8 +22,9 @@ export async function loginAction(
     return { error: "Informe login e senha." };
   }
 
-  const apiUrl = process.env.REACT_APP_URL;
-  if (!apiUrl) return { error: "REACT_APP_URL não configurada no servidor." };
+  const apiUrl = apiUrlServidor();
+  if (!apiUrl)
+    return { error: "API_URL_INTERNA/REACT_APP_URL não configurada no servidor." };
 
   let token: string | undefined;
   try {
@@ -31,6 +33,7 @@ export async function loginAction(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ login, password }),
       cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!res.ok) {
