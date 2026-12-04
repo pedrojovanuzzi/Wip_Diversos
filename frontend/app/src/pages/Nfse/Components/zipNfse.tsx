@@ -74,6 +74,15 @@ async function notaEmPdf(item: any): Promise<Blob> {
       backgroundColor: "#ffffff",
       useCORS: true,
       logging: false,
+      // O html2canvas copia a página INTEIRA para um iframe antes de desenhar,
+      // a cada nota (a tabela de resultados, os menus, tudo). Copiar só o
+      // <head> (estilos) e o caminho até a nota deixa cada PDF bem mais rápido.
+      ignoreElements: (el) =>
+        !(
+          el.contains(host) ||
+          host.contains(el) ||
+          el.closest("head") !== null
+        ),
       // Com o reset do Tailwind (img { display: block }) o html2canvas desenha
       // o texto mais para baixo, e as linhas das caixas cortam os valores.
       onclone: (doc) => {
