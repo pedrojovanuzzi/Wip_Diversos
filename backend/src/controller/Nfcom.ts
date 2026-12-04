@@ -521,47 +521,61 @@ class Nfcom {
         console.error("Erro ao consultar Olho no Imposto (lote):", err);
       }
 
-      // Processa em paralelo para ser mais rápido
-      await Promise.all(
-        nfcoms.map(async (nfcom) => {
-          const nomeArquivo =
-            nfcom.numeracao || nfcom.nNF || `nota_${nfcom.id}`;
+      // Um PDF de cada vez, devolvendo a vez ao event loop entre uma nota e
+      // outra. Gerar todos juntos (Promise.all) prendia o processo inteiro
+      // enquanto o pdfkit trabalhava, e o resto do sistema parava de responder
+      // até o ZIP ficar pronto.
+      for (const nfcom of nfcoms) {
+        const nomeArquivo =
+          nfcom.numeracao || nfcom.nNF || `nota_${nfcom.id}`;
 
-          // 1. Adiciona o XML
-          if (nfcom.xml) {
-            folderXml?.file(`${nomeArquivo}.xml`, nfcom.xml);
-          }
+        // 1. Adiciona o XML
+        if (nfcom.xml) {
+          folderXml?.file(`${nomeArquivo}.xml`, nfcom.xml);
+        }
 
-          // 2. Gera e Adiciona o PDF
-          try {
-            const pdfBuffer = await this.generateXmlPdf(nfcom, chaveObs);
+        // 2. Gera e Adiciona o PDF
+        try {
+          const pdfBuffer = await this.generateXmlPdf(nfcom, chaveObs);
 
-            folderPdf?.file(`${nomeArquivo}.pdf`, pdfBuffer);
-          } catch (err) {
-            console.error(`Erro ao gerar PDF da nota ${nomeArquivo}:`, err);
-            folderPdf?.file(
-              `ERRO_${nomeArquivo}.txt`,
-              `Falha ao gerar PDF: ${err}`,
-            );
-          }
-        }),
-      );
+          folderPdf?.file(`${nomeArquivo}.pdf`, pdfBuffer);
+        } catch (err) {
+          console.error(`Erro ao gerar PDF da nota ${nomeArquivo}:`, err);
+          folderPdf?.file(
+            `ERRO_${nomeArquivo}.txt`,
+            `Falha ao gerar PDF: ${err}`,
+          );
+        }
 
-      // Gera o binário do ZIP
-      const zipContent = await zip.generateAsync({ type: "nodebuffer" });
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
 
-      // Envia resposta
+      // Manda o ZIP em pedaços conforme ele é comprimido, em vez de montar o
+      // arquivo inteiro num buffer na memória antes de enviar.
       res.setHeader("Content-Type", "application/zip");
       res.setHeader(
         "Content-Disposition",
         "attachment; filename=notas_fiscais.zip",
       );
 
-      console.log(zipContent);
+      const zipStream = zip.generateNodeStream({
+        type: "nodebuffer",
+        streamFiles: true,
+      });
 
-      res.send(zipContent);
+      await new Promise<void>((resolve, reject) => {
+        zipStream.on("error", reject);
+        res.on("finish", resolve);
+        res.on("close", resolve); // cliente desistiu no meio
+        zipStream.pipe(res);
+      });
     } catch (error) {
       console.error(error);
+      if (res.headersSent) {
+        // O ZIP já começou a sair: não dá mais para trocar por um JSON de erro.
+        res.destroy(error as Error);
+        return;
+      }
       res.status(500).json({ message: "Erro ao processar download em lote." });
     }
   };
