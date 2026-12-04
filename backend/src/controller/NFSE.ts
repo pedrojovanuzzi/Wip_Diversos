@@ -960,7 +960,6 @@ class NFSEController {
         return { error: `NFSE ${id} não encontrado no banco de dados.` };
       }),
     );
-    console.log(result);
 
     res.status(200).json(result);
   }
@@ -1159,6 +1158,33 @@ class NFSEController {
    * Consulta a NFS-e Nacional (pela chave; sem ela, pelo número/série da DPS)
    * e devolve no mesmo formato da consulta ABRASF, usado na impressão.
    */
+  // Nome e UF do município pelo código IBGE, guardados na memória. O ZIP e a
+  // impressão consultavam o IBGE uma vez por nota, quase sempre para as
+  // mesmas poucas cidades, e cada consulta podia levar até 1 s.
+  private static municipiosIbge = new Map<string, { nome: string; uf: string }>();
+
+  private async municipioIbge(
+    codigo: string | number,
+  ): Promise<{ nome: string; uf: string }> {
+    const chave = String(codigo);
+    const guardado = NFSEController.municipiosIbge.get(chave);
+    if (guardado) return guardado;
+
+    const resp = await axios
+      .get(
+        `https://servicodados.ibge.gov.br/api/v1/localidades/municipios/${chave}`,
+        { timeout: 1000 },
+      )
+      .catch(() => null);
+    const municipio = {
+      nome: resp?.data?.nome || "",
+      uf: resp?.data?.microrregiao?.mesorregiao?.UF?.sigla || "",
+    };
+    // Falha não fica guardada: na próxima nota tenta de novo.
+    if (municipio.nome) NFSEController.municipiosIbge.set(chave, municipio);
+    return municipio;
+  }
+
   async BuscarNfseNacionalDetalhes(nfse: NFSE, ambiente: string): Promise<any> {
     try {
       this.configureProvider(ambiente);
@@ -1247,15 +1273,11 @@ class NFSEController {
         data.CompNfse.Nfse.InfNfse.DeclaracaoPrestacaoServico
           .InfDeclaracaoPrestacaoServico.Tomador.Endereco;
       if (tomadorEndereco.CodigoMunicipio) {
-        const ibge = await axios
-          .get(
-            `https://servicodados.ibge.gov.br/api/v1/localidades/municipios/${tomadorEndereco.CodigoMunicipio}`,
-            { timeout: 1000 },
-          )
-          .catch(() => ({ data: { nome: "" } }));
-        tomadorEndereco.Cidade = ibge.data?.nome || "";
-        tomadorEndereco.Uf =
-          ibge.data?.microrregiao?.mesorregiao?.UF?.sigla || nfse.uf || "";
+        const municipio = await this.municipioIbge(
+          tomadorEndereco.CodigoMunicipio,
+        );
+        tomadorEndereco.Cidade = municipio.nome;
+        tomadorEndereco.Uf = municipio.uf || nfse.uf || "";
       }
       // XML original da NFS-e nacional: a tela monta o DANFSe a partir dele.
       const xml = new XMLSerializer().serializeToString(nota.elemento);
@@ -2034,8 +2056,6 @@ class NFSEController {
           ? process.env.MUNICIPIO_INCRICAO_TEST
           : process.env.MUNICIPIO_INCRICAO;
 
-      console.log(ambiente);
-
       this.configureProvider(ambiente);
 
       const envioXml = this.xmlFactory.createConsultaNfseRpsEnvio(
@@ -2104,14 +2124,9 @@ class NFSEController {
           extractedData.CompNfse?.Nfse?.InfNfse?.DeclaracaoPrestacaoServico
             ?.InfDeclaracaoPrestacaoServico?.Tomador?.Endereco?.CodigoMunicipio;
         if (uf) {
-          const ibgeResponse = await axios
-            .get(
-              `https://servicodados.ibge.gov.br/api/v1/localidades/municipios/${uf}`,
-              { timeout: 1000 },
-            )
-            .catch(() => ({ data: { nome: "" } }));
+          const municipio = await this.municipioIbge(uf);
           extractedData.CompNfse.Nfse.InfNfse.DeclaracaoPrestacaoServico.InfDeclaracaoPrestacaoServico.Tomador.Endereco.Cidade =
-            ibgeResponse.data.nome;
+            municipio.nome;
         }
         // XML da nota para o ZIP. Não vai em `xml`: a tela usa esse campo para
         // escolher o DANFSe nacional na impressão.

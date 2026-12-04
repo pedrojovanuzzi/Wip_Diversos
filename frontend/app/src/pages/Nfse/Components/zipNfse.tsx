@@ -126,20 +126,29 @@ export async function montarZipNfse({
   let falhas = 0;
   onProgresso?.(0, notas.length);
 
-  for (let i = 0; i < notas.length; i += LOTE) {
-    const lote = notas.slice(i, i + LOTE);
-    let dados: any[] = [];
+  const buscarLote = async (lote: NotaParaZip[]): Promise<any[]> => {
     try {
       const resp = await axios.post(
         `${process.env.REACT_APP_URL}/nfse/imprimirNFSE`,
         { id: lote.map((n) => n.id), ambiente },
         { headers },
       );
-      dados = Array.isArray(resp.data) ? resp.data : [];
+      return Array.isArray(resp.data) ? resp.data : [];
     } catch (err: any) {
       const motivo =
         err?.response?.data?.error || err?.message || "falha na consulta";
-      dados = lote.map(() => ({ status: "error", message: motivo }));
+      return lote.map(() => ({ status: "error", message: motivo }));
+    }
+  };
+
+  // A consulta do próximo lote (prefeitura/API nacional) já sai enquanto o
+  // navegador desenha os PDFs do lote atual. Antes uma esperava a outra.
+  let proximo = buscarLote(notas.slice(0, LOTE));
+  for (let i = 0; i < notas.length; i += LOTE) {
+    const lote = notas.slice(i, i + LOTE);
+    const dados = await proximo;
+    if (i + LOTE < notas.length) {
+      proximo = buscarLote(notas.slice(i + LOTE, i + 2 * LOTE));
     }
 
     for (let j = 0; j < lote.length; j++) {
