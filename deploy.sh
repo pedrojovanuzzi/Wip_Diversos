@@ -2,7 +2,7 @@
 # Compila e reinicia no pm2.
 #
 #   ./deploy.sh          -> backend e frontend
-#   ./deploy.sh back     -> só o backend  (npx tsc + pm2 restart server)
+#   ./deploy.sh back     -> só o backend  (npx tsc + migrações + pm2 restart server)
 #   ./deploy.sh front    -> só o frontend (npm run build + pm2 restart nextjs)
 #
 # Se a compilação falhar, o pm2 NÃO é reiniciado: o que está no ar continua.
@@ -16,6 +16,9 @@ backend() {
   echo "==> Backend: npx tsc"
   cd "$RAIZ/backend"
   npx tsc
+  # Aplica só as pendentes; sem nenhuma, o TypeORM avisa e segue.
+  echo "==> Backend: npm run migration:run"
+  npm run migration:run
   echo "==> Backend: pm2 restart server"
   pm2 restart server
 }
