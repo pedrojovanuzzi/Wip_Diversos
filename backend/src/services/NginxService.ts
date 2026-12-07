@@ -1,5 +1,6 @@
 import { exec } from "child_process";
 import fs from "fs";
+import path from "path";
 import { promisify } from "util";
 import dotenv from "dotenv";
 
@@ -9,6 +10,7 @@ const execAsync = promisify(exec);
 
 const BEGIN_MARKER = "# === MEDIAMTX_STREAM_BEGIN ===";
 const END_MARKER = "# === MEDIAMTX_STREAM_END ===";
+const NGINX_BACKUP_DIR = "/etc/nginx/backup";
 
 function buildNginxBlock(): string {
   return `    ${BEGIN_MARKER}
@@ -115,9 +117,13 @@ class NginxService {
       const original = fs.readFileSync(confPath, "utf8");
       logs.push(`Lido: ${original.length} bytes`);
 
-      // Backup
-      fs.writeFileSync(confPath + ".bak", original, "utf8");
-      logs.push("Backup salvo.");
+      // Backup fora de sites-enabled: o nginx carrega tudo que está lá
+      // (include sites-enabled/*), e um .bak ao lado vira um server duplicado.
+      fs.mkdirSync(NGINX_BACKUP_DIR, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const backupPath = `${NGINX_BACKUP_DIR}/${path.basename(confPath)}.${stamp}.bak`;
+      fs.writeFileSync(backupPath, original, "utf8");
+      logs.push(`Backup salvo em ${backupPath}.`);
 
       const patched = patchNginxContent(original);
       fs.writeFileSync(confPath, patched, "utf8");
