@@ -69,7 +69,7 @@ export function TokenAutoAtendimento({ ocioso }: { ocioso: string }) {
         <div className="flex-1 flex flex-col items-center justify-center space-y-5 px-8">
           <button className="group w-full relative overflow-hidden rounded-full p-[2px] lg:p-[3px] transition-all duration-300 hover:scale-[1.02] active:scale-95 focus:outline-none">
             <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-pink-600 rounded-full opacity-80 blur group-hover:opacity-100 transition-opacity"></div>
-            <Link href="/TokenAutoAtendimento/pagar-fatura">
+            <Link prefetch={false} href="/TokenAutoAtendimento/pagar-fatura">
               <div className="relative bg-slate-900/40 backdrop-blur-sm rounded-full w-full h-20 lg:h-32 flex items-center justify-between px-6 lg:px-10 border border-white/10 group-hover:bg-opacity-30 transition-all">
                 <span className="text-white font-bold text-lg lg:text-3xl tracking-wide uppercase drop-shadow">
                   Pagar Faturas
@@ -81,7 +81,7 @@ export function TokenAutoAtendimento({ ocioso }: { ocioso: string }) {
 
           {/* <button className="group w-full relative overflow-hidden rounded-full p-[2px] transition-all duration-300 hover:scale-[1.02] active:scale-95 focus:outline-none">
             <div className="absolute inset-0 bg-gradient-to-r from-orange-400 to-amber-500 rounded-full opacity-80 blur group-hover:opacity-100 transition-opacity"></div>
-            <Link href="/TokenAutoAtendimento/criar-chamado">
+            <Link prefetch={false} href="/TokenAutoAtendimento/criar-chamado">
               <div className="relative bg-slate-900/40 backdrop-blur-sm rounded-full w-full h-16 flex items-center justify-between px-6 border border-white/10 group-hover:bg-opacity-30 transition-all">
                 <span className="text-white font-bold text-lg tracking-wide uppercase drop-shadow">
                   Criar Chamado
@@ -93,7 +93,7 @@ export function TokenAutoAtendimento({ ocioso }: { ocioso: string }) {
 
           {/* <button className="group w-full relative overflow-hidden rounded-full p-[2px] lg:p-[3px] transition-all duration-300 hover:scale-[1.02] active:scale-95 focus:outline-none">
             <div className="absolute inset-0 bg-gradient-to-r from-blue-500 to-blue-600 rounded-full opacity-80 blur group-hover:opacity-100 transition-opacity"></div>
-            <Link href="/TokenAutoAtendimento/fazer-cadastro">
+            <Link prefetch={false} href="/TokenAutoAtendimento/fazer-cadastro">
               <div className="relative bg-slate-900/40 backdrop-blur-sm rounded-full w-full h-20 lg:h-32 flex items-center justify-between px-6 lg:px-10 border border-white/10 group-hover:bg-opacity-30 transition-all">
                 <span className="text-white font-bold text-lg lg:text-3xl tracking-wide uppercase drop-shadow">
                   Fazer Cadastro

@@ -456,7 +456,17 @@ const LinhaMenu = ({ item, ativo, onNavegar, onSair }: LinhaProps) => {
           {conteudo}
         </button>
       ) : (
-        <Link href={item.to!} onClick={onNavegar} className={classes}>
+        // Sem prefetch: com o menu aberto, o Next pedia ao servidor as ~37
+        // telas de uma vez a cada página carregada. Pela Cloudflare isso vira
+        // uma rajada de conexões ao servidor, e é o tipo de pico que regra de
+        // firewall com limite de conexões por IP corta (erro 522). A tela só
+        // é pedida no clique.
+        <Link
+          href={item.to!}
+          prefetch={false}
+          onClick={onNavegar}
+          className={classes}
+        >
           {conteudo}
         </Link>
       )}

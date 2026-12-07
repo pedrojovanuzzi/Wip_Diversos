@@ -274,7 +274,7 @@ export function MensalidadesCliente({
               ‹ Clientes
             </button>
             <span>/</span>
-            <Link
+            <Link prefetch={false}
               href={`/mensalidades/${encodeURIComponent(login)}`}
               className="text-[#3273dc] hover:underline"
             >

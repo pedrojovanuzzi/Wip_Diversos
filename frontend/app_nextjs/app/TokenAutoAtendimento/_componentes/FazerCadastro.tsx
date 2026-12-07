@@ -200,7 +200,7 @@ export function FazerCadastro() {
             </div>
             <h2 className="text-2xl font-bold text-white mb-2">Sucesso!</h2>
             <p className="text-slate-300 mb-8">{success}</p>
-            <Link
+            <Link prefetch={false}
               href="/TokenAutoAtendimento?ocioso=true"
               className="block w-full bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold py-4 rounded-xl shadow-lg hover:shadow-cyan-500/25 transition-all active:scale-95"
             >
@@ -218,7 +218,7 @@ export function FazerCadastro() {
         {/* Header */}
         <div className="flex items-center justify-between px-6 lg:px-10 pt-8 lg:pt-16 pb-4 lg:pb-6 bg-slate-900/40 border-b border-white/5">
           <div className="flex items-center space-x-3 lg:space-x-6 text-cyan-400">
-            <Link
+            <Link prefetch={false}
               href="/TokenAutoAtendimento?ocioso=false"
               className="p-2 lg:p-4 -ml-2 lg:-ml-4 rounded-full hover:bg-white/5 transition-colors"
             >

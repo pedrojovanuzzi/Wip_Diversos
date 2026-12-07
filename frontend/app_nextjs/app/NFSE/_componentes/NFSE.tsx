@@ -290,13 +290,13 @@ export function NFSE({
       <Stacked setSearchCpf={setSearchCpf} onSearch={handleSearch} />
       <div className="mx-auto max-w-6xl px-4">
         <div className="flex flex-wrap gap-3">
-          <Link href="/BuscarNfseGerada">
+          <Link prefetch={false} href="/BuscarNfseGerada">
             <button className="flex items-center gap-2 rounded-lg bg-violet-700 px-5 py-3 font-medium text-white shadow-md transition-colors hover:bg-violet-800">
               <HiDocumentText className="text-xl" />
               NF-es Geradas
             </button>
           </Link>
-          <Link href="/NFSE/ServicosAdicionais">
+          <Link prefetch={false} href="/NFSE/ServicosAdicionais">
             <button className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-3 font-medium text-white shadow-md transition-colors hover:bg-emerald-700">
               <BsFiletypeDoc className="text-xl" />
               Serviços Adicionais (Streaming/Câmera)

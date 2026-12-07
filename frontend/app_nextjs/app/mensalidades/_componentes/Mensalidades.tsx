@@ -185,7 +185,7 @@ export function Mensalidades({ user, lista }: { user: User; lista: ListaClientes
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h1 className="text-[22px] sm:text-[26px] font-bold text-[#363636] leading-tight">
-                <Link href="/mensalidades" className="hover:text-[#3273dc]">
+                <Link prefetch={false} href="/mensalidades" className="hover:text-[#3273dc]">
                   Mensalidades
                 </Link>
               </h1>
@@ -198,7 +198,7 @@ export function Mensalidades({ user, lista }: { user: User; lista: ListaClientes
           {/* Relatório e engrenagem: longe do sino do canto. */}
           {podeEnviarLote && (
             <div className="flex flex-wrap gap-2">
-            <Link
+            <Link prefetch={false}
               href="/mensalidades/relatorio"
               title="Relatório Wip 1 / Wip 2 para Excel"
               className="h-[38px] px-4 inline-flex items-center gap-2 rounded-md bg-white border border-[#dbdbdb] text-[#363636] text-[14px] font-semibold hover:border-[#3273dc] hover:text-[#3273dc] shadow-[0_1px_2px_rgba(0,0,0,.04)]"

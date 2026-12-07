@@ -19,7 +19,7 @@ const PixCard: React.FC<PixCardProps> = ({
   descricao,
   spanFull,
 }) => (
-  <Link
+  <Link prefetch={false}
     href={link}
     className={`group relative flex flex-col bg-white rounded-2xl border border-gray-200 p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:border-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
       spanFull ? "sm:col-span-2 lg:col-span-3" : ""

@@ -38,7 +38,7 @@ export default async function ServerLogsPage({
     <div className="relative min-h-screen bg-slate-100">
       <FolderList user={user} pastaInicial={pastaInicial} folders={folders} />
 
-      <Link
+      <Link prefetch={false}
         href="/ClientLogsSearch"
         className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-4 py-3 shadow-lg shadow-emerald-900/20 transition"
       >

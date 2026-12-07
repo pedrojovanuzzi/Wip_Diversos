@@ -287,7 +287,7 @@ export const SinoPagamentos = ({ user }: { user: User | null }) => {
   /** Botões de abrir a solicitação e "Já ajustei", iguais no sino e no canto. */
   const acoes = (p: Pendencia) => (
     <div className="mt-2 flex flex-wrap gap-1.5">
-      <Link
+      <Link prefetch={false}
         href="/solicitacoes-servico"
         onClick={() => setAberto(false)}
         className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 text-xs font-medium text-orange-800 ring-1 ring-orange-300 hover:bg-orange-100"
@@ -398,7 +398,7 @@ export const SinoPagamentos = ({ user }: { user: User | null }) => {
 
             <div className="max-h-[60vh] overflow-y-auto">
               {alertas.map((a) => (
-                <Link
+                <Link prefetch={false}
                   key={a.id}
                   href={
                     a.tipo === "pago_apos_cancelamento"

@@ -205,7 +205,7 @@ export default function FeedbackCreateClient({
             </div>
           </div>
 
-          <Link
+          <Link prefetch={false}
             href="/feedback/Opnion"
             className="hidden sm:inline-flex items-center gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 hover:border-slate-300 transition"
           >
@@ -261,7 +261,7 @@ export default function FeedbackCreateClient({
           )}
 
           <div className="mt-5 sm:hidden">
-            <Link
+            <Link prefetch={false}
               href="/feedback/Opnion"
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
             >

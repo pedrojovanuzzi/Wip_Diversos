@@ -152,7 +152,7 @@ export function RelatorioMensalidades({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h1 className="text-[22px] sm:text-[26px] font-bold text-[#363636] leading-tight">
-                <Link href="/mensalidades" className="hover:text-[#3273dc]">
+                <Link prefetch={false} href="/mensalidades" className="hover:text-[#3273dc]">
                   Mensalidades
                 </Link>{" "}
                 <span className="text-[#7a7a7a] font-normal">/ Relatório</span>
@@ -254,7 +254,7 @@ export function RelatorioMensalidades({
                         }`}
                       >
                         {chave === "login" && l.login ? (
-                          <Link
+                          <Link prefetch={false}
                             href={`/mensalidades/${encodeURIComponent(String(l.login))}`}
                             className="text-[#3273dc] hover:underline"
                           >

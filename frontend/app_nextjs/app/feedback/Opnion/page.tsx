@@ -55,12 +55,12 @@ export default async function OpnionPage({
       <NavBar user={user} />
       <header className="p-5 sm:bg-slate-700 text-gray-200 text-xl font-Park"></header>
       <nav className="flex items-center gap-3 px-4 sm:px-10 pt-6 text-sm">
-        <Link href={`?mes=${somarMes(mes, -1)}`} className="text-indigo-700">
+        <Link prefetch={false} href={`?mes=${somarMes(mes, -1)}`} className="text-indigo-700">
           ← Mês anterior
         </Link>
         <span className="font-semibold text-gray-900">{mes}</span>
         {mes < atual && (
-          <Link href={`?mes=${somarMes(mes, 1)}`} className="text-indigo-700">
+          <Link prefetch={false} href={`?mes=${somarMes(mes, 1)}`} className="text-indigo-700">
             Próximo mês →
           </Link>
         )}

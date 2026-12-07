@@ -119,7 +119,7 @@ export default function ComodatoClient({ user }: { user: User }) {
       />
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 -mt-6 relative z-10">
-        <Link href="/BuscarNfe">
+        <Link prefetch={false} href="/BuscarNfe">
           <button className="bg-violet-700 text-white py-3 px-10 rounded-lg hover:bg-violet-600 transition-all shadow-md font-bold">
             Buscar Notas Emitidas
           </button>

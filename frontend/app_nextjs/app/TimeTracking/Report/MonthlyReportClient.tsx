@@ -642,7 +642,7 @@ export default function MonthlyReportClient({
             >
               <AiOutlinePrinter /> Imprimir / PDF
             </button>
-            <Link
+            <Link prefetch={false}
               href="/TimeTracking/Report/Funcionarios"
               className="bg-gray-700 text-white px-4 py-2 rounded hover:bg-gray-800"
             >

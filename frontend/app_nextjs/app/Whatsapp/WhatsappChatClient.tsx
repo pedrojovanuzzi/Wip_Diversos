@@ -236,7 +236,7 @@ export default function WhatsappChatClient({ authUser }: { authUser: AuthUser })
                 key={conv.id}
                 className="group relative flex items-center gap-3 p-3 sm:p-4 hover:bg-slate-50 transition"
               >
-                <Link
+                <Link prefetch={false}
                   href={`/Whatsapp/${conv.id}`}
                   className="absolute inset-0"
                   aria-label={`Abrir conversa de ${conv.user?.nome}`}

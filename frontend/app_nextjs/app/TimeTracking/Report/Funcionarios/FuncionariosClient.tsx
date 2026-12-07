@@ -49,7 +49,7 @@ export default function FuncionariosClient({
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <h1 className="text-3xl font-bold text-gray-800">Colaboradores</h1>
           <div className="flex gap-2">
-            <Link
+            <Link prefetch={false}
               href="/TimeTracking/Report"
               className="bg-gray-200 text-gray-800 px-4 py-2 rounded hover:bg-gray-300"
             >
