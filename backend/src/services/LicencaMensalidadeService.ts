@@ -61,6 +61,28 @@ function vencimentoDaCompetencia(competencia: string, dia: number): string {
   return `${ano}-${String(mes).padStart(2, "0")}-${String(diaFinal).padStart(2, "0")}`;
 }
 
+const NOMES_MESES = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
+
+/** "2026-12" -> "Dezembro/2026". */
+function mesPorExtenso(competencia: string): string {
+  const [ano, mes] = competencia.split("-").map(Number);
+  const nome = NOMES_MESES[(mes || 0) - 1];
+  return nome ? `${nome}/${ano}` : competencia;
+}
+
 /** Competência `meses` à frente de outra (AAAA-MM). */
 function somarMeses(competencia: string, meses: number): string {
   const [ano, mes] = competencia.split("-").map(Number);
@@ -483,6 +505,13 @@ class LicencaMensalidadeService {
         `Licenca ${mensalidade.software ?? ""} ${mensalidade.competencia}`.trim(),
       infoAdicionais: [
         { nome: INFO_LICENCA, valor: String(mensalidade.id) },
+        // Aparece na página de pagamento: o cliente vê qual mês está pagando.
+        {
+          nome: "REFERENTE",
+          valor:
+            mesPorExtenso(mensalidade.competencia) +
+            (mensalidade.avulsa ? " (avulsa)" : ""),
+        },
         { nome: "QR", valor: String(qr.linkVisualizacao) },
       ],
       loc: { id: loc.id },
