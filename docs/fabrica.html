@@ -275,10 +275,10 @@ ol.steps li.err button { color: var(--bad); }
   <details class="pane study" id="study">
     <summary>Trilha de estudo</summary>
     <ol>
-      <li><div><b>Veja o mapa inteiro.</b> Aperte "Ver tudo". À esquerda ficam as telas (React, Next e o app de localização), no meio a portaria e as 40 rotas agrupadas por assunto, à direita os serviços externos e embaixo os bancos.</div></li>
+      <li><div><b>Veja o mapa inteiro.</b> Aperte "Ver tudo". À esquerda ficam as telas do Next e o app de localização, no meio a portaria e as 40 rotas agrupadas por assunto, à direita os serviços externos e embaixo os bancos.</div></li>
       <li><div><b>Ligue a fábrica.</b> Leia <code>backend/src/server.ts</code> e <code>app.ts</code> inteiros. São curtos e mostram tudo que sobe: middlewares, as 40 rotas, os 5 agendamentos e as filas.</div></li>
-      <li><div><b>Entenda a portaria.</b> <code>middleware/AuthGuard.ts</code> e <code>PermissionGuard.ts</code>. Rode o pedido "Portaria" com as 3 opções de token e os 3 níveis. Repare que a tela também confere o nível (<code>frontend/app/src/App.tsx</code>), mas quem protege de verdade é o backend.</div></li>
-      <li><div><b>Siga um pedido simples de ponta a ponta.</b> Login: a tela <code>pages/auth</code> → <code>routes/Auth.Routes.ts</code> → <code>controller/Auth.ts</code> → banco.</div></li>
+      <li><div><b>Entenda a portaria.</b> <code>middleware/AuthGuard.ts</code> e <code>PermissionGuard.ts</code>. Rode o pedido "Portaria" com as 3 opções de token e os 3 níveis. Repare que a página também confere o nível (<code>requireUser(n)</code> no <code>page.tsx</code> do Next), mas quem protege de verdade é o backend.</div></li>
+      <li><div><b>Siga um pedido simples de ponta a ponta.</b> Login: a tela <code>app/auth/login</code> (Next) → <code>routes/Auth.Routes.ts</code> → <code>controller/Auth.ts</code> → banco.</div></li>
       <li><div><b>Aprenda as filas.</b> A pasta <code>controller/whatsapp/</code> é a parte mais bem organizada (handlers, services, testes). Leia <code>queues.ts</code> e depois o <code>switch</code> do <code>message.handler.ts</code>.</div></li>
       <li><div><b>Só então as máquinas gigantes.</b> <code>NFE.ts</code> (3.594 linhas), <code>Nfcom.ts</code> (3.299), <code>NFSE.ts</code> (3.215) e <code>Pix.ts</code> (2.486). Não leia de cima a baixo: clique na tela, veja qual rota ela chama e siga a partir do método.</div></li>
     </ol>
@@ -339,13 +339,12 @@ ol.steps li.err button { color: var(--bad); }
 <script>
 (() => {
 const REPO = "https://github.com/pedrojovanuzzi/Wip_Diversos/";
-const WORLD = { w: 3200, h: 3060 };
+const WORLD = { w: 3200, h: 1920 };
 const BUS_X = 880, CTRL_LANE = 1545, DB_LANE = 1255, OUT_LANE = 2870;
 
 /* ======================= DADOS ======================= */
 // k = tipo da máquina. rank decide a ordem das esteiras (quem fica "antes" de quem).
 const KIND = {
-  screen: { label: "tela React",       color: "#6b4a7a", w: 160, h: 64, rank: 0 },
   next:   { label: "tela Next.js",     color: "#4a4a4a", w: 160, h: 64, rank: 0 },
   app:    { label: "app / cliente",    color: "#4a5a3a", w: 160, h: 64, rank: 0 },
   dock:   { label: "entrada externa",  color: "#3f6a43", w: 160, h: 64, rank: 0 },
@@ -363,60 +362,13 @@ const KIND = {
 const M = {};
 const add = (id, o) => (M[id] = { files: [], ...o });
 
-// ---- Telas do React (frontend/app/src/pages) ----
-// [pasta, nome, rotas da tela "caminho:nível", rotas da API que ela chama]
-const SCREENS = [
-  ["auth", "Login", "/auth/login:pub", "c_auth"],
-  ["home", "Início", "/:1", "c_home c_backup"],
-  ["create_users", "Usuários", "/Create:5", "c_auth"],
-  ["Auditoria", "Auditoria", "/auditoria:5", "c_auditoria"],
-  ["Nfse", "NFS-e", "/NFSE:2 /NFSE/ServicosAdicionais:2 /BuscarNfseGerada:2 /GerarNotaDeServicoIndependente:pub", "c_nfse"],
-  ["Nfe", "NF-e comodato", "/nfe/comodato:2 /NfeComodato:2 /BuscarNfe:2", "c_nfe c_nfse"],
-  ["Nfcom", "NFCom", "/Nfcom:2 /Nfcom/Buscar:1 /Nfcom/DeclaracaoQuitacao:2 /Nfcom/DeclaracoesQuitacao:2", "c_nfcom c_nfse"],
-  ["prefeitura_login", "Login Prefeitura", "/Prefeitura/Login:pub /Prefeitura/CodeOtp:pub", "c_prefeitura"],
-  ["Pix", "Pix", "/Pix:2 /Pix/automatico:2 /Pix/Admin:5 /Pix/automaticoAdmin:5 /Pix/findPaid:pub /Pix/:tipo:pub", "c_pix"],
-  ["CalculadoraDebitos", "Calculadora de débitos", "/calculadora-debitos:2", ""],
-  ["TokenAutoAtendimento", "Totem autoatendimento", "/TokenAutoAtendimento:pub /TokenAutoAtendimento/pagar-fatura:pub /TokenAutoAtendimento/criar-chamado:pub /TokenAutoAtendimento/fazer-cadastro:pub", "c_token c_totem"],
-  ["Licencas", "Licenças", "/licencas:5", "c_licenca"],
-  ["Codef", "Codef", "/codef:5", "c_codef"],
-  ["whatsapp_chat", "Chat WhatsApp", "/Whatsapp:2 /Whatsapp/:id:2", "c_whatsapp"],
-  ["Marketing", "Disparo em massa", "/whatsapp/broadcast:5", "c_whatsapp"],
-  ["whatsapp", "Teste do robô", "/whatsapp-teste:pub", "c_watest"],
-  ["zapsign", "ZapSign", "/ZapSignConfig:2 /zapsign-config:5 /zapsign-teste:pub", "c_zapsign c_zaptpl"],
-  ["SolicitacoesServico", "Solicitações", "/solicitacoes-servico:2", "c_solic c_servlink c_sercontratos"],
-  ["ServicosWeb", "Links de serviço", "/servicos/links:2 /s/:token:pub", "c_servlink"],
-  ["Chamados", "Gráfico instalações", "/grafico-instalacoes:2", "c_chamados"],
-  ["ChamadosFichaTecnica", "Ficha técnica", "/chamados/ficha-tecnica:pub /chamados/ficha-tecnica/nova:pub", "c_ficha c_analytics"],
-  ["feedback", "Feedback", "/feedbackCreate:2 /feedback/Opnion:pub /feedback/:technician/:id:pub", "c_feedback c_timetracking"],
-  ["ClientAnalytics", "Análise de clientes", "/ClientAnalytics:2 /ClientAnalytics/Logs:2 /ClientAnalytics/Servidores:5 /ClientAnalytics/Consumo:2", "c_analytics c_servidor"],
-  ["DDDOS_Monitoring", "Monitor DDoS", "/DDDOS:2", "c_dos"],
-  ["logs", "Logs", "/ServerLogs:2 /ClientLogsSearch:2 /LogViewer:2 /Pm2Logs:5", "c_serverlogs c_pm2"],
-  ["onu", "ONU", "/Onu:2 /Onu/AutorizarOnu:2 /Onu/DesautorizarOnu:2 /Onu/Settings:5", "c_onu"],
-  ["powerdns", "PowerDNS", "/PowerDns:2", "c_powerdns"],
-  ["TvWip", "TV WIP", "/tv-wip:2", "c_tvwip"],
-  ["SerContratos", "Contratos / Streaming", "/SerContratos:pub /Streaming:pub", "c_sercontratos c_streaming c_cameras"],
-  ["Cameras", "Câmeras", "/Cameras/Admin:5 /Cameras/Setup/:uuid:pub", "c_cameras"],
-  ["WatchTvConta", "Conta Watch TV", "/WatchTv/Conta/:token:pub", "c_watchconta"],
-  ["TimeTracking", "Ponto eletrônico", "/TimeTracking/ClockIn:pub /TimeTracking/Admin:5 /TimeTracking/Map:5 /TimeTracking/Report:5 /TimeTracking/Report/Funcionarios:5", "c_timetracking"],
-  ["PhoneLocation", "Localização técnicos", "/phone-location:2", "c_phone"],
-  ["FileShare", "Arquivos", "/arquivos:2", "c_files"],
-  ["PdfViewer", "Visualizar PDF", "/doc/:fileName:pub", ""],
-  ["Mensalidades", "Mensalidades (MK-Auth)", "/mensalidades:2 /mensalidades/relatorio:5 /mensalidades/:login:2", "c_mensalidades"],
-];
-SCREENS.forEach(([dir, name, paths, apis], i) => add("s_" + dir.toLowerCase(), {
-  k: "screen", x: 130 + (i % 4) * 180, y: 170 + Math.floor(i / 4) * 115, tag: "pages/" + dir, name,
-  paths: paths.split(" ").map(p => { const j = p.lastIndexOf(":"); return [p.slice(0, j), p.slice(j + 1)]; }),
-  apis: apis ? apis.split(" ") : [], dir: "frontend/app/src/pages/" + dir,
-  desc: "Tela do app React (Create React App). Desde 03/12/2026 o nginx não serve mais o app/build: o site abre o Next. Chama o backend com fetch/axios em process.env.REACT_APP_URL, mandando o token no header.",
-}));
-
 // ---- Telas no Next.js (frontend/app_nextjs/app) ----
 // Uma linha por pasta de app/ ("" = o app/page.tsx da raiz):
 // [pasta, nome, "caminho:nível ..." (nível do requireUser no page.tsx: pub, 0 = só login, 1/2/5), "ids das rotas que chama", quantos page.tsx buscam no servidor (apiFetch)]
-// Todas as rotas do React existem aqui, com a mesma URL e o mesmo nível. A posição é calculada pela ordem (grade de 4 colunas).
-add("n_server", { k: "core", x: 670, y: 1325, tag: "porta 3001", name: "Servidor Next", links: ["gate"],
+// É o único frontend: o app React (frontend/app) foi removido depois da migração. A posição é calculada pela ordem (grade de 4 colunas).
+add("n_server", { k: "core", x: 670, y: 155, tag: "porta 3001", name: "Servidor Next", links: ["gate"],
   desc: "O servidor do Next.js 15 (App Router), processo 'nextjs' no PM2. É o que o nginx serve em / desde 03/12/2026 (/api e /stream continuam indo para o backend e o MediaMTX). Não é um segundo backend: não tem banco nem regra de negócio. Ele roda os page.tsx (conferem o login pelo cookie com /auth/validate e buscam no Express, com apiFetch, o que a tela mostra ao abrir) e o login (loginAction grava o token num cookie). O navegador recebe a página já com os dados; os botões e formulários (arquivos Client, \"use client\") chamam o Express direto com axios. Toda busca passa pela mesma portaria do Express. O app/loading.tsx aparece na hora enquanto o page.tsx busca (cada subpágina, como TimeTracking/Report, tem um loading.tsx de uma linha que reaproveita o da raiz, porque o da raiz só entra quando muda a primeira pasta da URL), e o app/error.tsx mostra a tela de erro (com Tentar de novo) se um page.tsx falhar sem tratar.",
-  files: [["frontend/app_nextjs/lib/api.ts", 17, "apiFetch (busca no servidor)"], ["frontend/app_nextjs/lib/auth.ts", 35, "getUser / requireUser"], ["frontend/app_nextjs/app/auth/login/actions.ts", 13, "loginAction"], ["frontend/app_nextjs/app/loading.tsx", 0, "loading.tsx (carregando de todas as telas)"], ["frontend/app_nextjs/app/error.tsx", 0, "error.tsx (erro de todas as telas)"], ["frontend/app_nextjs/MIGRATION_INSTRUCTIONS.md", 0, "como a migração está organizada"], ["frontend/app_nextjs/scripts/checar-origem.mjs", 0, "telas atrasadas em relação ao React"]] });
+  files: [["frontend/app_nextjs/lib/api.ts", 17, "apiFetch (busca no servidor)"], ["frontend/app_nextjs/lib/auth.ts", 35, "getUser / requireUser"], ["frontend/app_nextjs/app/auth/login/actions.ts", 14, "loginAction"], ["frontend/app_nextjs/app/loading.tsx", 0, "loading.tsx (carregando de todas as telas)"], ["frontend/app_nextjs/app/error.tsx", 0, "error.tsx (erro de todas as telas)"], ["frontend/app_nextjs/MIGRATION_INSTRUCTIONS.md", 0, "como a migração foi organizada"], ["frontend/app_nextjs/scripts/checar-origem.mjs", 0, "checar-origem (obsoleto: comparava com o React removido)"]] });
 const NEXT_SCREENS = [
   ["", "Início", "/:1", "c_home c_backup", 0],
   ["auth", "Login", "/auth/login:pub", "c_auth", 0],
@@ -470,24 +422,21 @@ const NEXT_SCREENS = [
 NEXT_SCREENS.forEach(([dir, name, paths, apis, srv], i) => {
   const ps = paths.split(" ").map(p => { const j = p.lastIndexOf(":"); return [p.slice(0, j), p.slice(j + 1)]; });
   add("n_" + (dir.replace(/-/g, "_").replace(/[^a-z0-9_]/gi, "").toLowerCase() || "inicio"), {
-    k: "next", x: 130 + (i % 4) * 180, y: 1440 + Math.floor(i / 4) * 100, tag: "app/" + (dir || "page.tsx"), name, next: true,
+    k: "next", x: 130 + (i % 4) * 180, y: 270 + Math.floor(i / 4) * 100, tag: "app/" + (dir || "page.tsx"), name, next: true,
     paths: ps, apis: apis ? apis.split(" ") : [], dir: "frontend/app_nextjs/app" + (dir ? "/" + dir : ""),
     desc: "Tela do Next.js. " + (srv ? srv + " de " + ps.length + (ps.length > 1 ? " páginas buscam" : " página busca") + " os dados no servidor (page.tsx com apiFetch) e chegam prontas ao navegador; " : "O page.tsx só confere o login e o nível; ") + "as ações da tela (arquivo Client) chamam o Express direto com axios. O Servidor Next (porta 3001) fica entre o navegador e o Express.",
   });
 });
 
 // ---- Outros clientes e entradas externas ----
-add("app_loc", { k: "app", x: 130, y: 2780, tag: "Localizacao_app", name: "App de localização", apis: ["c_phone"],
+add("app_loc", { k: "app", x: 130, y: 1610, tag: "Localizacao_app", name: "App de localização", apis: ["c_phone"],
   desc: "App React Native (Expo) que o técnico instala. Manda a posição em segundo plano para /api/phone-location/position, mesmo com o app fechado.",
   files: [["backend/Localizacao_app/src/backgroundTask.ts", 12, "tarefa em 2º plano"], ["backend/Localizacao_app/src/api.ts", 24, "envio"]] });
-add("hotspot", { k: "app", x: 310, y: 2780, tag: "frontend/app/hotspot", name: "Hotspot MikroTik", apis: [],
-  desc: "Páginas HTML de login do hotspot (login, status, logout...), servidas pelo próprio roteador MikroTik. Não passam pelo backend.",
-  files: [["frontend/app/hotspot/login.html", 0, "login.html"]] });
-add("in_meta", { k: "dock", x: 490, y: 2780, tag: "Meta", name: "WhatsApp (entrada)", apis: ["c_wahook"],
+add("in_meta", { k: "dock", x: 310, y: 1610, tag: "Meta", name: "WhatsApp (entrada)", apis: ["c_wahook"],
   desc: "A Meta (WhatsApp Cloud API) chama o webhook sempre que um cliente manda mensagem." });
-add("in_efi", { k: "dock", x: 670, y: 2780, tag: "Efí", name: "Banco Efí (entrada)", apis: ["c_pix", "c_mensalidades"],
+add("in_efi", { k: "dock", x: 490, y: 1610, tag: "Efí", name: "Banco Efí (entrada)", apis: ["c_pix", "c_mensalidades"],
   desc: "A Efí avisa por webhook quando um Pix é pago, uma recorrência do Pix Automático muda ou um bolix da tela Mensalidades é pago." });
-add("in_watch", { k: "dock", x: 490, y: 2900, tag: "Watch Brasil", name: "Watch (retorno)", apis: ["c_watch"],
+add("in_watch", { k: "dock", x: 670, y: 1610, tag: "Watch Brasil", name: "Watch (retorno)", apis: ["c_watch"],
   desc: "Depois do login na Watch Brasil, o navegador do cliente volta para /api/watchbrasil/redirect." });
 
 // ---- Núcleo e portaria ----
@@ -632,9 +581,8 @@ add("pdns", { k: "db", x: 2730, y: 1400, tag: "createDns.ts", name: "Banco do Po
 ].forEach(([id, tag, name, desc, files, links], i) => add(id, { k: "tool", x: 1110 + (i % 2) * 240, y: 1300 + Math.floor(i / 2) * 120, tag, name, desc, files, links }));
 
 const PLATES = [
-  [40, 80, 760, 1110, "Frontend React", "frontend/app · 36 pastas de tela"],
-  [40, 1250, 760, 1400, "Frontend Next.js", "frontend/app_nextjs · 48 pastas, 80 páginas"],
-  [40, 2670, 760, 320, "Outros clientes e entradas", "app de celular, hotspot e webhooks"],
+  [40, 80, 760, 1400, "Frontend Next.js", "frontend/app_nextjs · 48 pastas, 80 páginas"],
+  [40, 1500, 760, 200, "Outros clientes e entradas", "app de celular e webhooks"],
   [970, 540, 520, 560, "Portaria", "backend/src/app.ts + middleware/"],
   [970, 1200, 520, 660, "Ferramentas", "fora do caminho das requisições"],
   [1580, 80, 400, 380, "Equipe e acesso", ""],
@@ -652,14 +600,14 @@ const PLATES = [
 const S = (m, t, d, f, l, x = {}) => ({ m, t, d, f, l, ...x });
 const MISSIONS = [
   { id: "login", title: "Login", http: "POST /api/auth/login", item: "REQ", color: "#d9a62c", steps: [
-    S("s_auth", "Funcionário clica em Entrar", "A tela de login envia { login, password }.", "frontend/app/src/pages/auth", 0),
+    S("n_auth", "Funcionário clica em Entrar", "O formulário de login do Next chama loginAction (server action), e o Servidor Next envia { login, password } ao backend.", "frontend/app_nextjs/app/auth/login/actions.ts", 14),
     S("gate", "Entra pelo portão", "cors, express.json (o corpo vira req.body) e auditoriaMiddleware.", "app.ts", 82),
     S("router", "Escolhe a esteira", "O prefixo /api/auth manda para routes/Auth.Routes.ts.", "app.ts", 90),
     S("limiter", "Passa pelo contador", "Menos de 10 erros deste IP nos últimos 15 minutos: pode seguir.", "routes/Auth.Routes.ts", 20),
     S("c_auth", "Valida o formulário", "express-validator: login obrigatório e senha com 6+ caracteres. Se falhar, devolve 400.", "controller/Auth.ts", 328),
     S("dbMain", "Procura o usuário", "userRepository.findOne({ where: { login } }) no MySQL principal.", "controller/Auth.ts", 350),
     S("c_auth", "Confere a senha e faz o crachá", "bcrypt.compare na senha. Login inexistente também compara com um hash falso, para o tempo de resposta não entregar quais logins existem. Deu certo: jwt.sign({ id }) por 8 horas.", "controller/Auth.ts", 32),
-    S("s_auth", "Crachá entregue", "O frontend guarda o token num cookie (context/AuthContext.tsx) e manda Authorization: Bearer <token> em todo pedido seguinte.", "frontend/app/src/context/AuthContext.tsx", 43, { end: "200" }),
+    S("n_auth", "Crachá entregue", "loginAction grava o token no cookie user e manda para /. Daí em diante o requireUser lê esse cookie e as chamadas mandam Authorization: Bearer <token>.", "frontend/app_nextjs/app/auth/login/actions.ts", 61, { end: "200" }),
   ]},
   { id: "whats", title: "Mensagem no WhatsApp", http: "POST /api/whatsappWebHook", item: "MSG", color: "#6fc277", steps: [
     S("in_meta", "Cliente manda \"oi\"", "A Meta entrega a mensagem no webhook."),
@@ -675,7 +623,7 @@ const MISSIONS = [
     S("out_meta", "Resposta no celular", "O outgoingWorker envia pela Graph API da Meta.", "controller/whatsapp/queues.ts", 169, { end: "enviada" }),
   ]},
   { id: "nfse", title: "Emitir NFS-e", http: "POST /api/nfse", item: "RPS", color: "#6ea6e6", steps: [
-    S("s_nfse", "Operador escolhe os clientes", "Na tela /NFSE ele marca os clientes e envia alíquota, ambiente, último RPS e a senha do certificado.", "frontend/app/src/pages/Nfse", 0),
+    S("n_nfse", "Operador escolhe os clientes", "Na tela /NFSE ele marca os clientes e envia alíquota, ambiente, último RPS e a senha do certificado.", "frontend/app_nextjs/app/NFSE/_componentes/NFSE.tsx", 0),
     S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 82),
     S("router", "Esteira /api/nfse", "Vai para routes/NFSE.routes.ts, que usa protegido(2).", "routes/NFSE.routes.ts", 44),
     S("auth", "Confere o crachá", "AuthGuard: tira o token do header, jwt.verify e carrega req.user.", "middleware/AuthGuard.ts", 22),
@@ -702,7 +650,7 @@ const MISSIONS = [
     S("c_phone", "Confere o aparelho", "updatePosition valida o device_token e atualiza a posição.", "controller/PhoneLocation.ts", 96),
     S("dbMain", "Posição salva", "Fica na tabela PhoneLocation.", "entities/PhoneLocation.ts", 0),
     S("c_phone", "Painel pede a lista", "A tela /phone-location (nível 2) chama GET /api/phone-location, que exige AuthGuard.", "routes/PhoneLocation.routes.ts", 13),
-    S("s_phonelocation", "Técnicos no mapa", "O painel mostra onde cada técnico está.", "frontend/app/src/pages/PhoneLocation", 0, { end: "200" }),
+    S("n_phone_location", "Técnicos no mapa", "O painel mostra onde cada técnico está.", "frontend/app_nextjs/app/phone-location/PhoneLocationClient.tsx", 0, { end: "200" }),
   ]},
   { id: "backup", title: "Backup das 03:00", http: "cron \"0 3 * * *\"", item: "SQL", color: "#b58be0", steps: [
     S("cron", "O relógio bate 03:00", "node-cron dispara o agendamento. Ninguém precisa pedir nada.", "app.ts", 137),
@@ -712,8 +660,8 @@ const MISSIONS = [
   ]},
   { id: "licenca", title: "Mensalidade de licença", http: "POST /api/licenca/mensalidades/avulsa", item: "R$", color: "#c9b458", steps: [
     S("cron", "O relógio bate 03:15", "Todo dia o agendamento roda gerarMensalidades: uma mensalidade por licença ativa cujo software tem regra com \"gerar todo mês\". Repetir não duplica.", "app.ts", 207),
-    S("s_licencas", "Ou o admin cria uma avulsa", "Na aba Mensalidades, \"Nova cobrança avulsa\": escolhe o cliente da licença, competência, vencimento e valor. Valor e vencimento em branco vêm da regra do software.", "frontend/app/src/pages/Licencas/MensalidadesLicenca.tsx", 264),
-    S("s_licencas", "Ou adianta os próximos meses", "\"Gerar Pix dos próximos meses\" chama POST /mensalidades/gerar-proximos: gerarProximosMeses gera a mensalidade de cada mês (todas as licenças ativas ou uma só) e cria o Pix das que ainda não têm. Validade: 6 meses a partir de hoje no mês atual, 7 no mês que vem, e assim por diante.", "services/LicencaMensalidadeService.ts", 312),
+    S("n_licencas", "Ou o admin cria uma avulsa", "Na aba Mensalidades, \"Nova cobrança avulsa\": escolhe o cliente da licença, competência, vencimento e valor. Valor e vencimento em branco vêm da regra do software.", "frontend/app_nextjs/app/licencas/_componentes/MensalidadesLicenca.tsx", 265),
+    S("n_licencas", "Ou adianta os próximos meses", "\"Gerar Pix dos próximos meses\" chama POST /mensalidades/gerar-proximos: gerarProximosMeses gera a mensalidade de cada mês (todas as licenças ativas ou uma só) e cria o Pix das que ainda não têm. Validade: 6 meses a partir de hoje no mês atual, 7 no mês que vem, e assim por diante.", "services/LicencaMensalidadeService.ts", 312),
     S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 82),
     S("router", "Esteira /api/licenca", "routes/Licenca.Routes.ts: tudo de mensalidade é protegido(5).", "routes/Licenca.Routes.ts", 46),
     S("auth", "Confere o crachá", "AuthGuard: jwt.verify e req.user.", "middleware/AuthGuard.ts", 22),
@@ -727,7 +675,7 @@ const MISSIONS = [
     S("dbMain", "Baixa por Pix", "baixarPorPix marca paga, com valor, horário e endToEndId. Pix repetido não mexe em nada.", "services/LicencaMensalidadeService.ts", 588, { end: "paga" }),
   ]},
   { id: "nfcom", title: "Emitir NFCom", http: "POST /api/NFCom/emitirNFCom", item: "XML", color: "#7fb3d5", steps: [
-    S("s_nfcom", "Operador escolhe as faturas", "Na tela /Nfcom ele marca as faturas dos clientes e envia a senha do certificado.", "frontend/app/src/pages/Nfcom/Nfcom.tsx", 0),
+    S("n_nfcom", "Operador escolhe as faturas", "Na tela /Nfcom ele marca as faturas dos clientes e envia a senha do certificado.", "frontend/app_nextjs/app/Nfcom/_componentes/Nfcom.tsx", 0),
     S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 82),
     S("router", "Esteira /api/NFCom", "emitirNFCom usa o guard de operador (nível 2).", "routes/NFCom.routes.ts", 16),
     S("auth", "Confere o crachá", "AuthGuard: jwt.verify e req.user.", "middleware/AuthGuard.ts", 22),
@@ -745,28 +693,28 @@ const MISSIONS = [
 
 function guardSteps(o) {
   const s = [
-    S("s_pix", "Funcionário pede um Pix", "A tela /Pix já confere o nível no App.tsx, mas isso só esconde a tela: quem protege de verdade é o backend. O pedido vai " + (o.tok === "none" ? "sem token." : o.tok === "bad" ? "com um token vencido." : "com o token no header."), "frontend/app/src/App.tsx", 488),
+    S("n_pix", "Funcionário pede um Pix", "A página /Pix já confere o nível no requireUser(2) do page.tsx, mas isso só esconde a tela: quem protege de verdade é o backend. O pedido vai " + (o.tok === "none" ? "sem token." : o.tok === "bad" ? "com um token vencido." : "com o token no header."), "frontend/app_nextjs/app/Pix/page.tsx", 10),
     S("gate", "Entra pelo portão", "Middlewares de sempre.", "app.ts", 82),
     S("router", "Esteira /api/Pix", "A rota /gerador usa protegido(2): precisa de crachá e de nível 2.", "routes/Pix.routes.ts", 16),
   ];
   if (o.tok === "none") return s.concat(
     S("auth", "Barrado: sem crachá", "Não veio token no header Authorization. Responde 401 { errors: [\"Acesso Negado!\"] } e a requisição nem chega no controller.", "middleware/AuthGuard.ts", 28, { err: 1 }),
-    S("s_pix", "Volta com 401", "O frontend recebe o erro e manda o usuário para o login.", null, null, { end: "401", err: 1 }));
+    S("n_pix", "Volta com 401", "O frontend recebe o erro e manda o usuário para o login.", null, null, { end: "401", err: 1 }));
   if (o.tok === "bad") return s.concat(
     S("auth", "Barrado: crachá vencido", "jwt.verify lança erro (o token passou das 8 horas ou foi adulterado). Responde 401 \"Token Inválido\".", "middleware/AuthGuard.ts", 34, { err: 1 }),
-    S("s_pix", "Volta com 401", "O usuário precisa logar de novo.", null, null, { end: "401", err: 1 }));
+    S("n_pix", "Volta com 401", "O usuário precisa logar de novo.", null, null, { end: "401", err: 1 }));
   s.push(
     S("auth", "Crachá válido", "jwt.verify passou e o token tem o id de um usuário do painel.", "middleware/AuthGuard.ts", 33),
     S("dbMain", "Carrega o usuário", "Busca id, login e permission do User e coloca em req.user.", "middleware/AuthGuard.ts", 40));
   if (+o.perm < 2) return s.concat(
     S("perm", "Barrado: nível " + o.perm + " < 2", "exigirPermissao(2) compara req.user.permission com o mínimo. Responde 403 \"Permissão insuficiente.\"", "middleware/PermissionGuard.ts", 13, { err: 1 }),
-    S("s_pix", "Volta com 403", "Está logado, mas não tem nível para essa tela.", null, null, { end: "403", err: 1 }));
+    S("n_pix", "Volta com 403", "Está logado, mas não tem nível para essa tela.", null, null, { end: "403", err: 1 }));
   return s.concat(
     S("perm", "Nível " + o.perm + " ≥ 2: pode passar", "exigirPermissao(2) libera e chama next().", "middleware/PermissionGuard.ts", 11),
     S("c_pix", "gerarPix", "Agora sim o controller trabalha.", "controller/Pix.ts", 1004),
     S("mkauth", "Calcula o valor", "valorCobrancaFatura: mensalidade − desconto do cadastro + serviços (Watch TV/câmeras em sis_sercontratos), com multa e juros só em atraso. É a mesma regra do bot, do totem e do Pix Automático.", "utils/valorFatura.ts", 92),
     S("out_efi", "Cria a cobrança", "pixCreateLocation e pixGenerateQRCode na Efí.", "controller/Pix.ts", 1025),
-    S("s_pix", "QR Code na tela", "Resposta 200 com o Pix gerado.", null, null, { end: "200" }));
+    S("n_pix", "QR Code na tela", "Resposta 200 com o Pix gerado.", null, null, { end: "200" }));
 }
 
 // Pedido automático de qualquer rota: entrada → portão → roteador → portaria → controller → bancos → externos → volta.
@@ -1156,7 +1104,7 @@ function buildMissions() {
   // contadores do cabeçalho, calculados dos dados acima
   const count = k => Object.keys(M).filter(id => M[id].k === k).length;
   [["rotas no backend", CTRLS.length], ["endpoints", CTRLS.reduce((s, c) => s + c[7], 0)],
-   ["linhas de controller", CTRLS.reduce((s, c) => s + c[6], 0).toLocaleString("pt-BR")], ["telas React", SCREENS.length],
+   ["linhas de controller", CTRLS.reduce((s, c) => s + c[6], 0).toLocaleString("pt-BR")],
    ["telas Next", NEXT_SCREENS.length], ["bancos", count("db")], ["serviços externos", count("out")], ["horários no relógio", M.cron.files.length]]
     .forEach(([t, v]) => { const d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = t; dd.textContent = v; d.append(dt, dd); $("counters").appendChild(d); });
   // legenda dos tipos de máquina: clicar destaca todas daquele tipo
@@ -1393,7 +1341,7 @@ function inspect(id, fromStep) {
     if (users.length) { lbl("Telas que chamam"); chipRow(users, bx); }
   }
   if (m.paths) {
-    lbl(m.next ? "Endereços da tela (nível exigido no page.tsx)" : "Endereços da tela (nível exigido no App.tsx)");
+    lbl("Endereços da tela (nível exigido no page.tsx)");
     const ul = document.createElement("ul"); ul.className = "paths";
     m.paths.forEach(([pth, lv]) => {
       const li = document.createElement("li"), b = document.createElement("span"), t = lv === "pub" ? "PÚB" : lv === "0" ? "AUTH" : "N" + lv;

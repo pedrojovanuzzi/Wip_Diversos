@@ -15,7 +15,7 @@ const PDFNFSE = forwardRef<HTMLDivElement, PDFNFSEProps>(
   ({ dados, naTela }, ref) => {
   return (
     <div
-      className={`${naTela ? "block" : "hidden print:block"} text-xs m-1`}
+      className={`${naTela ? "block" : "hidden print:block"} tema-claro text-xs m-1`}
       ref={ref}
     >
       {dados.map((item, i) =>

@@ -15,6 +15,9 @@ import { NotificationProvider } from "@/lib/NotificationContext";
 // Estilos do MUI (emotion) no SSR do App Router. Sem isso as telas com MUI
 // piscam sem estilo até o JavaScript carregar.
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v15-appRouter";
+import { cookies } from "next/headers";
+import { TemaProvider } from "@/components/Tema";
+import { COOKIE_TEMA, type Tema } from "@/lib/tema";
 
 export default async function RootLayout({
   children,
@@ -22,15 +25,20 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const user = await getUser();
+  // Lido aqui para o HTML já sair com o tema certo, sem piscar.
+  const tema: Tema =
+    (await cookies()).get(COOKIE_TEMA)?.value === "escuro" ? "escuro" : "claro";
 
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" className={tema === "escuro" ? "dark" : undefined}>
       <body suppressHydrationWarning>
         <AppRouterCacheProvider>
-          <NotificationProvider user={user}>
-            <LocalhostBanner />
-            {children}
-          </NotificationProvider>
+          <TemaProvider temaInicial={tema}>
+            <NotificationProvider user={user}>
+              <LocalhostBanner />
+              {children}
+            </NotificationProvider>
+          </TemaProvider>
         </AppRouterCacheProvider>
       </body>
     </html>

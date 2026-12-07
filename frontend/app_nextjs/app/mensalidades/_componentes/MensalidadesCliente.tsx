@@ -20,6 +20,7 @@ import {
   diasDoVencimento,
   numeroTitulo,
   paginaMk,
+  paginaMkClasse,
   reais,
 } from "./mkauthEstilo";
 import {
@@ -258,7 +259,7 @@ export function MensalidadesCliente({
   const cli = dados?.cliente;
 
   return (
-    <div style={paginaMk}>
+    <div style={paginaMk} className={paginaMkClasse}>
       <NavBar user={user} />
       <div className="max-w-[1500px] mx-auto px-3 sm:px-6 pt-5 pb-10">
         {/* Cabeçalho do cliente */}

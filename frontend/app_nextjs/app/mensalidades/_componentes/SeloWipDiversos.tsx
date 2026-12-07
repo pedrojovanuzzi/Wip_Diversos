@@ -11,7 +11,7 @@ export function SeloWipDiversos() {
   return (
     <span
       title="Tela do Wip Diversos. As ações gravam direto no MK-Auth, mas boleto, Pix e e-mail saem daqui."
-      className="inline-block align-middle mr-3 px-2 py-0.5 rounded bg-[#ffdd57] text-[#363636] text-[11px] font-bold tracking-wide normal-case"
+      className="inline-block align-middle mr-3 px-2 py-0.5 rounded cor-fixa bg-[#ffdd57] text-[#363636] text-[11px] font-bold tracking-wide normal-case"
     >
       WIP DIVERSOS
     </span>

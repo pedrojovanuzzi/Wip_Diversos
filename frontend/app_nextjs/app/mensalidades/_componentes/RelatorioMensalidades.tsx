@@ -8,7 +8,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FaFileExcel } from "react-icons/fa";
 import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
-import { paginaMk } from "./mkauthEstilo";
+import { paginaMk, paginaMkClasse } from "./mkauthEstilo";
 import { Botao, campo as campoUi } from "./ConfigUi";
 import { SeloWipDiversos } from "./SeloWipDiversos";
 
@@ -145,7 +145,7 @@ export function RelatorioMensalidades({
   };
 
   return (
-    <div style={paginaMk}>
+    <div style={paginaMk} className={paginaMkClasse}>
       <NavBar user={user} />
       <div className="max-w-[1500px] mx-auto px-3 sm:px-6 pt-5 pb-10">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">

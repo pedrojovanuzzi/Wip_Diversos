@@ -78,7 +78,9 @@ export const Receipt = React.forwardRef<HTMLDivElement, ReceiptProps>(
               RECIBO DE PAGAMENTO
             </h2>
           </div>
-          <p className="text-xs mt-1 font-bold">
+          {/* Data da hora em que a tela abre: o servidor e o navegador podem
+              discordar (virada do dia/segundo), e tudo bem. */}
+          <p className="text-xs mt-1 font-bold" suppressHydrationWarning>
             {format(new Date(), "dd/MM/yyyy")}
           </p>
         </div>
@@ -140,7 +142,9 @@ export const Receipt = React.forwardRef<HTMLDivElement, ReceiptProps>(
             *** Obrigado pela preferência! ***
           </p>
           <div className="text-[10px] space-y-0.5">
-            <p>Emissão: {format(new Date(), "dd/MM/yyyy HH:mm:ss")}</p>
+            <p suppressHydrationWarning>
+              Emissão: {format(new Date(), "dd/MM/yyyy HH:mm:ss")}
+            </p>
             <p className="font-bold">www.wiptelecom.net.br</p>
           </div>
           <div className="pb-4 border-b border-black w-1/2 mx-auto"></div>

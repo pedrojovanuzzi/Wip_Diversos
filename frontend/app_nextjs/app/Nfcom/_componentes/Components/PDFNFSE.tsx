@@ -10,7 +10,7 @@ interface PDFNFSEProps {
 
 const PDFNFSE = forwardRef<HTMLDivElement, PDFNFSEProps>(({ dados }, ref) => {
   return (
-    <div className="hidden print:block text-xs border border-black m-1" ref={ref}>
+    <div className="hidden print:block tema-claro text-xs border border-black m-1" ref={ref}>
       {dados.map((item, i) => (
         <div key={i}>
           {/* // Municipio de Arealva{" "} */}

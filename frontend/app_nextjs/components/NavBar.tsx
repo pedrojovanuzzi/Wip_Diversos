@@ -48,6 +48,7 @@ import { FaFlask } from "react-icons/fa";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SinoPagamentos } from "./SinoPagamentos";
+import { BotaoTema, IconeTema } from "./Tema";
 import { logoutAction } from "@/app/auth/login/actions";
 import type { User } from "@/lib/auth";
 import { BsFillSendPlusFill, BsCameraVideoFill, BsTv } from "react-icons/bs";
@@ -85,7 +86,7 @@ const ico = (Componente: React.ElementType) => (
 const ehLocalhost = () =>
   typeof window !== "undefined" &&
   (window.location.hostname === "localhost" ||
-  window.location.hostname === "127.0.0.1");
+    window.location.hostname === "127.0.0.1");
 
 /**
  * Menu agrupado por assunto. Antes eram 34 ícones sem rótulo numa grade de duas
@@ -591,6 +592,8 @@ export default function NavBar({
     >
       {/* Fica aqui porque a NavBar aparece em todas as telas. */}
       <SinoPagamentos user={user} />
+      {/* Atalho do tema ao lado do sino (o do menu continua lá). */}
+      <IconeTema />
 
       <nav className="sm:w-full sm:px-4 grid place-items-center relative">
         {isMobile ? (
@@ -666,8 +669,10 @@ export default function NavBar({
             )}
           </div>
 
-          {ITEM_SAIR.visivel(permission) && (
-            <div className="border-t border-stone-700 px-3 py-2">
+          <div className="border-t border-stone-700 px-3 py-2">
+            {/* Troca o tema e lembra a escolha (cookie) neste navegador. */}
+            <BotaoTema className="flex items-center gap-3 w-full px-3 py-2 rounded-md text-sm text-left text-gray-200 hover:bg-white/10 hover:text-white transition-colors" />
+            {ITEM_SAIR.visivel(permission) && (
               <ul>
                 <LinhaMenu
                   item={ITEM_SAIR}
@@ -676,8 +681,8 @@ export default function NavBar({
                   onSair={clearCookies}
                 />
               </ul>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
     </div>

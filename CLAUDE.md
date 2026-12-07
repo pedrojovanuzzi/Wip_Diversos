@@ -1,13 +1,38 @@
 # Wip Diversos
 
-## React e Next.js andam juntos
+## Frontend: só Next.js
 
-O sistema está migrando do React (`frontend/app`) para o Next.js
-(`frontend/app_nextjs`). **A partir de agora, toda adição ou mudança feita no
-React deve ser feita também no Next.js, na mesma tarefa**, para as duas versões
-continuarem sincronizadas. Isso vale para tela nova, componente, campo,
-botão, chamada de API, regra de permissão, correção de bug e ajuste visual.
-Se a página ainda não existir no Next, avise em vez de pular em silêncio.
+O frontend é o Next.js em `frontend/app_nextjs`. O app React antigo
+(`frontend/app`) foi removido depois da migração: não recrie nada lá nem
+mantenha duas versões. Tela nova, componente, campo, botão, chamada de API,
+regra de permissão, correção de bug e ajuste visual vão direto no Next.
+
+- O nível de acesso da página fica no `requireUser(n)` do `page.tsx`, igual ao
+  `protegido(n)` da rota no backend.
+- Página nova entra também em `frontend/app_nextjs/testes/rotas.ts`, e os
+  testes das páginas rodam com `npm run test:paginas` (em `frontend/app_nextjs`).
+
+## Tema claro e escuro (Next)
+
+O Next tem tema claro e escuro (botão no menu, cookie `tema`, classe `dark`
+no `<html>`). **Toda tela, componente ou ajuste visual novo precisa funcionar
+e ficar legível nos dois temas, na mesma tarefa.**
+
+- As cores claras do Tailwind (`bg-white`, `bg-gray-50…300`, `text-gray-500…900`,
+  `border-gray-*`, selos `bg-*-50/100/200` com `text-*-600…900`) e as cores
+  hex em classe (`bg-[#f5f6f8]`) já viram escuras sozinhas pelo plugin
+  `frontend/app_nextjs/tailwind.tema-escuro.ts`. Prefira essas classes.
+- Quando a conversão automática não ficar boa, ajuste com `dark:` na própria
+  classe (ex.: `bg-white dark:bg-slate-800`): ela ganha do plugin.
+- Não ponha cor em `style={{ color/background }}`: estilo inline não troca
+  com o tema. Use classe.
+- MUI: use as cores do tema (`background.paper`, `divider`, `text.primary`,
+  `action.hover`), nunca `bgcolor="white"` ou hex fixo claro.
+- Documento que vai para PDF ou impressão (nota, recibo, relatório): classe
+  `tema-claro` no bloco, para ficar sempre branco com letra preta.
+- Elemento de fundo forte claro com letra escura (selo amarelo, por exemplo):
+  classe `cor-fixa`, para o plugin não clarear a letra.
+- Ao conferir uma tela nova, olhe nos dois temas (cookie `tema=escuro`).
 
 ## Documentação da API (Swagger / `docs/openapi.json`)
 
@@ -33,14 +58,14 @@ ou prefixo no `app.ts`, atualize a documentação na mesma tarefa:**
 ## Mapa da fábrica (`docs/fabrica.html`)
 
 `docs/fabrica.html` é um mapa interativo do repositório inteiro: telas do
-React, do Next e do app de localização, a portaria (guards), as 38 rotas do
+Next e do app de localização, a portaria (guards), as rotas do
 backend agrupadas por bairro, filas e jobs, bancos, serviços externos e
 ferramentas. Pedidos de exemplo (login, WhatsApp, NFS-e, NFCom, Pix,
 mensalidade de licença, localização, backup, portaria) andam por "esteiras" até o fim. Também está publicado como
 artifact em https://claude.ai/artifact/QUUvHKw2PJg1m2XSrWChgS
 
 **Sempre que criar, renomear ou remover algo no repositório, atualize o mapa
-na mesma tarefa.** Isso vale para tela/página (React ou Next), rota,
+na mesma tarefa.** Isso vale para tela/página do Next, rota,
 controller, service, middleware, fila BullMQ, agendamento cron, serviço
 iniciado no `server.ts`, DataSource, integração externa ou script/ferramenta
 nova. Depois de editar, republique o artifact na mesma URL (Artifact com `url`
@@ -48,13 +73,12 @@ acima), para o link continuar valendo.
 
 Onde mexer, dentro do `<script>` do arquivo (seção DADOS):
 
-- **`SCREENS`**: uma linha por pasta de `frontend/app/src/pages`:
-  `[pasta, nome, "caminho:nível ..." (nível do App.tsx ou pub), "ids das rotas que chama"]`.
-  A posição é calculada pela ordem (grade de 4 colunas).
 - **`NEXT_SCREENS`** (`n_*`): uma linha por pasta de `frontend/app_nextjs/app`:
   `[pasta, nome, "caminho:nível ..." (nível do requireUser no page.tsx: pub, 0 = só login, 1/2/5), "ids das rotas que chama", quantos page.tsx buscam com apiFetch]`.
   Página nova no Next entra na pasta certa (ou numa linha nova) e também em
-  `frontend/app_nextjs/testes/rotas.ts`. O `n_server` (Servidor Next) fica fixo no topo da placa.
+  `frontend/app_nextjs/testes/rotas.ts`. A posição é calculada pela ordem (grade de 4 colunas).
+  O `n_server` (Servidor Next) fica fixo no topo da placa. O React foi removido:
+  não existe mais `SCREENS` nem máquina `s_*`; telas dos pedidos são `n_*`.
 - **`CTRLS`**: uma linha por arquivo de `backend/src/routes`:
   `[id, bairro, prefixo, nome, arquivo de rota, controllers, linhas, endpoints, portaria, bancos, externos, descrição]`.
   O bairro (`DIST`: equipe, fiscal, finan, atend, tv, rede) define a posição.
@@ -67,7 +91,7 @@ Onde mexer, dentro do `<script>` do arquivo (seção DADOS):
   que não é rota nem tela fica em `CLICK_MISSION`.
 - **`MISSIONS`**: os pedidos guiados, passo a passo (`S(máquina, título, explicação,
   arquivo, linha)`). Se a mudança altera o caminho de um pedido, ajuste.
-- **Números citados no texto**: 38 rotas, 34 pastas de tela, 94 migrações,
+- **Números citados no texto**: quantidade de rotas, de pastas de tela do Next e de migrações,
   horários do cron, linhas/endpoints de cada rota e o tamanho dos
   controllers gigantes na trilha de estudo.
 - **Números de linha**: os links apontam para `main` no GitHub com `#L<linha>`

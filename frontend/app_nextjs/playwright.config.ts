@@ -32,7 +32,13 @@ export default defineConfig({
       command: "npx next start -p 3060",
       url: "http://localhost:3060/auth/login",
       reuseExistingServer: false,
-      env: { NEXT_DIST_DIR: ".next-teste", REACT_APP_URL: "http://localhost:4010/api" },
+      // API_URL_INTERNA também: o servidor do Next usa ela antes da REACT_APP_URL
+      // (lib/apiUrl.ts), e a do .env aponta para o backend de verdade.
+      env: {
+        NEXT_DIST_DIR: ".next-teste",
+        REACT_APP_URL: "http://localhost:4010/api",
+        API_URL_INTERNA: "http://localhost:4010/api",
+      },
       timeout: 120_000,
     },
   ],

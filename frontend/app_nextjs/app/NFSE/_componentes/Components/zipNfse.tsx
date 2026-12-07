@@ -61,6 +61,8 @@ async function notaEmPdf(item: any): Promise<Blob> {
 
   // Fora da área visível, com largura de uma A4 (96 dpi).
   const host = document.createElement("div");
+  // A nota sai sempre clara no PDF, mesmo com o tema escuro ligado.
+  host.className = "tema-claro";
   host.style.cssText =
     "position:fixed;left:-10000px;top:0;width:794px;background:#fff;";
   document.body.appendChild(host);

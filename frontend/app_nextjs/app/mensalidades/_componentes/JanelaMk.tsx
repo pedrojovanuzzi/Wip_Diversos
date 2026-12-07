@@ -40,8 +40,8 @@ export function JanelaMk({
         role="dialog"
         aria-modal="true"
         // No celular ocupa a tela inteira; do sm para cima é uma janela.
-        className="bg-white w-full min-h-full sm:min-h-0 shadow-xl text-left sm:rounded-lg"
-        style={{ maxWidth: largura, fontFamily: FONTE_MK, color: "#4a4a4a" }}
+        className="bg-white text-[#4a4a4a] w-full min-h-full sm:min-h-0 shadow-xl text-left sm:rounded-lg"
+        style={{ maxWidth: largura, fontFamily: FONTE_MK }}
       >
         <div className="sticky top-0 z-10 sm:rounded-t-lg bg-[#363636] text-white px-4 sm:px-8 py-3 sm:py-5 flex justify-between items-start gap-4">
           <div className="min-w-0">

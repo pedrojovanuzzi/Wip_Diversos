@@ -7,7 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
 import { FaCog, FaEnvelope, FaFileExcel, FaSearch } from "react-icons/fa";
-import { paginaMk } from "./mkauthEstilo";
+import { paginaMk, paginaMkClasse } from "./mkauthEstilo";
 import { Botao, cabecalhoGrade, caixinha, campo as campoUi, Celula } from "./ConfigUi";
 import { EnviarLote } from "./EnviarLote";
 import { ConfiguracoesMensalidades } from "./ConfiguracoesMensalidades";
@@ -177,7 +177,7 @@ export function Mensalidades({ user, lista }: { user: User; lista: ListaClientes
     "md:grid-cols-[28px_minmax(0,1.2fr)_minmax(0,1.3fr)_minmax(0,.9fr)_minmax(0,.5fr)_minmax(0,2fr)_190px]";
 
   return (
-    <div style={paginaMk}>
+    <div style={paginaMk} className={paginaMkClasse}>
       <NavBar user={user} />
       <div className={`max-w-[1500px] mx-auto px-3 sm:px-6 pt-5 ${marcados.size ? "pb-44" : "pb-10"}`}>
         {/* Título da página */}

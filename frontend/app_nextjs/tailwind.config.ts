@@ -1,6 +1,9 @@
 import type { Config } from "tailwindcss";
+import { temaEscuro } from "./tailwind.tema-escuro";
 
 const config: Config = {
+  // Tema escuro: classe "dark" no <html> (ver components/Tema.tsx).
+  darkMode: "class",
   content: [
     "./app/**/*.{js,ts,jsx,tsx}",
     "./components/**/*.{js,ts,jsx,tsx}",
@@ -15,7 +18,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwind-scrollbar")],
+  plugins: [require("tailwind-scrollbar"), temaEscuro],
 };
 
 export default config;

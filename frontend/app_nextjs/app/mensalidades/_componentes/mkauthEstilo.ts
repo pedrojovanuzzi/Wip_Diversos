@@ -9,12 +9,16 @@ export const FONTE_MK =
 
 export const paginaMk: React.CSSProperties = {
   fontFamily: FONTE_MK,
-  color: "#4a4a4a",
   fontSize: 16,
-  background: "#f5f6f8",
   textAlign: "left",
   minHeight: "100vh",
 };
+
+/**
+ * Cor do texto e do fundo da página. Fica em classe (e não no style acima)
+ * para o tema escuro conseguir trocar: estilo inline passa por cima de tudo.
+ */
+export const paginaMkClasse = "bg-[#f5f6f8] text-[#4a4a4a]";
 
 export const cabecalhoTabela =
   "bg-black text-white font-bold uppercase text-left text-[15px]";

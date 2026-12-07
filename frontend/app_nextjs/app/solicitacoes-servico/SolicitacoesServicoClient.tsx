@@ -800,7 +800,7 @@ export default function SolicitacoesServicoClient({
           gap={2}
           mb={4}
           alignItems="center"
-          bgcolor="white"
+          bgcolor="background.paper"
           p={3}
           borderRadius={2}
           boxShadow={1}
@@ -1526,9 +1526,10 @@ export default function SolicitacoesServicoClient({
               <Box
                 mt={1}
                 p={2}
-                border="1px solid #e5e7eb"
+                border="1px solid"
+                borderColor="divider"
                 borderRadius={2}
-                bgcolor="#f8fafc"
+                bgcolor="action.hover"
               >
                 {detailsTarget?.dados &&
                 Object.keys(detailsTarget.dados).length > 0 ? (
@@ -1841,9 +1842,16 @@ export default function SolicitacoesServicoClient({
                   <Box
                     key={idx}
                     p={2}
-                    border="1px solid #e5e7eb"
+                    border="1px solid"
+                    borderColor="divider"
                     borderRadius={2}
-                    bgcolor="#fef2f2"
+                    // Tom de erro claro no tema claro, translúcido no escuro.
+                    sx={{
+                      bgcolor: (t) =>
+                        t.palette.mode === "dark"
+                          ? "rgba(239, 68, 68, 0.12)"
+                          : "#fef2f2",
+                    }}
                   >
                     <Typography variant="body2">
                       <strong>Login:</strong> {conta.login}
