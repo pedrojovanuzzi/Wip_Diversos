@@ -1,6 +1,6 @@
 import "server-only";
 import { getTokenFromCookie } from "./auth";
-import { apiUrlServidor } from "./apiUrl";
+import { apiUrlServidor, LIMITE_LENTO_MS } from "./apiUrl";
 
 const API_URL = apiUrlServidor();
 
@@ -38,6 +38,7 @@ export async function apiFetch<T = unknown>(
     if (token) finalHeaders["Authorization"] = `Bearer ${token}`;
   }
 
+  const inicio = Date.now();
   const res = await fetch(`${API_URL}${path}`, {
     // Sem limite, um backend travado deixava a página em "Carregando..." para
     // sempre. Quem precisar de mais tempo passa o próprio `signal`.
@@ -47,6 +48,10 @@ export async function apiFetch<T = unknown>(
     body: body !== undefined ? JSON.stringify(body) : undefined,
     cache: rest.cache ?? "no-store",
   });
+
+  const ms = Date.now() - inicio;
+  if (ms > LIMITE_LENTO_MS)
+    console.warn(`[lento] apiFetch ${rest.method ?? "GET"} ${path.split("?")[0]} levou ${ms}ms`);
 
   if (!res.ok) {
     let detail: unknown = undefined;

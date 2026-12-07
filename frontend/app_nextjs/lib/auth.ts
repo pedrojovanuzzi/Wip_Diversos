@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { cache } from "react";
-import { apiUrlServidor } from "./apiUrl";
+import { apiUrlServidor, LIMITE_LENTO_MS } from "./apiUrl";
 
 export interface User {
   id: number;
@@ -46,6 +46,7 @@ export const getUser = cache(async (): Promise<User | null> => {
     return null;
   }
 
+  const inicio = Date.now();
   try {
     const res = await fetch(`${apiUrl}/auth/validate`, {
       method: "POST",
@@ -60,6 +61,10 @@ export const getUser = cache(async (): Promise<User | null> => {
       // para sempre. Passou do tempo, trata como sem login.
       signal: AbortSignal.timeout(VALIDATE_TIMEOUT_MS),
     });
+
+    const ms = Date.now() - inicio;
+    if (ms > LIMITE_LENTO_MS)
+      console.warn(`[lento] /auth/validate levou ${ms}ms (toda página espera por isso)`);
 
     if (!res.ok) return null;
 
