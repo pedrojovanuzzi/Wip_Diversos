@@ -3274,7 +3274,7 @@
         ],
         "summary": "LicencaController.removerLicenca",
         "operationId": "delete_api_licenca_id",
-        "description": "Deixa por último: senão \"/mensalidades\" cairia aqui como se fosse um id.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:113` → `LicencaController.removerLicenca`",
+        "description": "Deixa por último: senão \"/mensalidades\" cairia aqui como se fosse um id.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:120` → `LicencaController.removerLicenca`",
         "security": [
           {
             "bearerAuth": []
@@ -3407,7 +3407,7 @@
         ],
         "summary": "LicencaMensalidadeController.remover",
         "operationId": "delete_api_licenca_mensalidades_id",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:106` → `LicencaMensalidadeController.remover`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:113` → `LicencaMensalidadeController.remover`",
         "security": [
           {
             "bearerAuth": []
@@ -3445,7 +3445,7 @@
         ],
         "summary": "LicencaMensalidadeController.baixar",
         "operationId": "post_api_licenca_mensalidades_id_baixar",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:91` → `LicencaMensalidadeController.baixar`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:98` → `LicencaMensalidadeController.baixar`",
         "security": [
           {
             "bearerAuth": []
@@ -3494,7 +3494,7 @@
         ],
         "summary": "LicencaMensalidadeController.cancelar",
         "operationId": "post_api_licenca_mensalidades_id_cancelar",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:101` → `LicencaMensalidadeController.cancelar`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:108` → `LicencaMensalidadeController.cancelar`",
         "security": [
           {
             "bearerAuth": []
@@ -3543,7 +3543,7 @@
         ],
         "summary": "LicencaMensalidadeController.cancelarNfse",
         "operationId": "post_api_licenca_mensalidades_id_cancelar_nfse",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:76` → `LicencaMensalidadeController.cancelarNfse`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:83` → `LicencaMensalidadeController.cancelarNfse`",
         "security": [
           {
             "bearerAuth": []
@@ -3592,7 +3592,7 @@
         ],
         "summary": "LicencaMensalidadeController.desvincularNfse",
         "operationId": "post_api_licenca_mensalidades_id_desvincular_nfse",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:81` → `LicencaMensalidadeController.desvincularNfse`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:88` → `LicencaMensalidadeController.desvincularNfse`",
         "security": [
           {
             "bearerAuth": []
@@ -3641,7 +3641,7 @@
         ],
         "summary": "LicencaMensalidadeController.emitirNfse",
         "operationId": "post_api_licenca_mensalidades_id_nfse",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:60` → `LicencaMensalidadeController.emitirNfse`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:67` → `LicencaMensalidadeController.emitirNfse`",
         "security": [
           {
             "bearerAuth": []
@@ -3690,7 +3690,7 @@
         ],
         "summary": "LicencaMensalidadeController.gerarPix",
         "operationId": "post_api_licenca_mensalidades_id_pix",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:50` → `LicencaMensalidadeController.gerarPix`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:57` → `LicencaMensalidadeController.gerarPix`",
         "security": [
           {
             "bearerAuth": []
@@ -3739,7 +3739,7 @@
         ],
         "summary": "LicencaMensalidadeController.reabrir",
         "operationId": "post_api_licenca_mensalidades_id_reabrir",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:96` → `LicencaMensalidadeController.reabrir`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:103` → `LicencaMensalidadeController.reabrir`",
         "security": [
           {
             "bearerAuth": []
@@ -3788,7 +3788,7 @@
         ],
         "summary": "LicencaMensalidadeController.alterarValor",
         "operationId": "put_api_licenca_mensalidades_id_valor",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:55` → `LicencaMensalidadeController.alterarValor`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:62` → `LicencaMensalidadeController.alterarValor`",
         "security": [
           {
             "bearerAuth": []
@@ -3837,7 +3837,7 @@
         ],
         "summary": "LicencaMensalidadeController.vincularNfse",
         "operationId": "post_api_licenca_mensalidades_id_vincular_nfse",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:86` → `LicencaMensalidadeController.vincularNfse`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:93` → `LicencaMensalidadeController.vincularNfse`",
         "security": [
           {
             "bearerAuth": []
@@ -3886,7 +3886,7 @@
         ],
         "summary": "LicencaMensalidadeController.criarAvulsa",
         "operationId": "post_api_licenca_mensalidades_avulsa",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:45` → `LicencaMensalidadeController.criarAvulsa`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:52` → `LicencaMensalidadeController.criarAvulsa`",
         "security": [
           {
             "bearerAuth": []
@@ -4060,6 +4060,45 @@
         }
       }
     },
+    "/api/licenca/mensalidades/gerar-proximos": {
+      "post": {
+        "tags": [
+          "Licenca"
+        ],
+        "summary": "LicencaMensalidadeController.gerarProximosMeses",
+        "operationId": "post_api_licenca_mensalidades_gerar_proximos",
+        "description": "Gera as mensalidades do mês atual e dos próximos e já cria o Pix de cada\numa (6 meses de validade, mais um por mês à frente).\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:47` → `LicencaMensalidadeController.gerarProximosMeses`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/licenca/mensalidades/migrar-nfse": {
       "post": {
         "tags": [
@@ -4067,7 +4106,7 @@
         ],
         "summary": "LicencaMensalidadeController.migrarNotas",
         "operationId": "post_api_licenca_mensalidades_migrar_nfse",
-        "description": "Põe as notas de licença na tabela `nfse`, para a busca de NFS-e achá-las.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:66` → `LicencaMensalidadeController.migrarNotas`",
+        "description": "Põe as notas de licença na tabela `nfse`, para a busca de NFS-e achá-las.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:73` → `LicencaMensalidadeController.migrarNotas`",
         "security": [
           {
             "bearerAuth": []
@@ -4106,7 +4145,7 @@
         ],
         "summary": "LicencaMensalidadeController.ultimoRps",
         "operationId": "get_api_licenca_mensalidades_ultimo_rps",
-        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:71` → `LicencaMensalidadeController.ultimoRps`",
+        "description": "**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Licenca.Routes.ts:78` → `LicencaMensalidadeController.ultimoRps`",
         "security": [
           {
             "bearerAuth": []

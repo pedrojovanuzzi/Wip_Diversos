@@ -42,6 +42,13 @@ Licenca.post(
   admin,
   LicencaMensalidadeController.gerarMensalidades,
 );
+// Gera as mensalidades do mês atual e dos próximos e já cria o Pix de cada
+// uma (6 meses de validade, mais um por mês à frente).
+Licenca.post(
+  "/mensalidades/gerar-proximos",
+  admin,
+  LicencaMensalidadeController.gerarProximosMeses,
+);
 Licenca.post(
   "/mensalidades/avulsa",
   admin,

@@ -65,6 +65,21 @@ class LicencaMensalidadeController {
     }
   };
 
+  gerarProximosMeses = async (req: Request, res: Response) => {
+    try {
+      const resumo = await licencaMensalidadeService.gerarProximosMeses({
+        meses: req.body?.meses,
+        licencaId: req.body?.licencaId,
+      });
+      res.status(200).json(resumo);
+    } catch (error: any) {
+      console.error("Erro ao adiantar mensalidades de licença:", error?.message);
+      res
+        .status(400)
+        .json({ message: error?.message || "Erro ao gerar os próximos meses." });
+    }
+  };
+
   criarAvulsa = async (req: Request, res: Response) => {
     try {
       const mensalidade = await licencaMensalidadeService.criarAvulsa(
@@ -228,7 +243,7 @@ class LicencaMensalidadeController {
       await licencaMensalidadeService.remover(Number(req.params.id));
       res.status(200).json({ message: "Mensalidade removida." });
     } catch (error: any) {
-      res.status(500).json({ message: error?.message || "Erro ao remover." });
+      res.status(400).json({ message: error?.message || "Erro ao remover." });
     }
   };
 }

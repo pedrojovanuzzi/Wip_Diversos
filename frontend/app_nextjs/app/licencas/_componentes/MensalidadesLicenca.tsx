@@ -11,6 +11,8 @@ import {
   FaPlus,
   FaPen,
   FaExternalLinkAlt,
+  FaForward,
+  FaTrash,
 } from "react-icons/fa";
 import { QRCodeCanvas } from "qrcode.react";
 import type { User } from "@/lib/auth";
@@ -55,6 +57,18 @@ const avulsaVazia = {
   observacao: "",
   gerarPix: true,
 };
+
+const proximosVazio = { licencaId: "", meses: "3" };
+
+interface ResumoProximos {
+  competencias: string[];
+  criadas: number;
+  jaExistiam: number;
+  pixGerados: number;
+  pixJaExistiam: number;
+  semConfiguracao: string[];
+  erros: string[];
+}
 
 const campo =
   "border rounded px-2 py-1.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-200";
@@ -102,6 +116,7 @@ export const MensalidadesLicenca = ({ user }: { user: User }) => {
   const [licencas, setLicencas] = useState<LicencaResumo[]>([]);
   const [configs, setConfigs] = useState<Configuracao[]>([]);
   const [novoValor, setNovoValor] = useState<string | null>(null);
+  const [proximos, setProximos] = useState<typeof proximosVazio | null>(null);
 
   const token = user?.token;
   const { showError, showSuccess } = useNotification();
@@ -155,9 +170,8 @@ export const MensalidadesLicenca = ({ user }: { user: User }) => {
     }
   };
 
-  /** Abre o formulário e busca as licenças e as regras de cada software. */
-  const abrirAvulsa = async () => {
-    setAvulsa({ ...avulsaVazia, competencia });
+  /** Busca as licenças e as regras de cada software (para os formulários). */
+  const carregarLicencas = async () => {
     try {
       const headers = { Authorization: `Bearer ${token}` };
       const [l, c] = await Promise.all([
@@ -175,6 +189,56 @@ export const MensalidadesLicenca = ({ user }: { user: User }) => {
     } catch (error) {
       console.error(error);
       showError("Erro ao carregar as licenças.");
+    }
+  };
+
+  const abrirAvulsa = async () => {
+    setAvulsa({ ...avulsaVazia, competencia });
+    await carregarLicencas();
+  };
+
+  const abrirProximos = async () => {
+    setProximos({ ...proximosVazio });
+    await carregarLicencas();
+  };
+
+  /**
+   * Gera as mensalidades do mês atual e dos próximos, já com o Pix de cada
+   * uma. O Pix vale 6 meses no mês atual e um mês a mais por mês à frente.
+   */
+  const gerarProximos = async () => {
+    if (!proximos) return;
+    const meses = Number(proximos.meses);
+    if (!Number.isInteger(meses) || meses < 1 || meses > 12) {
+      showError("Informe de 1 a 12 meses.");
+      return;
+    }
+    try {
+      setLoading(true);
+      const resposta = await axios.post(
+        `${process.env.REACT_APP_URL}/licenca/mensalidades/gerar-proximos`,
+        {
+          meses,
+          licencaId: proximos.licencaId ? Number(proximos.licencaId) : null,
+        },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      const r: ResumoProximos = resposta.data;
+      setProximos(null);
+      showSuccess(
+        `${r.competencias[0]} a ${r.competencias[r.competencias.length - 1]}: ` +
+          `${r.criadas} mensalidade(s) criada(s), ${r.pixGerados} Pix gerado(s)` +
+          (r.pixJaExistiam ? `, ${r.pixJaExistiam} já tinha(m) Pix` : "") +
+          ".",
+      );
+      if (r.erros?.length) showError(`Pix com erro: ${r.erros.join(" | ")}`);
+      carregar();
+    } catch (error: any) {
+      showError(
+        error?.response?.data?.message || "Erro ao gerar os próximos meses.",
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -260,6 +324,35 @@ export const MensalidadesLicenca = ({ user }: { user: User }) => {
       carregar();
     } catch (error: any) {
       showError(error?.response?.data?.message || "Não foi possível concluir.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /** Só nível 5 apaga; o backend confere de novo (protegido(5)). */
+  const podeRemover = (user?.permission ?? 0) >= 5;
+
+  const remover = async (m: Mensalidade) => {
+    const aviso =
+      m.txid && m.status !== "paga"
+        ? " O Pix dela também é cancelado na Efí."
+        : "";
+    if (
+      !window.confirm(
+        `Remover a mensalidade ${m.competencia} de ${m.clienteNome ?? "-"}?${aviso} Não dá para desfazer.`,
+      )
+    )
+      return;
+    try {
+      setLoading(true);
+      await axios.delete(
+        `${process.env.REACT_APP_URL}/licenca/mensalidades/${m.id}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      showSuccess("Mensalidade removida.");
+      carregar();
+    } catch (error: any) {
+      showError(error?.response?.data?.message || "Erro ao remover.");
     } finally {
       setLoading(false);
     }
@@ -356,6 +449,14 @@ export const MensalidadesLicenca = ({ user }: { user: User }) => {
             className="inline-flex items-center gap-2 rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:bg-gray-400"
           >
             <FaPlus /> Nova cobrança avulsa
+          </button>
+
+          <button
+            onClick={abrirProximos}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700 disabled:bg-gray-400"
+          >
+            <FaForward /> Gerar Pix dos próximos meses
           </button>
 
           <span className="ml-auto text-sm text-gray-600">
@@ -482,6 +583,15 @@ export const MensalidadesLicenca = ({ user }: { user: User }) => {
                                 <FaUndo />
                               </button>
                             )}
+                          {podeRemover && (
+                            <button
+                              onClick={() => remover(m)}
+                              className="text-red-600 hover:text-red-900"
+                              title="Remover a mensalidade"
+                            >
+                              <FaTrash />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -616,6 +726,88 @@ export const MensalidadesLicenca = ({ user }: { user: User }) => {
                 className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:bg-gray-400"
               >
                 Criar cobrança
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {proximos && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-600 bg-opacity-50 p-4">
+          <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-lg font-semibold text-gray-900">
+                Gerar Pix dos próximos meses
+              </h3>
+              <button
+                onClick={() => setProximos(null)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                X
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-medium uppercase text-gray-500">
+                  Cliente
+                </span>
+                <select
+                  className={campo}
+                  value={proximos.licencaId}
+                  onChange={(e) =>
+                    setProximos({ ...proximos, licencaId: e.target.value })
+                  }
+                >
+                  <option value="">Todas as licenças ativas</option>
+                  {licencas
+                    .filter((l) => l.status === "ativo")
+                    .map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.cliente_nome}
+                        {l.software ? ` — ${l.software}` : ""}
+                      </option>
+                    ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-medium uppercase text-gray-500">
+                  Quantos meses (contando o atual)
+                </span>
+                <input
+                  className={`${campo} w-24`}
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={proximos.meses}
+                  onChange={(e) =>
+                    setProximos({ ...proximos, meses: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+
+            <p className="mt-3 text-xs text-gray-500">
+              Gera a mensalidade de cada mês (pela regra do software) e já cria
+              o Pix. O Pix vale 6 meses a partir de hoje para o mês atual, 7
+              para o mês que vem, 8 para o seguinte, e assim por diante. O que
+              já existe não é duplicado.
+            </p>
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                onClick={() => setProximos(null)}
+                className="rounded border px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={gerarProximos}
+                disabled={loading}
+                className="rounded bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700 disabled:bg-gray-400"
+              >
+                Gerar
               </button>
             </div>
           </div>

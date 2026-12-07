@@ -61,6 +61,60 @@ function vencimentoDaCompetencia(competencia: string, dia: number): string {
   return `${ano}-${String(mes).padStart(2, "0")}-${String(diaFinal).padStart(2, "0")}`;
 }
 
+/** Competência `meses` à frente de outra (AAAA-MM). */
+function somarMeses(competencia: string, meses: number): string {
+  const [ano, mes] = competencia.split("-").map(Number);
+  return competenciaDe(new Date(ano, mes - 1 + meses, 1));
+}
+
+/** Quantos meses a competência está à frente do mês atual (0 se não está). */
+function mesesAFrente(competencia: string): number {
+  const [ano, mes] = competencia.split("-").map(Number);
+  const hoje = new Date();
+  const diferenca =
+    (ano - hoje.getFullYear()) * 12 + (mes - 1 - hoje.getMonth());
+  return Math.max(0, diferenca || 0);
+}
+
+/** Prazo de validade do Pix da competência atual, em meses. */
+const MESES_VALIDADE_PIX = 6;
+
+/**
+ * Validade do Pix em segundos (o `calendario.expiracao` da Efí).
+ *
+ * Conta a partir do dia em que o Pix é gerado: 6 meses para a competência
+ * atual, e um mês a mais para cada mês à frente (o do mês que vem vale 7,
+ * o do outro 8...). Assim o Pix gerado adiantado não expira antes do
+ * vencimento dele.
+ */
+function expiracaoPixSegundos(competencia: string, agora = new Date()) {
+  const meses = MESES_VALIDADE_PIX + mesesAFrente(competencia);
+  const expira = new Date(agora);
+  const dia = expira.getDate();
+  expira.setDate(1);
+  expira.setMonth(expira.getMonth() + meses);
+  const ultimoDia = new Date(
+    expira.getFullYear(),
+    expira.getMonth() + 1,
+    0,
+  ).getDate();
+  expira.setDate(Math.min(dia, ultimoDia));
+  return Math.floor((expira.getTime() - agora.getTime()) / 1000);
+}
+
+/** Limite de meses que dá para adiantar de uma vez. */
+const MAX_MESES_ADIANTADOS = 12;
+
+export interface ResumoProximosMeses {
+  competencias: string[];
+  criadas: number;
+  jaExistiam: number;
+  pixGerados: number;
+  pixJaExistiam: number;
+  semConfiguracao: string[];
+  erros: string[];
+}
+
 /**
  * Mensalidades das licenças de software.
  *
@@ -147,10 +201,12 @@ class LicencaMensalidadeService {
    * regra com "gerar todo mês".
    *
    * Pode rodar quantas vezes quiser: a mensalidade é única por licença e
-   * competência, então repetir não duplica.
+   * competência, então repetir não duplica. Com `licencaId`, gera só para
+   * aquela licença.
    */
   async gerarMensalidades(
     competencia = competenciaDe(),
+    licencaId?: number,
   ): Promise<ResumoGeracaoMensalidades> {
     const resumo: ResumoGeracaoMensalidades = {
       competencia,
@@ -179,7 +235,11 @@ class LicencaMensalidadeService {
 
     for (const config of configs) {
       const licencas = await this.licencaRepo.find({
-        where: { software: config.software, status: "ativo" },
+        where: {
+          software: config.software,
+          status: "ativo",
+          ...(licencaId ? { id: licencaId } : {}),
+        },
       });
 
       const vencimento = vencimentoDaCompetencia(
@@ -216,6 +276,85 @@ class LicencaMensalidadeService {
     resumo.semConfiguracao = softwaresSemConfiguracao.map((s) => s.software);
 
     console.log("📋 Mensalidades de licença:", resumo);
+    return resumo;
+  }
+
+  /**
+   * Adianta as mensalidades: gera as do mês atual e dos seguintes (até
+   * `meses` competências) e já cria o Pix de cada uma que ainda não tem.
+   *
+   * O Pix de cada mês sai com validade de 6 meses mais um por mês à frente
+   * (ver `expiracaoPixSegundos`). Pode rodar de novo: mensalidade e Pix que
+   * já existem não são duplicados. Com `licencaId`, só daquela licença.
+   */
+  async gerarProximosMeses(dados: {
+    meses: number | string;
+    licencaId?: number | string | null;
+  }): Promise<ResumoProximosMeses> {
+    const meses = Number(dados.meses);
+    if (!Number.isInteger(meses) || meses < 1 || meses > MAX_MESES_ADIANTADOS)
+      throw new Error(
+        `Informe de 1 a ${MAX_MESES_ADIANTADOS} meses para gerar.`,
+      );
+
+    const licencaId = dados.licencaId ? Number(dados.licencaId) : undefined;
+    if (licencaId !== undefined) {
+      const licenca = await this.licencaRepo.findOne({
+        where: { id: licencaId },
+      });
+      if (!licenca) throw new Error("Licença não encontrada.");
+      if (licenca.status !== "ativo")
+        throw new Error("Só dá para adiantar mensalidade de licença ativa.");
+    }
+
+    const atual = competenciaDe();
+    const competencias = Array.from({ length: meses }, (_, i) =>
+      somarMeses(atual, i),
+    );
+
+    const resumo: ResumoProximosMeses = {
+      competencias,
+      criadas: 0,
+      jaExistiam: 0,
+      pixGerados: 0,
+      pixJaExistiam: 0,
+      semConfiguracao: [],
+      erros: [],
+    };
+
+    for (const competencia of competencias) {
+      const geracao = await this.gerarMensalidades(competencia, licencaId);
+      resumo.criadas += geracao.criadas;
+      resumo.jaExistiam += geracao.jaExistiam;
+      resumo.semConfiguracao = geracao.semConfiguracao;
+    }
+
+    const mensalidades = await this.mensalidadeRepo.find({
+      where: {
+        competencia: In(competencias),
+        avulsa: false,
+        status: "aberta",
+        ...(licencaId ? { licencaId } : {}),
+      },
+      order: { competencia: "ASC", id: "ASC" },
+    });
+
+    for (const mensalidade of mensalidades) {
+      if (mensalidade.txid) {
+        resumo.pixJaExistiam++;
+        continue;
+      }
+      try {
+        await this.gerarPix(mensalidade.id);
+        resumo.pixGerados++;
+      } catch (erro: any) {
+        resumo.erros.push(
+          `${mensalidade.clienteNome ?? mensalidade.licencaId} (${mensalidade.competencia}): ${erro?.mensagem || erro?.message || erro}`,
+        );
+      }
+    }
+
+    console.log("📋 Mensalidades de licença adiantadas:", resumo);
     return resumo;
   }
 
@@ -317,6 +456,9 @@ class LicencaMensalidadeService {
    *
    * Vai sem o par "ID"/"VALOR" nas informações adicionais — é justamente esse
    * par que o webhook usa para baixar mensalidade de internet no MKAuth.
+   *
+   * Validade: 6 meses a partir de hoje para a competência atual (ou passada),
+   * mais um mês para cada mês que a competência estiver à frente.
    */
   async gerarPix(mensalidadeId: number) {
     const mensalidade = await this.mensalidadeRepo.findOne({
@@ -332,7 +474,9 @@ class LicencaMensalidadeService {
 
     const params = { txid: crypto.randomBytes(16).toString("hex") };
     const body = {
-      calendario: { expiracao: 86400 },
+      calendario: {
+        expiracao: expiracaoPixSegundos(mensalidade.competencia),
+      },
       chave: String(process.env.CHAVE_PIX),
       valor: { original: Number(mensalidade.valor).toFixed(2) },
       solicitacaoPagador:
@@ -874,10 +1018,48 @@ class LicencaMensalidadeService {
     return this.mensalidadeRepo.save(mensalidade);
   }
 
+  /**
+   * Apaga a mensalidade.
+   *
+   * Se ela tiver Pix e não estiver paga, a cobrança é removida na Efí antes,
+   * senão o cliente ainda conseguiria pagar um Pix que não baixa nada. Nota
+   * fiscal válida bloqueia: ela ficaria solta, sem mensalidade.
+   */
   async remover(id: number) {
+    const mensalidade = await this.mensalidadeRepo.findOne({ where: { id } });
+    if (!mensalidade) throw new Error("Mensalidade não encontrada.");
+
+    if (mensalidade.nfseNumero && !mensalidade.nfseCanceladaEm)
+      throw new Error(
+        `Esta mensalidade tem a NFS-e ${mensalidade.nfseNumero}. Cancele ou desvincule a nota antes de remover.`,
+      );
+
+    if (mensalidade.txid && mensalidade.status !== "paga") {
+      try {
+        const efipay = new EfiPay(options);
+        await efipay.pixUpdateCharge(
+          { txid: mensalidade.txid },
+          // A API (padrão Bacen) aceita o status no PATCH da cob; o tipo do
+          // SDK é que não traz o campo.
+          { status: "REMOVIDA_PELO_USUARIO_RECEBEDOR" } as any,
+        );
+      } catch (erro: any) {
+        // Cobrança já expirada ou removida não aceita a alteração: segue.
+        console.warn(
+          `⚠️ Licença: não deu para remover a cobrança ${mensalidade.txid} na Efí.`,
+          erro?.mensagem || erro?.message || erro,
+        );
+      }
+    }
+
     await this.mensalidadeRepo.delete(id);
   }
 }
 
 export default new LicencaMensalidadeService();
-export { competenciaDe, vencimentoDaCompetencia };
+export {
+  competenciaDe,
+  vencimentoDaCompetencia,
+  expiracaoPixSegundos,
+  MAX_MESES_ADIANTADOS,
+};
