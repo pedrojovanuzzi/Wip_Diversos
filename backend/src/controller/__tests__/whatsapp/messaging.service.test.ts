@@ -79,9 +79,14 @@ describe("messaging.service", () => {
   });
 
   describe("enviarNotificacaoServico", () => {
-    it("enfileira template notificacao_servico com destinatário correto", async () => {
+    it("enfileira template aviso_solicitacao_servico com os 4 campos", async () => {
       mockQueueAdd.mockResolvedValue({});
-      await enviarNotificacaoServico("5511999990002", "  Maria   Silva ");
+      await enviarNotificacaoServico("5511999990002", {
+        id: 652,
+        servico: "Mudança de Endereço",
+        data_solicitacao: new Date("2026-12-07T17:30:00Z"),
+        dados: { nome: "  Maria   Silva " },
+      });
 
       expect(mockQueueAdd).toHaveBeenCalledWith(
         "send-template",
@@ -90,12 +95,17 @@ describe("messaging.service", () => {
             to: "5511999990002",
             type: "template",
             template: expect.objectContaining({
-              name: "notificacao_servico",
+              name: "aviso_solicitacao_servico",
               language: { code: "pt_BR" },
               components: [
                 {
-                  type: "header",
-                  parameters: [{ type: "text", text: "Maria Silva" }],
+                  type: "body",
+                  parameters: [
+                    { type: "text", text: "652" },
+                    { type: "text", text: "Maria Silva" },
+                    { type: "text", text: "Mudança de Endereço" },
+                    { type: "text", text: "07/12/2026 14:30" },
+                  ],
                 },
               ],
             }),
@@ -105,11 +115,17 @@ describe("messaging.service", () => {
       );
     });
 
-    it("usa 'Cliente' quando não há nome", async () => {
+    it("usa reservas quando não há solicitação salva", async () => {
       mockQueueAdd.mockResolvedValue({});
-      await enviarNotificacaoServico("5511999990002");
+      await enviarNotificacaoServico("5511999990002", null, {
+        servico: "Renovação Contratual",
+      });
       const payload = (mockQueueAdd.mock.calls.at(-1) as any[])[1].payload;
-      expect(payload.template.components[0].parameters[0].text).toBe("Cliente");
+      const textos = payload.template.components[0].parameters.map(
+        (p: any) => p.text,
+      );
+      expect(textos.slice(0, 3)).toEqual(["-", "Cliente", "Renovação Contratual"]);
+      expect(textos[3]).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
     });
 
     it("não lança erro se a fila falhar", async () => {

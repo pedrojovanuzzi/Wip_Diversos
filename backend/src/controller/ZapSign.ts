@@ -31,7 +31,7 @@ import {
 } from "../services/cobrancaProporcional";
 import { reservarLoginUnico } from "../services/loginCliente";
 import { planoTemSva } from "../config/planosComSva";
-import { componentesNomeCliente } from "./whatsapp/services/messaging.service";
+import { componentesAvisoSolicitacao } from "./whatsapp/services/messaging.service";
 import {
   contratarStreamingAposAssinatura,
   contratarStreamingDoPlano,
@@ -1125,13 +1125,15 @@ class ZapSign {
                   to: testPhone,
                   type: "template",
                   template: {
-                    name: "notificacao_assinatura",
+                    name: "aviso_assinatura_contrato",
                     language: {
                       code: "pt_BR",
                     },
-                    components: componentesNomeCliente(
-                      solicitacao.dados?.nome || solicitacao.login_cliente,
-                    ),
+                    // {{4}} é a hora da assinatura: este webhook chega
+                    // quando o cliente assina.
+                    components: componentesAvisoSolicitacao(solicitacao, {
+                      data: new Date(),
+                    }),
                   },
                 },
                 headers: {

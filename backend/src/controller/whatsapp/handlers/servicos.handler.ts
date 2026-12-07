@@ -1103,7 +1103,7 @@ export async function iniciarMudancaComodo(
           );
         }
 
-        await Finalizar(resumoMudanca, celular, true, undefined, dadosSolicitacao.nome);
+        await Finalizar(resumoMudanca, celular, true, undefined, solicitacaoSalva, dadosSolicitacao.nome);
 
         if (session.formaPagamento === "Paga com Pix" && lancamento) {
           try {
@@ -2291,6 +2291,7 @@ export async function handleWifiEstFinalize(
     ? JSON.stringify(session.dadosCompleto, null, 2)
     : "Dados não encontrados";
   session.msgDadosFinais = `*🔌 ${label}* \nDados do Cliente: ${dadosCliente}`;
+  session.servicoAviso = label;
   logAndEmailFinalize(session);
   try {
     await criarChamadoMkauth("WIFI ESTENDIDO", session, session.msgDadosFinais);
@@ -2429,7 +2430,7 @@ export async function handleAwaitingTrocaPlanoFlow(
       );
     }
 
-    await Finalizar(resumoAlteracaoPlano, celular, true, undefined, session.nome);
+    await Finalizar(resumoAlteracaoPlano, celular, true, undefined, solicitacaoSalva, session.nome);
 
     try {
       const planoRecord = session.planoEscolhido
@@ -2828,7 +2829,7 @@ export async function handleAwaitingWifiExtendidoFlow(
       console.error("[Chamado] Erro ao criar chamado de wifi extendido:", e);
     }
 
-    await Finalizar(resumoWifiExtendido, celular, true, undefined, session.nome);
+    await Finalizar(resumoWifiExtendido, celular, true, undefined, solicitacaoSalva, session.nome);
 
     try {
       const planoRecord = session.planoEscolhido
@@ -2990,6 +2991,7 @@ export async function handleFinishTrocaPlan(celular: any, session: any) {
   let dadosCliente = session.dadosCompleto
     ? JSON.stringify(session.dadosCompleto, null, 2)
     : "Dados não encontrados";
+  session.servicoAviso = "Alteração de Plano";
   session.msgDadosFinais = `*🔌 Alteração de Plano* \nPlano Escolhido: ${session.planoEscolhido}\nDados do Cliente: ${dadosCliente}`;
   logAndEmailFinalize(session);
   try {
@@ -3018,6 +3020,7 @@ export async function handleChooseTypeRenovacao(
     let dadosCliente = session.dadosCompleto
       ? JSON.stringify(session.dadosCompleto, null, 2)
       : "Dados não encontrados";
+    session.servicoAviso = "Renovação Contratual";
     session.msgDadosFinais = `*🆕 Renovação Contratual* \nDados do Cliente: ${dadosCliente}`;
     logAndEmailFinalize(session);
     try {

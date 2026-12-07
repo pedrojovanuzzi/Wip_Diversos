@@ -333,7 +333,7 @@ export async function handleAwaitingFlowCadastro(
       };
       await repo.save(novaSolicitacao);
 
-      await Finalizar(resumoCadastro, celular, true, undefined, dadosFlow.nome);
+      await Finalizar(resumoCadastro, celular, true, undefined, novaSolicitacao, dadosFlow.nome);
       session.stage = "awaiting_manual_review";
       return true;
     }
@@ -481,7 +481,7 @@ export async function handleFinalRegister(
     };
     await repo.save(novaSolicitacao);
 
-    await Finalizar(session.msgDadosFinais, celular, true, undefined, novaSolicitacao.dados?.nome);
+    await Finalizar(session.msgDadosFinais, celular, true, undefined, novaSolicitacao);
     session.stage = "awaiting_manual_review";
   } else if (
     texto.toLowerCase() === "não" ||

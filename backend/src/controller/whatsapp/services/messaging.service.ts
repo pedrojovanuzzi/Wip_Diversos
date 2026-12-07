@@ -74,10 +74,8 @@ export async function MensagensComuns(recipient_number: any, msg: any) {
 }
 
 /**
- * Cabeçalho dos templates de aviso à equipe: {{1}} = nome do cliente.
- *   notificacao_servico    → "Serviço do {{1}} Solicitado"
- *   notificacao_pagamento  → "Pagamento do {{1}} Concluido com Sucesso"
- *   notificacao_assinatura → "Assinatura do {{1}} Concluida"
+ * Cabeçalho do template notificacao_pagamento ("Pagamento do {{1}}
+ * Concluido com Sucesso"): {{1}} = nome do cliente.
  * A Meta recusa variável vazia, por isso o "Cliente" de reserva. O
  * cabeçalho tem limite de 60 caracteres no total, então o nome é cortado.
  */
@@ -88,9 +86,68 @@ export function componentesNomeCliente(nome?: string | null) {
   ];
 }
 
+/** O que os avisos de solicitação mostram para a equipe. */
+export interface AvisoSolicitacao {
+  id?: number | string | null;
+  servico?: string | null;
+  data_solicitacao?: Date | string | null;
+  login_cliente?: string | null;
+  dados?: { nome?: string | null } | null;
+}
+
+/** 07/12/2026 14:30, no fuso de Brasília. */
+export function dataHoraAviso(data?: Date | string | null) {
+  const d = data ? new Date(data) : new Date();
+  const valida = isNaN(d.getTime()) ? new Date() : d;
+  return valida
+    .toLocaleString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+    .replace(",", "");
+}
+
+/**
+ * Corpo dos templates de aviso à equipe (4 variáveis):
+ *   aviso_solicitacao_servico → "A solicitação nº {{1}} foi registrada para
+ *     o cliente {{2}}. Serviço: {{3}}. Data: {{4}}. ..."
+ *   aviso_assinatura_contrato → "O contrato da solicitação nº {{1}} foi
+ *     assinado pelo cliente {{2}}. Serviço: {{3}}. Data da assinatura: {{4}}. ..."
+ * A Meta recusa variável vazia (e quebra de linha ou tab dentro dela), por
+ * isso cada campo tem reserva e os espaços são juntados.
+ */
+export function componentesAvisoSolicitacao(
+  sol?: AvisoSolicitacao | null,
+  extra: { nome?: string | null; servico?: string | null; data?: Date | string | null } = {},
+) {
+  const limpo = (v: unknown, reserva: string, max = 100) =>
+    (String(v ?? "").replace(/\s+/g, " ").trim() || reserva).slice(0, max);
+  const valores = [
+    limpo(sol?.id, "-", 20),
+    limpo(sol?.dados?.nome || extra.nome || sol?.login_cliente, "Cliente"),
+    limpo(sol?.servico || extra.servico, "Não informado"),
+    dataHoraAviso(extra.data ?? sol?.data_solicitacao),
+  ];
+  return [
+    {
+      type: "body",
+      parameters: valores.map((text) => ({ type: "text", text })),
+    },
+  ];
+}
+
+/**
+ * Template aviso_solicitacao_servico para a equipe. Passe a solicitação
+ * salva; `extra` cobre os fluxos do bot que ainda não gravaram uma.
+ */
 export async function enviarNotificacaoServico(
   recipient_number: any,
-  nomeCliente?: string | null,
+  solicitacao?: AvisoSolicitacao | null,
+  extra: { nome?: string | null; servico?: string | null } = {},
 ) {
   try {
     await whatsappOutgoingQueue.add(
@@ -103,9 +160,9 @@ export async function enviarNotificacaoServico(
           to: recipient_number,
           type: "template",
           template: {
-            name: "notificacao_servico",
+            name: "aviso_solicitacao_servico",
             language: { code: "pt_BR" },
-            components: componentesNomeCliente(nomeCliente),
+            components: componentesAvisoSolicitacao(solicitacao, extra),
           },
         },
         headers: authHeaders(),
@@ -114,7 +171,7 @@ export async function enviarNotificacaoServico(
     );
   } catch (error: any) {
     console.error(
-      "Error queueing notificacao_servico template:",
+      "Error queueing aviso_solicitacao_servico template:",
       error.message,
     );
   }
@@ -736,7 +793,7 @@ export async function MensagensDeMidia(
 
 /**
  * Fecha uma solicitação feita pelo WhatsApp: manda o resumo e o template
- * notificacao_servico para a equipe (TEST_PHONE).
+ * aviso_solicitacao_servico para a equipe (TEST_PHONE).
  *
  * O resumo é texto livre e a Meta só o entrega se a equipe falou com o
  * número da empresa nas últimas 24h (erro 131047). O template chega sempre,
@@ -747,15 +804,16 @@ export async function Finalizar(
   celular: any,
   keepSession = false,
   session?: any,
+  solicitacao?: AvisoSolicitacao | null,
   nomeCliente?: string | null,
 ) {
   try {
     await MensagensComuns(process.env.TEST_PHONE, msg);
     if (process.env.TEST_PHONE) {
-      await enviarNotificacaoServico(
-        process.env.TEST_PHONE,
-        nomeCliente || session?.dadosCompleto?.nome || session?.nome,
-      );
+      await enviarNotificacaoServico(process.env.TEST_PHONE, solicitacao, {
+        nome: nomeCliente || session?.dadosCompleto?.nome || session?.nome,
+        servico: session?.servicoAviso,
+      });
     }
     if (!keepSession) {
       if (session) session._deleted = true;
