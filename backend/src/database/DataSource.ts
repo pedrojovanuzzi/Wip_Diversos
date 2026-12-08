@@ -39,6 +39,7 @@ import { TvWipPacoteCanal } from "../entities/TvWipPacoteCanal";
 import { TvWipContaPacote } from "../entities/TvWipContaPacote";
 import { TvWipContaCanal } from "../entities/TvWipContaCanal";
 import { TvWipNotificacao } from "../entities/TvWipNotificacao";
+import { TvWipCanalClassificacao } from "../entities/TvWipCanalClassificacao";
 import { CodefPlanoConta } from "../entities/CodefPlanoConta";
 import { CodefCompetencia } from "../entities/CodefCompetencia";
 import { AuditLog } from "../entities/AuditLog";
@@ -88,6 +89,7 @@ const AppDataSource = new DataSource({
     TvWipContaPacote,
     TvWipContaCanal,
     TvWipNotificacao,
+    TvWipCanalClassificacao,
     CodefPlanoConta,
     CodefCompetencia,
     ServidorAcesso,

@@ -306,6 +306,7 @@ class TvWip {
         url: req.body?.url,
         imagens,
         ativo: req.body?.ativo !== "false" && req.body?.ativo !== false,
+        classificacao: req.body?.classificacao,
       });
       res.status(201).json({
         ok: true,
@@ -374,7 +375,7 @@ class TvWip {
     }
   };
 
-  /** Edita um canal (nome, url, logo, no ar). */
+  /** Edita um canal (nome, url, logo, no ar, classificação indicativa). */
   public salvarCanal = async (req: Request, res: Response) => {
     try {
       let idcanal = Number(req.params.idcanal);

@@ -80,6 +80,9 @@ router.get("/app/epg", TvWipApp.sessao, TvWipApp.epg);
 router.get("/app/notificacoes", TvWipApp.sessao, TvWipApp.notificacoes);
 // Logins fixos do app (sem conta): só a chave, e só os avisos para todos.
 router.get("/app/notificacoes/publicas", ChaveDoApp, TvWipApp.notificacoesPublicas);
+// Classificação indicativa definida no painel, para os logins fixos (grade do
+// XUI) mostrarem o selo e aplicarem o controle dos pais. Só a chave do app.
+router.get("/app/classificacoes", ChaveDoApp, TvWipApp.classificacoes);
 
 // ---- Painel interno ----
 router.get("/", operador, TvWip.listar);

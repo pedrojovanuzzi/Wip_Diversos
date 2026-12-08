@@ -7,7 +7,7 @@ import TvWipService from "../services/TvWipService";
 import TvWipCanaisService, {
   CanalResolvido,
 } from "../services/TvWipCanaisService";
-import TvWipEpgService from "../services/TvWipEpgService";
+import TvWipEpgService, { analisarUrlXui } from "../services/TvWipEpgService";
 import TvWipNotificacoesService from "../services/TvWipNotificacoesService";
 
 dotenv.config();
@@ -97,6 +97,9 @@ function paraApp(canal: CanalResolvido, origem: string, nome: string) {
     logo: arquivo
       ? `${origem}/api/tv-wip/logo/${encodeURIComponent(arquivo)}`
       : null,
+    // Classificação indicativa definida no painel (L, 10…18); null = não
+    // classificado, e o controle dos pais do app trata como 18.
+    classificacao: canal.classificacao,
   };
 }
 
@@ -327,6 +330,46 @@ class TvWipApp {
   };
 
   /**
+   * Classificação indicativa de todos os canais no ar que têm uma definida no
+   * painel.
+   *
+   * Serve aos logins fixos do aplicativo (`wip`, `cliente`), cuja grade vem
+   * direto do painel XUI e não passa pela playlist daqui — inclusive a conta
+   * de teste da loja da Samsung, que exige o selo e o controle dos pais. O
+   * app casa pelo servidor + número do stream e, sem isso, pelo nome.
+   *
+   * Só a chave do app: não há conta. Por isso a URL do stream não sai daqui
+   * (ela leva usuário e senha do XUI) — só o host e o número.
+   */
+  public classificacoes = async (_req: Request, res: Response) => {
+    try {
+      const canais = await TvWipCanaisService.listarCanais(true);
+      const lista = canais
+        .filter((c) => c.classificacao)
+        .map((c) => {
+          const xui = analisarUrlXui(c.url);
+          let host: string | null = null;
+          try {
+            host = xui ? new URL(xui.base).host.toLowerCase() : null;
+          } catch {
+            host = null;
+          }
+          return {
+            id: c.idcanal,
+            nome: String(c.canal || "").trim(),
+            classificacao: c.classificacao,
+            host,
+            stream: xui?.stream ?? null,
+          };
+        });
+      res.json({ ok: true, total: lista.length, canais: lista });
+    } catch (error: any) {
+      console.error("[TvWipApp] Erro nas classificações:", error?.message || error);
+      res.status(500).json({ ok: false, mensagem: "Erro ao carregar as classificações." });
+    }
+  };
+
+  /**
    * Playlist M3U com os canais do cliente, para players que já leem esse
    * formato (VLC, Tivimate e afins) sem precisar entender a nossa API.
    */
@@ -348,6 +391,7 @@ class TvWipApp {
         linhas.push(
           `#EXTINF:-1 tvg-id="${item.id}" tvg-name="${nome}"` +
             (item.logo ? ` tvg-logo="${item.logo}"` : "") +
+            (item.classificacao ? ` tvg-rating="${item.classificacao}"` : "") +
             ` group-title="TV WIP",${nome}`,
         );
         linhas.push(item.stream);

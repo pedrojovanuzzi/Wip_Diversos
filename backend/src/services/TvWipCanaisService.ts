@@ -7,6 +7,26 @@ import { TvWipPacote } from "../entities/TvWipPacote";
 import { TvWipPacoteCanal } from "../entities/TvWipPacoteCanal";
 import { TvWipContaPacote } from "../entities/TvWipContaPacote";
 import { TvWipContaCanal } from "../entities/TvWipContaCanal";
+import { TvWipCanalClassificacao } from "../entities/TvWipCanalClassificacao";
+
+/** Faixas da classificação indicativa (ClassInd), da mais branda à mais restrita. */
+export const CLASSIFICACOES = ["L", "10", "12", "14", "16", "18"] as const;
+export type Classificacao = (typeof CLASSIFICACOES)[number];
+
+/**
+ * Valor que veio da tela ou da API. Vazio ou null é "não classificado"; o
+ * que não for uma faixa válida é recusado para não gravar selo inventado.
+ */
+export function lerClassificacao(valor: unknown): Classificacao | null {
+  const texto = String(valor ?? "").trim().toUpperCase();
+  if (!texto) return null;
+  if ((CLASSIFICACOES as readonly string[]).includes(texto)) {
+    return texto as Classificacao;
+  }
+  throw new Error(
+    `Classificação inválida: ${texto}. Use L, 10, 12, 14, 16 ou 18.`,
+  );
+}
 
 /**
  * Canais, pacotes e o que cada cliente pode assistir na TV WIP.
@@ -29,9 +49,14 @@ export interface CanalResolvido {
   canal: string;
   url: string;
   imagens: string;
+  /** Classificação indicativa definida no painel; null = não classificado. */
+  classificacao: Classificacao | null;
   /** De onde veio a liberação, para a tela explicar o motivo. */
   origem: "pacote" | "individual";
 }
+
+/** Canal do painel, com a classificação que mora no outro banco. */
+export type CanalComClassificacao = Canal & { classificacao: Classificacao | null };
 
 export interface PacoteComCanais extends TvWipPacote {
   canais: number[];
@@ -47,16 +72,61 @@ class TvWipCanaisService {
   private repoPacoteCanal = () => AppDataSource.getRepository(TvWipPacoteCanal);
   private repoContaPacote = () => AppDataSource.getRepository(TvWipContaPacote);
   private repoContaCanal = () => AppDataSource.getRepository(TvWipContaCanal);
+  private repoClassificacao = () =>
+    AppDataSource.getRepository(TvWipCanalClassificacao);
+
+  // ------------------------------------------------- classificação indicativa
+
+  /**
+   * Classificação de cada canal informado (ou de todos, sem `ids`). Canal sem
+   * linha na tabela fica de fora do mapa: é o "não classificado".
+   */
+  async classificacoes(ids?: number[]): Promise<Map<number, Classificacao>> {
+    if (ids && ids.length === 0) return new Map();
+    const linhas = await this.repoClassificacao().find(
+      ids ? { where: { idcanal: In(ids) } } : {},
+    );
+    const mapa = new Map<number, Classificacao>();
+    for (const l of linhas) {
+      // Linha gravada à mão com valor torto não pode derrubar a grade.
+      try {
+        const faixa = lerClassificacao(l.classificacao);
+        if (faixa) mapa.set(l.idcanal, faixa);
+      } catch {
+        /* ignorada: vale como não classificado */
+      }
+    }
+    return mapa;
+  }
+
+  /** Grava a classificação de um canal; null apaga (volta a "não classificado"). */
+  async definirClassificacao(
+    idcanal: number,
+    classificacao: Classificacao | null,
+  ): Promise<void> {
+    if (classificacao === null) {
+      await this.repoClassificacao().delete({ idcanal });
+      return;
+    }
+    await this.repoClassificacao().save({ idcanal, classificacao });
+  }
 
   // ---------------------------------------------------------------- canais
 
   /** Todos os canais cadastrados no sistema antigo, na ordem do ID. */
-  async listarCanais(apenasAtivos = false): Promise<Canal[]> {
+  async listarCanais(apenasAtivos = false): Promise<CanalComClassificacao[]> {
     const repo = CanaisSource.getRepository(Canal);
-    return repo.find({
-      where: apenasAtivos ? { ativo: 1 } : {},
-      order: { idcanal: "ASC" },
-    });
+    const [canais, faixas] = await Promise.all([
+      repo.find({
+        where: apenasAtivos ? { ativo: 1 } : {},
+        order: { idcanal: "ASC" },
+      }),
+      this.classificacoes(),
+    ]);
+    return canais.map((c) => ({
+      ...c,
+      classificacao: faixas.get(c.idcanal) ?? null,
+    }));
   }
 
   /**
@@ -68,11 +138,15 @@ class TvWipCanaisService {
     url: string;
     imagens?: string;
     ativo?: boolean;
+    classificacao?: unknown;
   }): Promise<Canal> {
     const nome = String(dados.canal || "").trim();
     const url = String(dados.url || "").trim();
     if (!nome) throw new Error("Informe o nome do canal.");
     if (!url) throw new Error("Informe a URL do canal.");
+    // Validada antes de criar: uma faixa inválida não pode deixar o canal
+    // criado pela metade.
+    const classificacao = lerClassificacao(dados.classificacao);
 
     const repo = CanaisSource.getRepository(Canal);
 
@@ -84,7 +158,7 @@ class TvWipCanaisService {
       throw new Error(`Já existe um canal chamado ${duplicado.canal}.`);
     }
 
-    return repo.save(
+    const criado = await repo.save(
       repo.create({
         canal: nome,
         url,
@@ -93,6 +167,10 @@ class TvWipCanaisService {
         visualizacoes: 0,
       }),
     );
+    // Sempre grava (ou apaga): um ID reaproveitado não pode herdar a faixa de
+    // um canal apagado pelo painel antigo.
+    await this.definirClassificacao(criado.idcanal, classificacao);
+    return criado;
   }
 
   /** Remove um canal e os vínculos que apontavam para ele. */
@@ -106,16 +184,28 @@ class TvWipCanaisService {
     // vínculos é feita aqui, senão ficariam apontando para um canal morto.
     await this.repoPacoteCanal().delete({ idcanal });
     await this.repoContaCanal().delete({ idcanal });
+    await this.repoClassificacao().delete({ idcanal });
   }
 
   /** Edita um canal — escreve no banco do sistema antigo. */
   async salvarCanal(
     idcanal: number,
-    dados: { canal?: string; url?: string; imagens?: string; ativo?: boolean },
+    dados: {
+      canal?: string;
+      url?: string;
+      imagens?: string;
+      ativo?: boolean;
+      /** "L", "10"…"18"; vazio ou null apaga. Ausente não mexe. */
+      classificacao?: unknown;
+    },
   ): Promise<Canal> {
     const repo = CanaisSource.getRepository(Canal);
     const canal = await repo.findOne({ where: { idcanal } });
     if (!canal) throw new Error("Canal não encontrado.");
+
+    if (dados.classificacao !== undefined) {
+      await this.definirClassificacao(idcanal, lerClassificacao(dados.classificacao));
+    }
 
     if (dados.canal !== undefined) canal.canal = String(dados.canal).trim();
     if (dados.url !== undefined) canal.url = String(dados.url).trim();
@@ -135,8 +225,8 @@ class TvWipCanaisService {
    *
    * O que aponta para o ID também muda:
    *   - `visualizacoes` (wip_canais) segue sozinha: a FK é ON UPDATE CASCADE;
-   *   - pacotes e liberações por cliente (wip_diversos) ficam em outro
-   *     servidor, sem FK, e são atualizados aqui.
+   *   - pacotes, liberações por cliente e classificação indicativa
+   *     (wip_diversos) ficam em outro servidor, sem FK, e são atualizados aqui.
    * A troca passa por um ID temporário, senão as chaves únicas
    * (pacote+canal, login+canal) travariam no meio do caminho.
    */
@@ -202,6 +292,11 @@ class TvWipCanaisService {
           );
           await m.query(
             "UPDATE tv_wip_conta_canais SET idcanal = ? WHERE idcanal = ?",
+            [b, a],
+          );
+          // A classificação é do canal, não da posição: acompanha o número.
+          await m.query(
+            "UPDATE tv_wip_canal_classificacoes SET idcanal = ? WHERE idcanal = ?",
             [b, a],
           );
         }
@@ -505,11 +600,14 @@ class TvWipCanaisService {
       order: { canal: "ASC" },
     });
 
+    const faixas = await this.classificacoes(canais.map((c) => c.idcanal));
+
     return canais.map((c) => ({
       idcanal: c.idcanal,
       canal: c.canal,
       url: c.url,
       imagens: c.imagens,
+      classificacao: faixas.get(c.idcanal) ?? null,
       origem: permitidos.get(c.idcanal) ?? "pacote",
     }));
   }

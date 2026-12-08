@@ -21,7 +21,23 @@ export interface CanalTv {
   imagens: string;
   ativo: number;
   visualizacoes: number | null;
+  /** Classificação indicativa (L, 10…18); null = não classificado. */
+  classificacao: string | null;
 }
+
+/**
+ * Faixas da classificação indicativa (ClassInd). O app mostra o selo e o
+ * controle dos pais bloqueia por ela; canal sem faixa conta como 18 lá.
+ */
+const CLASSIFICACOES: { valor: string; rotulo: string }[] = [
+  { valor: "", rotulo: "Não classificado" },
+  { valor: "L", rotulo: "Livre" },
+  { valor: "10", rotulo: "10 anos" },
+  { valor: "12", rotulo: "12 anos" },
+  { valor: "14", rotulo: "14 anos" },
+  { valor: "16", rotulo: "16 anos" },
+  { valor: "18", rotulo: "18 anos" },
+];
 
 /** O que a edição envia. `ativo` vai como boolean; o backend grava 1/0. */
 type EdicaoCanal = {
@@ -31,6 +47,8 @@ type EdicaoCanal = {
   url?: string;
   imagens?: string;
   ativo?: boolean;
+  /** "" apaga a classificação. */
+  classificacao?: string;
 };
 
 interface ProgramaEpg {
@@ -83,6 +101,7 @@ export const TvWipCanais: React.FC<Props> = ({ avisar, user }) => {
     canal: string;
     url: string;
     ativo: boolean;
+    classificacao: string;
     arquivo: File | null;
   } | null>(null);
   const [criando, setCriando] = useState(false);
@@ -172,6 +191,7 @@ export const TvWipCanais: React.FC<Props> = ({ avisar, user }) => {
       dados.append("canal", form.canal);
       dados.append("url", form.url);
       dados.append("ativo", String(form.ativo));
+      dados.append("classificacao", form.classificacao);
       if (form.arquivo) dados.append("logo", form.arquivo);
 
       const res = await axios.post(`${base}/tv-wip/canais`, dados, {
@@ -257,7 +277,13 @@ export const TvWipCanais: React.FC<Props> = ({ avisar, user }) => {
               setForm(
                 form
                   ? null
-                  : { canal: "", url: "", ativo: true, arquivo: null },
+                  : {
+                      canal: "",
+                      url: "",
+                      ativo: true,
+                      classificacao: "",
+                      arquivo: null,
+                    },
               )
             }
             className="flex items-center justify-center gap-2 rounded bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
@@ -289,7 +315,7 @@ export const TvWipCanais: React.FC<Props> = ({ avisar, user }) => {
       {form && (
         <div className="border-b border-gray-200 bg-indigo-50 p-4">
           <h3 className="font-bold text-gray-800">Novo canal</h3>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div>
               <label className="text-xs font-semibold text-gray-600">
                 Nome <span className="text-red-600">*</span>
@@ -330,6 +356,24 @@ export const TvWipCanais: React.FC<Props> = ({ avisar, user }) => {
                 />
               )}
             </div>
+            <div>
+              <label className="text-xs font-semibold text-gray-600">
+                Classificação indicativa
+              </label>
+              <select
+                value={form.classificacao}
+                onChange={(e) =>
+                  setForm({ ...form, classificacao: e.target.value })
+                }
+                className="mt-1 w-full rounded border border-gray-300 bg-white p-2 text-sm"
+              >
+                {CLASSIFICACOES.map((o) => (
+                  <option key={o.valor} value={o.valor}>
+                    {o.rotulo}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-sm text-gray-700">
@@ -368,6 +412,12 @@ export const TvWipCanais: React.FC<Props> = ({ avisar, user }) => {
                 <th className="px-3 py-2 text-left">URL</th>
                 <th className="px-3 py-2 text-left">No ar agora</th>
                 <th className="px-3 py-2 text-left">Logo</th>
+                <th
+                  className="px-3 py-2 text-left"
+                  title="Classificação indicativa enviada ao aplicativo"
+                >
+                  Classificação
+                </th>
                 <th className="px-3 py-2 text-center">No ar</th>
                 <th className="px-3 py-2 text-right">Views</th>
                 <th className="px-3 py-2"></th>
@@ -512,6 +562,29 @@ export const TvWipCanais: React.FC<Props> = ({ avisar, user }) => {
                       ) : (
                         <span className="text-xs text-gray-400">sem logo</span>
                       )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {/* Grava na hora, como o "No ar": é o campo que se
+                          preenche canal a canal. */}
+                      <select
+                        value={c.classificacao ?? ""}
+                        disabled={salvando}
+                        onChange={(e) =>
+                          salvar(c.idcanal, { classificacao: e.target.value })
+                        }
+                        title="Classificação indicativa: o app mostra o selo e o controle dos pais bloqueia por ela"
+                        className={`rounded border p-1 text-sm ${
+                          c.classificacao
+                            ? "border-gray-300 bg-white text-gray-800"
+                            : "border-amber-300 bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        {CLASSIFICACOES.map((o) => (
+                          <option key={o.valor} value={o.valor}>
+                            {o.rotulo}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="px-3 py-2 text-center">
                       <button

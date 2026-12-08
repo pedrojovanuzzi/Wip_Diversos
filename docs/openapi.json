@@ -12594,7 +12594,7 @@
         ],
         "summary": "TvWip.listar",
         "operationId": "get_api_tv_wip",
-        "description": "---- Painel interno ----\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:85` → `TvWip.listar`",
+        "description": "---- Painel interno ----\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:88` → `TvWip.listar`",
         "security": [
           {
             "bearerAuth": []
@@ -12632,6 +12632,31 @@
           }
         ],
         "x-portaria": "token do cliente da TV WIP (POST /api/tv-wip/app/login)",
+        "x-nivel-minimo": 0,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          }
+        }
+      }
+    },
+    "/api/tv-wip/app/classificacoes": {
+      "get": {
+        "tags": [
+          "TvWip"
+        ],
+        "summary": "TvWipApp.classificacoes",
+        "operationId": "get_api_tv_wip_app_classificacoes",
+        "description": "Classificação indicativa definida no painel, para os logins fixos (grade do\nXUI) mostrarem o selo e aplicarem o controle dos pais. Só a chave do app.\n\n**Portaria:** chave do app (x-api-key).\n\n**Código:** `routes/TvWip.routes.ts:85` → `TvWipApp.classificacoes`",
+        "security": [
+          {
+            "chaveDoApp": []
+          }
+        ],
+        "x-portaria": "chave do app (x-api-key)",
         "x-nivel-minimo": 0,
         "responses": {
           "200": {
@@ -12859,7 +12884,7 @@
         ],
         "summary": "TvWip.criarAvulso",
         "operationId": "post_api_tv_wip_avulso",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:86` → `TvWip.criarAvulso`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:89` → `TvWip.criarAvulso`",
         "security": [
           {
             "bearerAuth": []
@@ -12898,7 +12923,7 @@
         ],
         "summary": "TvWip.removerAvulso",
         "operationId": "delete_api_tv_wip_avulso_login",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:87` → `TvWip.removerAvulso`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:90` → `TvWip.removerAvulso`",
         "security": [
           {
             "bearerAuth": []
@@ -12936,7 +12961,7 @@
         ],
         "summary": "TvWip.listarCanais",
         "operationId": "get_api_tv_wip_canais",
-        "description": "---- Canais e pacotes ----\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:93` → `TvWip.listarCanais`",
+        "description": "---- Canais e pacotes ----\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:96` → `TvWip.listarCanais`",
         "security": [
           {
             "bearerAuth": []
@@ -12962,7 +12987,7 @@
         ],
         "summary": "TvWip.criarCanal",
         "operationId": "post_api_tv_wip_canais",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:96` → `TvWip.criarCanal`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:99` → `TvWip.criarCanal`",
         "security": [
           {
             "bearerAuth": []
@@ -13009,7 +13034,7 @@
         ],
         "summary": "TvWip.removerCanal",
         "operationId": "delete_api_tv_wip_canais_idcanal",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:98` → `TvWip.removerCanal`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:101` → `TvWip.removerCanal`",
         "security": [
           {
             "bearerAuth": []
@@ -13045,7 +13070,7 @@
         ],
         "summary": "TvWip.salvarCanal",
         "operationId": "put_api_tv_wip_canais_idcanal",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:99` → `TvWip.salvarCanal`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:102` → `TvWip.salvarCanal`",
         "security": [
           {
             "bearerAuth": []
@@ -13094,7 +13119,7 @@
         ],
         "summary": "TvWip.epgDoCanal",
         "operationId": "get_api_tv_wip_canais_idcanal_epg",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:95` → `TvWip.epgDoCanal`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:98` → `TvWip.epgDoCanal`",
         "security": [
           {
             "bearerAuth": []
@@ -13132,7 +13157,7 @@
         ],
         "summary": "TvWip.enviarLogo",
         "operationId": "post_api_tv_wip_canais_idcanal_logo",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:97` → `TvWip.enviarLogo`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:100` → `TvWip.enviarLogo`",
         "security": [
           {
             "bearerAuth": []
@@ -13189,7 +13214,7 @@
         ],
         "summary": "TvWip.epgDeVarios",
         "operationId": "get_api_tv_wip_canais_epg",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:94` → `TvWip.epgDeVarios`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:97` → `TvWip.epgDeVarios`",
         "security": [
           {
             "bearerAuth": []
@@ -13217,7 +13242,7 @@
         ],
         "summary": "TvWip.detalhesDaConta",
         "operationId": "get_api_tv_wip_conta_login",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:104` → `TvWip.detalhesDaConta`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:107` → `TvWip.detalhesDaConta`",
         "security": [
           {
             "bearerAuth": []
@@ -13255,7 +13280,7 @@
         ],
         "summary": "TvWip.definirExcecao",
         "operationId": "post_api_tv_wip_conta_login_excecao",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:105` → `TvWip.definirExcecao`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:108` → `TvWip.definirExcecao`",
         "security": [
           {
             "bearerAuth": []
@@ -13304,7 +13329,7 @@
         ],
         "summary": "TvWip.desativar",
         "operationId": "post_api_tv_wip_desativar",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:88` → `TvWip.desativar`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:91` → `TvWip.desativar`",
         "security": [
           {
             "bearerAuth": []
@@ -13371,7 +13396,7 @@
         ],
         "summary": "TvWip.listarNotificacoes",
         "operationId": "get_api_tv_wip_notificacoes",
-        "description": "---- Notificações do app ----\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:108` → `TvWip.listarNotificacoes`",
+        "description": "---- Notificações do app ----\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:111` → `TvWip.listarNotificacoes`",
         "security": [
           {
             "bearerAuth": []
@@ -13397,7 +13422,7 @@
         ],
         "summary": "TvWip.criarNotificacao",
         "operationId": "post_api_tv_wip_notificacoes",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:109` → `TvWip.criarNotificacao`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:112` → `TvWip.criarNotificacao`",
         "security": [
           {
             "bearerAuth": []
@@ -13436,7 +13461,7 @@
         ],
         "summary": "TvWip.removerNotificacao",
         "operationId": "delete_api_tv_wip_notificacoes_id",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:111` → `TvWip.removerNotificacao`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:114` → `TvWip.removerNotificacao`",
         "security": [
           {
             "bearerAuth": []
@@ -13474,7 +13499,7 @@
         ],
         "summary": "TvWip.ativarNotificacao",
         "operationId": "put_api_tv_wip_notificacoes_id_ativo",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:110` → `TvWip.ativarNotificacao`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:113` → `TvWip.ativarNotificacao`",
         "security": [
           {
             "bearerAuth": []
@@ -13523,7 +13548,7 @@
         ],
         "summary": "TvWip.listarPacotes",
         "operationId": "get_api_tv_wip_pacotes",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:100` → `TvWip.listarPacotes`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:103` → `TvWip.listarPacotes`",
         "security": [
           {
             "bearerAuth": []
@@ -13549,7 +13574,7 @@
         ],
         "summary": "TvWip.salvarPacote",
         "operationId": "post_api_tv_wip_pacotes",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:101` → `TvWip.salvarPacote`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:104` → `TvWip.salvarPacote`",
         "security": [
           {
             "bearerAuth": []
@@ -13588,7 +13613,7 @@
         ],
         "summary": "TvWip.removerPacote",
         "operationId": "delete_api_tv_wip_pacotes_id",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:102` → `TvWip.removerPacote`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:105` → `TvWip.removerPacote`",
         "security": [
           {
             "bearerAuth": []
@@ -13626,7 +13651,7 @@
         ],
         "summary": "TvWip.atribuirPacotes",
         "operationId": "post_api_tv_wip_pacotes_atribuir",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:103` → `TvWip.atribuirPacotes`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:106` → `TvWip.atribuirPacotes`",
         "security": [
           {
             "bearerAuth": []
@@ -13665,7 +13690,7 @@
         ],
         "summary": "TvWip.reativar",
         "operationId": "post_api_tv_wip_reativar",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:89` → `TvWip.reativar`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:92` → `TvWip.reativar`",
         "security": [
           {
             "bearerAuth": []
@@ -13704,7 +13729,7 @@
         ],
         "summary": "TvWip.sincronizar",
         "operationId": "post_api_tv_wip_sincronizar",
-        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:90` → `TvWip.sincronizar`",
+        "description": "**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/TvWip.routes.ts:93` → `TvWip.sincronizar`",
         "security": [
           {
             "bearerAuth": []

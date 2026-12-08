@@ -501,7 +501,7 @@ const CTRLS = [
   ["c_serverlogs", "rede", "/api/ServerLogs", "Logs de servidor", "ServerLogs.Routes.ts", "ServerLogs.ts", 918, 6, "AuthGuard", "mkauth", "out_servers", "Busca logs por SFTP, lê PDF e planilhas."],
   ["c_pm2", "rede", "/api/pm2-logs", "Logs PM2", "Pm2Logs.routes.ts", "Pm2Logs.ts", 97, 2, "AuthGuard", "", "", "Roda 'pm2 jlist' na própria máquina do backend."],
   ["c_backup", "rede", "/api/Backup", "Backup", "Backup.routes.ts", "Backup.ts", 400, 1, "AuthGuard (botão na Home)", "dbMain mkauth apimk", "out_drive", "mysqldump dos bancos e upload para o OneDrive. Também roda sozinho às 03:00."],
-  ["c_tvwip", "tv", "/api/tv-wip", "TV WIP", "TvWip.routes.ts", "TvWip.ts TvWipApp.ts", 955, 32, "nível 2; app da TV com token próprio", "dbMain canais", "", "Contas, pacotes, canais, EPG e notificações da TV WIP."],
+  ["c_tvwip", "tv", "/api/tv-wip", "TV WIP", "TvWip.routes.ts", "TvWip.ts TvWipApp.ts", 1000, 33, "nível 2; app da TV com token próprio", "dbMain canais", "", "Contas, pacotes, canais, EPG e notificações da TV WIP."],
   ["c_streaming", "tv", "/api/streaming", "Streaming", "Streaming.Routes.ts", "Streaming.ts", 177, 7, "AuthGuard", "dbMain mkauth", "out_watch", "Assinantes e testes da Watch TV."],
   ["c_watchconta", "tv", "/api/watchtv-conta", "Conta Watch TV", "WatchTvConta.routes.ts", "WatchTvConta.ts", 58, 2, "público (token aleatório do link, com prazo, uso único e limite de tentativas)", "dbMain mkauth", "out_watch", "Página do link (enviado sozinho pelo WhatsApp quando a Watch TV entra no cadastro) em que o próprio cliente cria a conta da Watch TV com o e-mail e o celular dele. Se o cadastro já tinha conta, o ticket antigo sai da Watch Brasil antes. A regra mora em services/streamingCadastro.ts (tabela streaming_convites)."],
   ["c_watch", "tv", "/api/watchbrasil/redirect", "Retorno Watch", "WatchBrasilWebhook.routes.ts", "", 0, 2, "público (redirect)", "", "out_watch", "Recebe o retorno do login OAuth da Watch Brasil. A lógica fica na própria rota."],
@@ -568,7 +568,7 @@ add("pdns", { k: "db", x: 2730, y: 1400, tag: "createDns.ts", name: "Banco do Po
 
 // ---- Ferramentas e infraestrutura ----
 [
-  ["t_migr", "migration/", "99 migrações", "Histórico do banco principal em TypeORM. run-migrations.ts aplica as pendentes.", [["run-migrations.ts", 0, "run-migrations"]], ["dbMain"]],
+  ["t_migr", "migration/", "100 migrações", "Histórico do banco principal em TypeORM. run-migrations.ts aplica as pendentes.", [["run-migrations.ts", 0, "run-migrations"]], ["dbMain"]],
   ["t_tests", "vitest", "Testes", "Testes do robô do WhatsApp (controller/__tests__/whatsapp) e do fiscal (services/fiscal/__tests__).", [["backend/vitest.config.ts", 0, "vitest.config"]], []],
   ["t_docker", "docker-compose.yml", "Docker", "Sobe o Redis (filas) e o MediaMTX (câmeras). O backend em si roda com PM2.", [["backend/docker-compose.yml", 0, "docker-compose"]], ["redis", "out_mediamtx"]],
   ["t_scripts", "scripts", "Scripts avulsos", "Correções pontuais rodadas à mão: backfill-nfe-data.ts, cancelarNfse.ts, scripts/fix-chamados-abertos.ts, remove_log.js. scripts/mkauth-teste.ts cria o banco local mkradius_teste com 10 clientes mock; com MKAUTH_TESTE=true no .env o MkauthSource passa a usar esse banco.", [["backfill-nfe-data.ts", 0, "backfill-nfe-data"], ["scripts/fix-chamados-abertos.ts", 0, "fix-chamados-abertos"], ["scripts/mkauth-teste.ts", 0, "mkauth-teste"], ["database/MkauthSource.ts", 16, "MKAUTH_TESTE"]], ["dbMain", "mkauth"]],
