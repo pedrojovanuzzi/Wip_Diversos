@@ -550,13 +550,17 @@ export const TvWipCanais: React.FC<Props> = ({ avisar, user }) => {
                           className="inline-block h-8 w-auto max-w-[5rem] rounded bg-gray-100 object-contain"
                           onError={(e) => {
                             // Arquivo apagado do servidor: mostra o caminho em
-                            // vez de um ícone quebrado.
+                            // vez de um ícone quebrado. Monta o <span> pela API
+                            // do DOM (textContent/title) — nunca por HTML em
+                            // string, senão um caminho com aspas viraria código.
                             const img = e.currentTarget;
+                            if (img.nextElementSibling?.classList.contains("tv-logo-erro")) return;
                             img.style.display = "none";
-                            img.insertAdjacentHTML(
-                              "afterend",
-                              `<span class="text-xs text-amber-600" title="${c.imagens}">logo não encontrada</span>`,
-                            );
+                            const aviso = document.createElement("span");
+                            aviso.className = "tv-logo-erro text-xs text-amber-600";
+                            aviso.title = c.imagens;
+                            aviso.textContent = "logo não encontrada";
+                            img.insertAdjacentElement("afterend", aviso);
                           }}
                         />
                       ) : (

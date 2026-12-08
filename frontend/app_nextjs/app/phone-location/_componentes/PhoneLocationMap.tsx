@@ -6,6 +6,7 @@ import L from "leaflet";
 import axios from "axios";
 import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
+import { escaparHtml } from "@/lib/escaparHtml";
 
 // Fix Leaflet default icon issue
 // @ts-ignore
@@ -81,9 +82,9 @@ function buildMarkerIcon(name: string, online: boolean): L.DivIcon {
     <div class="pl-marker">
       ${pulse}
       <div class="pl-avatar" style="background:${bg}; box-shadow: 0 0 0 3px ${ring}, 0 2px 6px rgba(0,0,0,0.25);">
-        <span>${initials}</span>
+        <span>${escaparHtml(initials)}</span>
       </div>
-      <div class="pl-name">${name}</div>
+      <div class="pl-name">${escaparHtml(name)}</div>
     </div>
   `;
   return L.divIcon({
@@ -233,10 +234,10 @@ export default function PhoneLocationMap({
         <div class="pl-popup">
           <div class="pl-popup-head">
             <div class="pl-popup-avatar" style="background:${colorFromString(d.person_name)};">
-              ${getInitials(d.person_name)}
+              ${escaparHtml(getInitials(d.person_name))}
             </div>
             <div class="pl-popup-heading">
-              <strong>${d.person_name}</strong>
+              <strong>${escaparHtml(d.person_name)}</strong>
               <span class="pl-popup-status" style="color:${statusColor};">
                 <span class="pl-popup-dot" style="background:${statusColor};"></span>
                 ${statusLabel} · ${minutesSince(d.last_position_at)}

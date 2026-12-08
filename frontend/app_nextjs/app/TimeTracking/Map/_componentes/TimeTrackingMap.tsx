@@ -6,6 +6,7 @@ import L from "leaflet";
 import axios from "axios";
 import type { User } from "@/lib/auth";
 import NavBar from "@/components/NavBar";
+import { escaparHtml } from "@/lib/escaparHtml";
 
 // Fix Leaflet default icon issue
 // @ts-ignore
@@ -148,12 +149,12 @@ export default function TimeTrackingMap({
         const popupContent = `
           <div style="font-family: sans-serif; font-size: 14px;">
             <strong style="display:block; font-size: 16px; margin-bottom: 4px;">
-              ${record.employee?.name || "Funcionário"}
+              ${escaparHtml(record.employee?.name || "Funcionário")}
             </strong>
             <div style="text-align: center; margin-bottom: 5px;">
-              <img src="${imgSrc}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 50%; border: 2px solid #ccc;" />
+              <img src="${escaparHtml(imgSrc)}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 50%; border: 2px solid #ccc;" />
             </div>
-             <span style="color: #555;">${dateStr}</span><br/>
+             <span style="color: #555;">${escaparHtml(dateStr)}</span><br/>
              <span style="
                 display: inline-block; 
                 margin-top: 4px; 
@@ -167,7 +168,7 @@ export default function TimeTrackingMap({
                     : "#ef4444"
                 };
              ">
-               ${record.type}
+               ${escaparHtml(record.type)}
              </span>
           </div>
         `;
