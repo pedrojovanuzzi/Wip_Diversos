@@ -12,7 +12,7 @@ interface User {
   telefone: string;
 }
 
-interface Conversation {
+export interface Conversation {
   id: string;
   user: User;
   messages: Array<{
@@ -23,13 +23,37 @@ interface Conversation {
   }>;
 }
 
-export default function UserChatClient({ authUser, id }: { authUser: AuthUser; id: string }) {
-  const [conversation, setConversation] = useState<Conversation>();
-  const [user, setUser] = useState<User>();
-  const [idUser, setIdUser] = useState<string | number | null>(null);
+/** O backend grava o horário com 3 horas a mais: corrige aqui, igual para a
+ *  conversa que vem do servidor e para a que o navegador busca depois. */
+function prepararConversa(conv: Conversation): Conversation {
+  return {
+    ...conv,
+    messages: (conv.messages || []).map((m) => ({
+      ...m,
+      timestamp: subHours(new Date(m.timestamp), 3),
+    })),
+  };
+}
+
+export default function UserChatClient({
+  authUser,
+  id,
+  inicial,
+}: {
+  authUser: AuthUser;
+  id: string;
+  /** Conversa buscada pelo page.tsx; null se falhou (o navegador tenta de novo). */
+  inicial: Conversation | null;
+}) {
+  const [conversation, setConversation] = useState<Conversation | undefined>(
+    () => (inicial ? prepararConversa(inicial) : undefined),
+  );
+  const [user, setUser] = useState<User | undefined>(inicial?.user);
   const [text, setText] = useState<string>("");
   const token = authUser?.token;
   const meuId = 1;
+  // A primeira versão da conversa já veio do servidor.
+  const primeiraCarga = useRef(!!inicial);
 
 
   async function fetchConversation(id: string | number) {
@@ -46,15 +70,8 @@ export default function UserChatClient({ authUser, id }: { authUser: AuthUser; i
       );
       if (response.status === 200) {
         const conv = response.data.conversations[0]; // ou buscar por id se preferir
-        setConversation(conv);
+        setConversation(prepararConversa(conv));
         setUser(conv.user);
-        setIdUser(conv.user.id);
-
-        console.log("Conversation:", conv);
-        conv.messages = conv.messages.map((m: any) => ({
-          ...m,
-          timestamp: subHours(new Date(m.timestamp), 3),
-        }));
       }
     } catch (error) {
       console.log("Error fetching conversations:", error);
@@ -103,7 +120,8 @@ export default function UserChatClient({ authUser, id }: { authUser: AuthUser; i
   useEffect(() => {
     if (!id) return;
 
-    fetchConversation(id);
+    if (primeiraCarga.current) primeiraCarga.current = false;
+    else fetchConversation(id);
 
     const interval = setInterval(() => {
       fetchConversation(id);

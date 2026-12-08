@@ -19,6 +19,14 @@ export const USUARIOS = {
 };
 
 const HOJE = "2026-11-26";
+const conversaWhatsapp = {
+  id: 1,
+  user: { id: 10, nome: "Cliente Teste", telefone: "5518999990000" },
+  messages: [
+    { conv_id: 1, sender_id: 10, content: "Olá", timestamp: `${HOJE}T15:00:00.000Z` },
+    { conv_id: 1, sender_id: 1, content: "Oi, tudo bem?", timestamp: `${HOJE}T15:01:00.000Z` },
+  ],
+};
 const funcionario = { id: 1, name: "Fulano Teste", role: "Técnico", cpf: "00000000000", active: true };
 
 const titulo = {
@@ -207,9 +215,12 @@ export const RESPOSTAS = [
     typeof corpo?.path === "string" ? { content: "linha 1\nlinha 2" } : { invalido: "AccessFile sem path" }],
 
   // ---------- WhatsApp ----------
-  ["GET", "/whatsapp/conversations", { conversations: [] }],
-  ["GET", "/whatsapp/Lastconversation", []],
-  ["POST", "/whatsapp/conversation", { conversations: [] }],
+  ["GET", "/whatsapp/conversations", { conversations: [conversaWhatsapp] }],
+  ["GET", "/whatsapp/Lastconversation", [conversaWhatsapp]],
+  ["POST", "/whatsapp/conversation", (req, corpo) =>
+    corpo?.id !== undefined && corpo?.id !== null && corpo?.id !== ""
+      ? { conversations: [conversaWhatsapp] }
+      : { invalido: "conversation sem id" }],
   ["GET", "/ClientAnalytics/ClientsWithoutQueue", []],
   ["GET", "/ClientAnalytics/Logs", []],
   ["GET", /^\/ClientAnalytics\/Monitor\/[^/]+$/, {

@@ -2,7 +2,7 @@
 
 import NavBar from "@/components/NavBar";
 import type { User as AuthUser } from "@/lib/auth";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import Link from "next/link";
 import { TiPencil } from "react-icons/ti";
@@ -13,7 +13,7 @@ interface User {
   telefone: string;
 }
 
-interface Conversation {
+export interface Conversation {
   id: string;
   user: User;
 }
@@ -60,8 +60,17 @@ const formatPhone = (raw: string) => {
   return raw || "";
 };
 
-export default function WhatsappChatClient({ authUser }: { authUser: AuthUser }) {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+export default function WhatsappChatClient({
+  authUser,
+  iniciais,
+}: {
+  authUser: AuthUser;
+  /** Conversas recentes buscadas pelo page.tsx; null se falhou (o navegador busca). */
+  iniciais: Conversation[] | null;
+}) {
+  const [conversations, setConversations] = useState<Conversation[]>(iniciais ?? []);
+  // A aba "recentes" já abre com a lista que veio do servidor.
+  const primeiraCarga = useRef(iniciais !== null);
   const [showModal, setShowModal] = useState(false);
   const [selectedId, setSelectedId] = useState<string | number | null>(null);
   const [newName, setNewName] = useState("");
@@ -140,7 +149,8 @@ export default function WhatsappChatClient({ authUser }: { authUser: AuthUser })
   useEffect(() => {
     let interval: any;
     if (recentConvBool) {
-      fetchLastConversations();
+      if (primeiraCarga.current) primeiraCarga.current = false;
+      else fetchLastConversations();
       interval = setInterval(fetchLastConversations, 10000);
     } else {
       fetchConversations();

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import UserChatClient from "./UserChatClient";
+import { apiFetch } from "@/lib/api";
+import UserChatClient, { type Conversation } from "./UserChatClient";
 
 export const metadata = {
   title: "Conversa WhatsApp — Wip Diversos",
@@ -15,5 +16,15 @@ export default async function UserChatPage({
   if (!user) redirect("/auth/login");
 
   const { id } = await params;
-  return <UserChatClient authUser={user} id={id} />;
+
+  // A tela já abre com a conversa; depois o navegador atualiza a cada segundo.
+  // Se falhar aqui, vai null e o navegador busca assim que a tela abre.
+  const inicial = await apiFetch<{ conversations?: Conversation[] }>("/whatsapp/conversation", {
+    method: "POST",
+    body: { id },
+  })
+    .then((d) => d?.conversations?.[0] ?? null)
+    .catch(() => null);
+
+  return <UserChatClient authUser={user} id={id} inicial={inicial} />;
 }
