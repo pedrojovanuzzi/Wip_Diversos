@@ -339,7 +339,7 @@ class TvWipApp {
    * app casa pelo servidor + número do stream e, sem isso, pelo nome.
    *
    * Só a chave do app: não há conta. Por isso a URL do stream não sai daqui
-   * (ela leva usuário e senha do XUI) — só o host e o número.
+   * (ela leva usuário e senha do XUI) — só o nome do host, sem porta, e o número.
    */
   public classificacoes = async (_req: Request, res: Response) => {
     try {
@@ -350,7 +350,7 @@ class TvWipApp {
           const xui = analisarUrlXui(c.url);
           let host: string | null = null;
           try {
-            host = xui ? new URL(xui.base).host.toLowerCase() : null;
+            host = xui ? new URL(xui.base).hostname.toLowerCase() : null;
           } catch {
             host = null;
           }
