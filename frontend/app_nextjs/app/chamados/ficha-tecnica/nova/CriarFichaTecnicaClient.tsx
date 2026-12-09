@@ -273,13 +273,33 @@ type AssinaturaHandle = {
   reiniciar: () => void;
   assinou: () => boolean;
   toDataUrl: () => string | null;
+  /** Redesenha uma assinatura salva (rascunho) e a conta como assinada. */
+  carregar: (dataUrl: string) => void;
 };
 
 /** Canvas de assinatura reutilizável (cliente e responsável pela APR). */
-const PainelAssinatura = forwardRef<AssinaturaHandle>((_props, ref) => {
+const PainelAssinatura = forwardRef<
+  AssinaturaHandle,
+  {
+    /** Avisa a cada traço terminado (imagem) e ao reiniciar (null). */
+    onAlterar?: (dataUrl: string | null) => void;
+  }
+>(({ onAlterar }, ref) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const desenhandoRef = useRef(false);
   const assinouRef = useRef(false);
+
+  const carregar = (dataUrl: string) => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      assinouRef.current = true;
+    };
+    img.src = dataUrl;
+  };
 
   const inicializarCanvas = () => {
     const canvas = canvasRef.current;
@@ -316,6 +336,7 @@ const PainelAssinatura = forwardRef<AssinaturaHandle>((_props, ref) => {
     reiniciar: inicializarCanvas,
     assinou: () => assinouRef.current,
     toDataUrl: () => canvasRef.current?.toDataURL("image/png") ?? null,
+    carregar,
   }));
 
   const getCanvasPoint = (
@@ -362,7 +383,16 @@ const PainelAssinatura = forwardRef<AssinaturaHandle>((_props, ref) => {
   };
 
   const pararDesenho = () => {
+    if (!desenhandoRef.current) return;
     desenhandoRef.current = false;
+    if (assinouRef.current) {
+      onAlterar?.(canvasRef.current?.toDataURL("image/png") ?? null);
+    }
+  };
+
+  const reiniciar = () => {
+    inicializarCanvas();
+    onAlterar?.(null);
   };
 
   return (
@@ -403,7 +433,7 @@ const PainelAssinatura = forwardRef<AssinaturaHandle>((_props, ref) => {
         <Button
           variant="outlined"
           startIcon={<MdRestartAlt />}
-          onClick={inicializarCanvas}
+          onClick={reiniciar}
         >
           Reiniciar assinatura
         </Button>
@@ -525,6 +555,207 @@ export default function CriarFichaTecnicaClient({
   const [buscandoSinal, setBuscandoSinal] = useState(false);
   const [buscandoChamado, setBuscandoChamado] = useState(false);
 
+  const assinaturaClienteRef = useRef<AssinaturaHandle>(null);
+  const assinaturaAprRef = useRef<AssinaturaHandle>(null);
+
+  // ── Rascunho ────────────────────────────────────────────────────────────
+  // O técnico preenche a ficha em campo: se a aba fecha, o celular reinicia
+  // ou a página recarrega, o que já estava preenchido volta. Fica no
+  // localStorage deste navegador, separado por usuário, e some quando a
+  // ficha é enviada ou o técnico descarta.
+  /** Instante em que a ficha começou (o do rascunho, se houver um). */
+  const [inicio, setInicio] = useState(abertoEm);
+  const chaveRascunho = `ficha_tecnica_rascunho:${user.id}`;
+  const chaveAssCliente = `${chaveRascunho}:assinatura_cliente`;
+  const chaveAssApr = `${chaveRascunho}:assinatura_apr`;
+  /** Só grava depois de ler: senão o formulário vazio apagaria o rascunho. */
+  const [rascunhoLido, setRascunhoLido] = useState(false);
+  /** Quando o rascunho restaurado tinha sido salvo (para o aviso). */
+  const [rascunhoRestaurado, setRascunhoRestaurado] = useState<string | null>(
+    null,
+  );
+  /** Depois de enviar, nada mais é gravado. */
+  const enviadoRef = useRef(false);
+
+  const dadosRascunho = {
+    chamadoNumber,
+    chamadoAutomatico,
+    chamadoEditavel,
+    cliente,
+    usuario,
+    nomeWifi,
+    senhaWifi,
+    temRedeSecundaria,
+    nomeWifiSecundario,
+    senhaWifiSecundario,
+    nota,
+    tecExterno,
+    tecInterno,
+    tecCarro,
+    placaCarro,
+    servico,
+    portaOlt,
+    olt,
+    caixa,
+    splitter,
+    sinalPowerMeter,
+    sinalOnuAntena,
+    sinalCcqCaixa,
+    ssid,
+    mac,
+    sn,
+    equipamentos,
+    motivo,
+    testes,
+    observacao,
+    responsavelNome,
+    responsavelCpf,
+    celularAvaliacao,
+    aprArea,
+    aprAtividade,
+    aprData,
+    aprTrabalhadores,
+    aprServicos,
+    aprServicoOutro,
+    aprEquipamentos,
+    aprEtapas,
+    aprResponsavel,
+  };
+  type DadosRascunho = typeof dadosRascunho;
+  const jsonDados = JSON.stringify(dadosRascunho);
+  /** Formulário em branco: igual a ele, não há o que guardar. */
+  const [jsonVazio] = useState(jsonDados);
+
+  const removerRascunho = () => {
+    try {
+      localStorage.removeItem(chaveRascunho);
+      localStorage.removeItem(chaveAssCliente);
+      localStorage.removeItem(chaveAssApr);
+    } catch {
+      /* navegador sem storage */
+    }
+  };
+
+  const salvarAssinatura = (chave: string) => (dataUrl: string | null) => {
+    if (enviadoRef.current) return;
+    try {
+      if (dataUrl) localStorage.setItem(chave, dataUrl);
+      else localStorage.removeItem(chave);
+    } catch {
+      /* cheio ou sem storage: só não lembra a assinatura */
+    }
+  };
+
+  // Lê o rascunho uma vez, ao abrir (o servidor não tem localStorage).
+  useEffect(() => {
+    try {
+      const bruto = localStorage.getItem(chaveRascunho);
+      const assCliente = localStorage.getItem(chaveAssCliente);
+      const assApr = localStorage.getItem(chaveAssApr);
+      if (assCliente) assinaturaClienteRef.current?.carregar(assCliente);
+      if (assApr) assinaturaAprRef.current?.carregar(assApr);
+
+      const salvo = bruto
+        ? (JSON.parse(bruto) as {
+            salvoEm?: string;
+            inicio?: string;
+            dados?: Partial<DadosRascunho>;
+          })
+        : null;
+      const d = salvo?.dados;
+      if (d) {
+        const pega = <T,>(v: T | undefined, set: (v: T) => void) => {
+          if (v !== undefined && v !== null) set(v);
+        };
+        const lista = <T,>(v: T[] | undefined, set: (v: T[]) => void) => {
+          if (Array.isArray(v) && v.length) set(v);
+        };
+        pega(d.chamadoNumber, setChamadoNumber);
+        pega(d.chamadoAutomatico, setChamadoAutomatico);
+        pega(d.chamadoEditavel, setChamadoEditavel);
+        pega(d.cliente, setCliente);
+        pega(d.usuario, setUsuario);
+        pega(d.nomeWifi, setNomeWifi);
+        pega(d.senhaWifi, setSenhaWifi);
+        pega(d.temRedeSecundaria, setTemRedeSecundaria);
+        pega(d.nomeWifiSecundario, setNomeWifiSecundario);
+        pega(d.senhaWifiSecundario, setSenhaWifiSecundario);
+        pega(d.nota, setNota);
+        pega(d.tecExterno, setTecExterno);
+        pega(d.tecInterno, setTecInterno);
+        pega(d.tecCarro, setTecCarro);
+        pega(d.placaCarro, setPlacaCarro);
+        pega(d.servico, setServico);
+        pega(d.portaOlt, setPortaOlt);
+        pega(d.olt, setOlt);
+        pega(d.caixa, setCaixa);
+        pega(d.splitter, setSplitter);
+        pega(d.sinalPowerMeter, setSinalPowerMeter);
+        pega(d.sinalOnuAntena, setSinalOnuAntena);
+        pega(d.sinalCcqCaixa, setSinalCcqCaixa);
+        pega(d.ssid, setSsid);
+        pega(d.mac, setMac);
+        pega(d.sn, setSn);
+        lista(d.equipamentos, setEquipamentos);
+        pega(d.motivo, setMotivo);
+        lista(d.testes, setTestes);
+        pega(d.observacao, setObservacao);
+        pega(d.responsavelNome, setResponsavelNome);
+        pega(d.responsavelCpf, setResponsavelCpf);
+        pega(d.celularAvaliacao, setCelularAvaliacao);
+        pega(d.aprArea, setAprArea);
+        pega(d.aprAtividade, setAprAtividade);
+        pega(d.aprData, setAprData);
+        lista(d.aprTrabalhadores, setAprTrabalhadores);
+        if (Array.isArray(d.aprServicos)) setAprServicos(d.aprServicos);
+        pega(d.aprServicoOutro, setAprServicoOutro);
+        lista(d.aprEquipamentos, setAprEquipamentos);
+        lista(d.aprEtapas, setAprEtapas);
+        pega(d.aprResponsavel, setAprResponsavel);
+        // O registro continua sendo de quando a ficha começou.
+        if (salvo?.inicio) setInicio(salvo.inicio);
+      }
+      if (d || assCliente || assApr) {
+        setRascunhoRestaurado(salvo?.salvoEm ?? new Date().toISOString());
+      }
+    } catch {
+      /* rascunho ilegível ou sem storage: começa em branco */
+    }
+    setRascunhoLido(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Grava a cada mudança. Em branco, apaga (não deixa rascunho fantasma).
+  useEffect(() => {
+    if (!rascunhoLido || enviadoRef.current) return;
+    try {
+      if (jsonDados === jsonVazio) {
+        localStorage.removeItem(chaveRascunho);
+      } else {
+        localStorage.setItem(
+          chaveRascunho,
+          JSON.stringify({
+            salvoEm: new Date().toISOString(),
+            inicio,
+            dados: dadosRascunho,
+          }),
+        );
+      }
+    } catch {
+      /* cheio ou sem storage: só não lembra */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jsonDados, inicio, rascunhoLido]);
+
+  /** Apaga o rascunho e recarrega a página com o formulário em branco. */
+  const descartarRascunho = () => {
+    if (!window.confirm("Apagar tudo o que foi preenchido e começar do zero?"))
+      return;
+    enviadoRef.current = true;
+    removerRascunho();
+    window.location.reload();
+  };
+
   const buscarChamadoPorLogin = async (pppoeAlvo: string) => {
     const login = (pppoeAlvo || "").trim();
     if (!login) {
@@ -594,15 +825,12 @@ export default function CriarFichaTecnicaClient({
   };
 
   const horarioAtual = useMemo(() => {
-    const d = new Date(abertoEm);
+    const d = new Date(inicio);
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(
       d.getHours(),
     )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-  }, [abertoEm]);
-
-  const assinaturaClienteRef = useRef<AssinaturaHandle>(null);
-  const assinaturaAprRef = useRef<AssinaturaHandle>(null);
+  }, [inicio]);
 
   const atualizarEquip = (idx: number, patch: Partial<EquipamentoLinha>) => {
     setEquipamentos((prev) =>
@@ -765,6 +993,9 @@ export default function CriarFichaTecnicaClient({
       setSucesso(
         `Ficha salva e sincronizada com o MKAUTH (chamado ${response.data?.mkauth_chamado_id ?? ""}).`,
       );
+      // Enviada: o rascunho não serve mais.
+      enviadoRef.current = true;
+      removerRascunho();
       setTimeout(() => navigate("/chamados/ficha-tecnica"), 1500);
     } catch (err: any) {
       const msg =
@@ -823,6 +1054,20 @@ export default function CriarFichaTecnicaClient({
         {erro && (
           <Alert severity="error" sx={{ mb: 2 }}>
             {erro}
+          </Alert>
+        )}
+        {rascunhoRestaurado && !sucesso && (
+          <Alert
+            severity="info"
+            sx={{ mb: 2 }}
+            action={
+              <Button color="inherit" size="small" onClick={descartarRascunho}>
+                Começar do zero
+              </Button>
+            }
+          >
+            Os dados preenchidos antes foram recuperados (salvos em{" "}
+            {new Date(rascunhoRestaurado).toLocaleString("pt-BR")}).
           </Alert>
         )}
         {sucesso && (
@@ -1037,7 +1282,10 @@ export default function CriarFichaTecnicaClient({
             onValueChange={setAprResponsavel}
             transformar={upper}
           />
-          <PainelAssinatura ref={assinaturaAprRef} />
+          <PainelAssinatura
+            ref={assinaturaAprRef}
+            onAlterar={salvarAssinatura(chaveAssApr)}
+          />
         </SectionCard>
 
         <SectionCard title="Identificação do atendimento">
@@ -1569,7 +1817,10 @@ export default function CriarFichaTecnicaClient({
         </SectionCard>
 
         <SectionCard title="Assinatura digital do cliente">
-          <PainelAssinatura ref={assinaturaClienteRef} />
+          <PainelAssinatura
+            ref={assinaturaClienteRef}
+            onAlterar={salvarAssinatura(chaveAssCliente)}
+          />
 
           <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
             Caso não seja o titular, preencher abaixo:
