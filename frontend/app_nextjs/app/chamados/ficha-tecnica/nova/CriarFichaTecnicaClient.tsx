@@ -831,6 +831,215 @@ export default function CriarFichaTecnicaClient({
           </Alert>
         )}
 
+        <SectionCard title="APR - Análise Preliminar de Risco">
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Preencha a APR do atendimento. Os dados abaixo saem no PDF da ficha.
+          </Typography>
+
+          <Grid container spacing={2}>
+            <Grid item xs={12} md={4}>
+              <TextField
+                fullWidth
+                label="Processo"
+                value={chamadoNumber}
+                InputProps={{ readOnly: true }}
+                InputLabelProps={{ shrink: true }}
+                helperText="Sempre igual ao número do chamado."
+              />
+            </Grid>
+            <Grid item xs={12} md={3}>
+              <CampoTexto
+                fullWidth
+                label="Área"
+                naoAplicavel
+                value={aprArea}
+                onValueChange={setAprArea}
+                transformar={upper}
+              />
+            </Grid>
+            <Grid item xs={12} md={3}>
+              <CampoTexto
+                fullWidth
+                label="Atividade"
+                naoAplicavel
+                value={aprAtividade}
+                onValueChange={setAprAtividade}
+                transformar={upper}
+              />
+            </Grid>
+            <Grid item xs={12} md={2}>
+              <TextField
+                fullWidth
+                type="date"
+                label="Data"
+                value={aprData}
+                onChange={(e) => setAprData(e.target.value)}
+                InputLabelProps={{ shrink: true }}
+              />
+            </Grid>
+          </Grid>
+
+          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
+            Trabalhadores envolvidos
+          </Typography>
+          {aprTrabalhadores.map((t, idx) => (
+            <Grid container spacing={1} key={idx} sx={{ mb: 1 }}>
+              <Grid item xs={12} md={5}>
+                <CampoTexto
+                  size="small"
+                  fullWidth
+                  label={`Nome ${idx + 1}`}
+                  naoAplicavel
+                  value={t.nome}
+                  onValueChange={(v) =>
+                    atualizarAprTrabalhador(idx, { nome: v })
+                  }
+                  transformar={upper}
+                />
+              </Grid>
+              <Grid item xs={6} md={4}>
+                <CampoTexto
+                  size="small"
+                  fullWidth
+                  label="Cargo"
+                  naoAplicavel
+                  value={t.cargo}
+                  onValueChange={(v) =>
+                    atualizarAprTrabalhador(idx, { cargo: v })
+                  }
+                  transformar={upper}
+                />
+              </Grid>
+              <Grid item xs={6} md={3}>
+                <CampoTexto
+                  size="small"
+                  fullWidth
+                  label="RG"
+                  naoAplicavel
+                  value={t.rg}
+                  onValueChange={(v) => atualizarAprTrabalhador(idx, { rg: v })}
+                />
+              </Grid>
+            </Grid>
+          ))}
+
+          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
+            Serviços
+          </Typography>
+          <Stack>
+            {APR_SERVICOS.map((s) => (
+              <FormControlLabel
+                key={s}
+                control={
+                  <Checkbox
+                    checked={aprServicos.includes(s)}
+                    onChange={() => alternarAprServico(s)}
+                  />
+                }
+                label={s}
+              />
+            ))}
+          </Stack>
+          <CampoTexto
+            fullWidth
+            sx={{ mt: 1 }}
+            label="Outro serviço"
+            value={aprServicoOutro}
+            onValueChange={setAprServicoOutro}
+            transformar={upper}
+          />
+
+          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
+            Equipamentos — informe a quantidade utilizada
+          </Typography>
+          <Grid container spacing={1}>
+            {aprEquipamentos.map((e, idx) => (
+              <Grid item xs={12} md={6} key={idx}>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <TextField
+                    size="small"
+                    type="number"
+                    inputProps={{ min: 0 }}
+                    label="Qtd"
+                    value={e.qtd}
+                    onChange={(ev) =>
+                      atualizarAprEquip(idx, { qtd: Number(ev.target.value) })
+                    }
+                    sx={{ width: 90 }}
+                  />
+                  {e.livre ? (
+                    <CampoTexto
+                      size="small"
+                      fullWidth
+                      label="Outro equipamento"
+                      value={e.item}
+                      onValueChange={(v) => atualizarAprEquip(idx, { item: v })}
+                      transformar={upper}
+                    />
+                  ) : (
+                    <Typography variant="body2">{e.item}</Typography>
+                  )}
+                </Stack>
+              </Grid>
+            ))}
+          </Grid>
+
+          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
+            Etapas da tarefa
+          </Typography>
+          {aprEtapas.map((e, idx) => (
+            <Grid container spacing={1} key={idx} sx={{ mb: 2 }}>
+              <Grid item xs={12} md={4}>
+                <CampoTexto
+                  size="small"
+                  fullWidth
+                  label={`${String(idx + 1).padStart(2, "0")} - Etapa da tarefa`}
+                  naoAplicavel
+                  value={e.etapa}
+                  onValueChange={(v) => atualizarAprEtapa(idx, { etapa: v })}
+                  transformar={upper}
+                />
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <CampoTexto
+                  size="small"
+                  fullWidth
+                  label="Riscos"
+                  naoAplicavel
+                  value={e.riscos}
+                  onValueChange={(v) => atualizarAprEtapa(idx, { riscos: v })}
+                  transformar={upper}
+                />
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <CampoTexto
+                  size="small"
+                  fullWidth
+                  label="Medidas de controle"
+                  naoAplicavel
+                  value={e.medidas}
+                  onValueChange={(v) => atualizarAprEtapa(idx, { medidas: v })}
+                  transformar={upper}
+                />
+              </Grid>
+            </Grid>
+          ))}
+
+          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
+            Responsável pela APR
+          </Typography>
+          <CampoTexto
+            fullWidth
+            sx={{ mb: 2 }}
+            label="Nome do responsável pela APR"
+            naoAplicavel
+            value={aprResponsavel}
+            onValueChange={setAprResponsavel}
+            transformar={upper}
+          />
+          <PainelAssinatura ref={assinaturaAprRef} />
+        </SectionCard>
+
         <SectionCard title="Identificação do atendimento">
           <Grid container spacing={2}>
             <Grid item xs={12} md={4}>
@@ -1446,215 +1655,6 @@ export default function CriarFichaTecnicaClient({
               sx={{ maxWidth: 360, bgcolor: "background.paper" }}
             />
           </Paper>
-        </SectionCard>
-
-        <SectionCard title="APR - Análise Preliminar de Risco">
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Preencha a APR do atendimento. Os dados abaixo saem no PDF da ficha.
-          </Typography>
-
-          <Grid container spacing={2}>
-            <Grid item xs={12} md={4}>
-              <TextField
-                fullWidth
-                label="Processo"
-                value={chamadoNumber}
-                InputProps={{ readOnly: true }}
-                InputLabelProps={{ shrink: true }}
-                helperText="Sempre igual ao número do chamado."
-              />
-            </Grid>
-            <Grid item xs={12} md={3}>
-              <CampoTexto
-                fullWidth
-                label="Área"
-                naoAplicavel
-                value={aprArea}
-                onValueChange={setAprArea}
-                transformar={upper}
-              />
-            </Grid>
-            <Grid item xs={12} md={3}>
-              <CampoTexto
-                fullWidth
-                label="Atividade"
-                naoAplicavel
-                value={aprAtividade}
-                onValueChange={setAprAtividade}
-                transformar={upper}
-              />
-            </Grid>
-            <Grid item xs={12} md={2}>
-              <TextField
-                fullWidth
-                type="date"
-                label="Data"
-                value={aprData}
-                onChange={(e) => setAprData(e.target.value)}
-                InputLabelProps={{ shrink: true }}
-              />
-            </Grid>
-          </Grid>
-
-          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
-            Trabalhadores envolvidos
-          </Typography>
-          {aprTrabalhadores.map((t, idx) => (
-            <Grid container spacing={1} key={idx} sx={{ mb: 1 }}>
-              <Grid item xs={12} md={5}>
-                <CampoTexto
-                  size="small"
-                  fullWidth
-                  label={`Nome ${idx + 1}`}
-                  naoAplicavel
-                  value={t.nome}
-                  onValueChange={(v) =>
-                    atualizarAprTrabalhador(idx, { nome: v })
-                  }
-                  transformar={upper}
-                />
-              </Grid>
-              <Grid item xs={6} md={4}>
-                <CampoTexto
-                  size="small"
-                  fullWidth
-                  label="Cargo"
-                  naoAplicavel
-                  value={t.cargo}
-                  onValueChange={(v) =>
-                    atualizarAprTrabalhador(idx, { cargo: v })
-                  }
-                  transformar={upper}
-                />
-              </Grid>
-              <Grid item xs={6} md={3}>
-                <CampoTexto
-                  size="small"
-                  fullWidth
-                  label="RG"
-                  naoAplicavel
-                  value={t.rg}
-                  onValueChange={(v) => atualizarAprTrabalhador(idx, { rg: v })}
-                />
-              </Grid>
-            </Grid>
-          ))}
-
-          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
-            Serviços
-          </Typography>
-          <Stack>
-            {APR_SERVICOS.map((s) => (
-              <FormControlLabel
-                key={s}
-                control={
-                  <Checkbox
-                    checked={aprServicos.includes(s)}
-                    onChange={() => alternarAprServico(s)}
-                  />
-                }
-                label={s}
-              />
-            ))}
-          </Stack>
-          <CampoTexto
-            fullWidth
-            sx={{ mt: 1 }}
-            label="Outro serviço"
-            value={aprServicoOutro}
-            onValueChange={setAprServicoOutro}
-            transformar={upper}
-          />
-
-          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
-            Equipamentos — informe a quantidade utilizada
-          </Typography>
-          <Grid container spacing={1}>
-            {aprEquipamentos.map((e, idx) => (
-              <Grid item xs={12} md={6} key={idx}>
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <TextField
-                    size="small"
-                    type="number"
-                    inputProps={{ min: 0 }}
-                    label="Qtd"
-                    value={e.qtd}
-                    onChange={(ev) =>
-                      atualizarAprEquip(idx, { qtd: Number(ev.target.value) })
-                    }
-                    sx={{ width: 90 }}
-                  />
-                  {e.livre ? (
-                    <CampoTexto
-                      size="small"
-                      fullWidth
-                      label="Outro equipamento"
-                      value={e.item}
-                      onValueChange={(v) => atualizarAprEquip(idx, { item: v })}
-                      transformar={upper}
-                    />
-                  ) : (
-                    <Typography variant="body2">{e.item}</Typography>
-                  )}
-                </Stack>
-              </Grid>
-            ))}
-          </Grid>
-
-          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
-            Etapas da tarefa
-          </Typography>
-          {aprEtapas.map((e, idx) => (
-            <Grid container spacing={1} key={idx} sx={{ mb: 2 }}>
-              <Grid item xs={12} md={4}>
-                <CampoTexto
-                  size="small"
-                  fullWidth
-                  label={`${String(idx + 1).padStart(2, "0")} - Etapa da tarefa`}
-                  naoAplicavel
-                  value={e.etapa}
-                  onValueChange={(v) => atualizarAprEtapa(idx, { etapa: v })}
-                  transformar={upper}
-                />
-              </Grid>
-              <Grid item xs={12} md={4}>
-                <CampoTexto
-                  size="small"
-                  fullWidth
-                  label="Riscos"
-                  naoAplicavel
-                  value={e.riscos}
-                  onValueChange={(v) => atualizarAprEtapa(idx, { riscos: v })}
-                  transformar={upper}
-                />
-              </Grid>
-              <Grid item xs={12} md={4}>
-                <CampoTexto
-                  size="small"
-                  fullWidth
-                  label="Medidas de controle"
-                  naoAplicavel
-                  value={e.medidas}
-                  onValueChange={(v) => atualizarAprEtapa(idx, { medidas: v })}
-                  transformar={upper}
-                />
-              </Grid>
-            </Grid>
-          ))}
-
-          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
-            Responsável pela APR
-          </Typography>
-          <CampoTexto
-            fullWidth
-            sx={{ mb: 2 }}
-            label="Nome do responsável pela APR"
-            naoAplicavel
-            value={aprResponsavel}
-            onValueChange={setAprResponsavel}
-            transformar={upper}
-          />
-          <PainelAssinatura ref={assinaturaAprRef} />
         </SectionCard>
 
         <Stack
