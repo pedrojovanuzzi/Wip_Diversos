@@ -77,9 +77,33 @@ function isProtected(pathname: string): boolean {
   );
 }
 
+/**
+ * Totem de autoatendimento: público, nunca pede login. O React Router do app
+ * antigo ignorava maiúsculas, então o totem pode estar com a URL em outra
+ * grafia (ex.: /tokenautoatendimento). No Next isso dava 404, o 404 manda pra
+ * "/" e a "/" pro login. Aqui a grafia é corrigida antes.
+ */
+const TOTEM = "/TokenAutoAtendimento";
+
+function corrigirGrafiaDoTotem(req: NextRequest): NextResponse | null {
+  const { pathname } = req.nextUrl;
+  const minusculo = pathname.toLowerCase();
+  const prefixo = TOTEM.toLowerCase();
+  if (minusculo !== prefixo && !minusculo.startsWith(prefixo + "/")) return null;
+  // As subpáginas (pagar-fatura, criar-chamado, fazer-cadastro) são minúsculas.
+  const certo = TOTEM + minusculo.slice(prefixo.length);
+  if (certo === pathname) return null;
+  const url = req.nextUrl.clone();
+  url.pathname = certo;
+  return NextResponse.redirect(url);
+}
+
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const hasCookie = req.cookies.has("user");
+
+  const totem = corrigirGrafiaDoTotem(req);
+  if (totem) return totem;
 
   if (isProtected(pathname) && !hasCookie) {
     const url = new URL("/auth/login", req.url);
