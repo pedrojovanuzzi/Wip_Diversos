@@ -1,4 +1,5 @@
 import { DataSource } from "typeorm";
+import { iniciarComRetentativa } from "./iniciarComRetentativa";
 import dotenv from "dotenv";
 import { ChamadosEntities } from "../entities/ChamadosEntities";
 import { ClientesEntities } from "../entities/ClientesEntities";
@@ -60,7 +61,7 @@ const AppDataSource = new DataSource({
   maxQueryExecutionTime: 120_000,
 });
 
-AppDataSource.initialize()
+iniciarComRetentativa(AppDataSource, "Mkauth Source")
   .then(() => {
     console.log("Data Source has been initialized!");
   })

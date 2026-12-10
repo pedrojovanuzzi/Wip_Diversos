@@ -1,4 +1,5 @@
 import { DataSource } from "typeorm";
+import { iniciarComRetentativa } from "./iniciarComRetentativa";
 import dotenv from "dotenv";
 import path from "path";
 import { User } from "../entities/User";
@@ -115,7 +116,7 @@ const AppDataSource = new DataSource({
   ],
 });
 
-AppDataSource.initialize()
+iniciarComRetentativa(AppDataSource, "Data Source")
   .then(async () => {
     console.log("Data Source has been initialized!");
 

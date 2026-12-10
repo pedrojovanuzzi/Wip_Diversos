@@ -1,4 +1,5 @@
 import { DataSource } from "typeorm";
+import { iniciarComRetentativa } from "./iniciarComRetentativa";
 import dotenv from "dotenv";
 import path from "path";
 import { Canal } from "../entities/Canal";
@@ -28,7 +29,7 @@ const CanaisSource = new DataSource({
   },
 });
 
-CanaisSource.initialize()
+iniciarComRetentativa(CanaisSource, "Canais Source")
   .then(() => console.log("Canais Source (wip_canais) has been initialized!"))
   .catch((err) =>
     console.error("Error during Canais Source initialization", err),

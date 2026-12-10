@@ -1,4 +1,5 @@
 import { DataSource } from "typeorm";
+import { iniciarComRetentativa } from "./iniciarComRetentativa";
 import dotenv from "dotenv";
 import path from "path";
 import { CameraCliente } from "../entities/CameraCliente";
@@ -28,7 +29,7 @@ const CamsSource = new DataSource({
   },
 });
 
-CamsSource.initialize()
+iniciarComRetentativa(CamsSource, "Cams Source")
   .then(async () => {
     console.log("Cams Source (wip_cams) has been initialized!");
     // Planos de armazenamento: tabela camera_planos, compartilhada com o
