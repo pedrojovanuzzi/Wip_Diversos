@@ -170,6 +170,10 @@
     {
       "name": "Mensalidades",
       "description": "/api/mensalidades · routes/Mensalidades.routes.ts"
+    },
+    {
+      "name": "MonitorRede",
+      "description": "/api/monitor-rede · routes/MonitorRede.routes.ts"
     }
   ],
   "paths": {
@@ -5535,6 +5539,396 @@
           },
           "403": {
             "description": "Permissão insuficiente (precisa de nível 2)"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitor-rede": {
+      "get": {
+        "tags": [
+          "MonitorRede"
+        ],
+        "summary": "MonitorRede.listar",
+        "operationId": "get_api_monitor_rede",
+        "description": "Situação atual de todos os equipamentos, com a latência recente e a\ndisponibilidade das últimas 24h. A tela chama a cada poucos segundos.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/MonitorRede.routes.ts:24` → `MonitorRede.listar`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 2 ou mais",
+        "x-nivel-minimo": 2,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 2)"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "MonitorRede"
+        ],
+        "summary": "MonitorRede.criar",
+        "operationId": "post_api_monitor_rede",
+        "description": "Adiciona um equipamento ao monitor.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/MonitorRede.routes.ts:30` → `MonitorRede.criar`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitor-rede/{id}": {
+      "put": {
+        "tags": [
+          "MonitorRede"
+        ],
+        "summary": "MonitorRede.atualizar",
+        "operationId": "put_api_monitor_rede_id",
+        "description": "Edita o cadastro (endereço, tipo, intervalo, pai, pausar/religar).\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/MonitorRede.routes.ts:32` → `MonitorRede.atualizar`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "MonitorRede"
+        ],
+        "summary": "MonitorRede.remover",
+        "operationId": "delete_api_monitor_rede_id",
+        "description": "Remove o equipamento e o histórico dele.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/MonitorRede.routes.ts:36` → `MonitorRede.remover`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/monitor-rede/{id}/eventos": {
+      "get": {
+        "tags": [
+          "MonitorRede"
+        ],
+        "summary": "MonitorRede.eventos",
+        "operationId": "get_api_monitor_rede_id_eventos",
+        "description": "Histórico de quedas e voltas de um equipamento.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/MonitorRede.routes.ts:26` → `MonitorRede.eventos`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 2 ou mais",
+        "x-nivel-minimo": 2,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 2)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/monitor-rede/{id}/posicao": {
+      "put": {
+        "tags": [
+          "MonitorRede"
+        ],
+        "summary": "MonitorRede.posicao",
+        "operationId": "put_api_monitor_rede_id_posicao",
+        "description": "Salva a posição do equipamento no mapa (arrastar não entra na auditoria).\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/MonitorRede.routes.ts:34` → `MonitorRede.posicao`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitor-rede/{id}/testar": {
+      "post": {
+        "tags": [
+          "MonitorRede"
+        ],
+        "summary": "MonitorRede.testar",
+        "operationId": "post_api_monitor_rede_id_testar",
+        "description": "Testa o equipamento na hora, sem esperar o intervalo.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/MonitorRede.routes.ts:28` → `MonitorRede.testar`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 2 ou mais",
+        "x-nivel-minimo": 2,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 2)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitor-rede/config": {
+      "get": {
+        "tags": [
+          "MonitorRede"
+        ],
+        "summary": "MonitorRede.config",
+        "operationId": "get_api_monitor_rede_config",
+        "description": "Avisos por WhatsApp (template monitor_rede_alerta): quem recebe e as regras\ncontra falso positivo. Tem telefones, então nível 5. Ficam antes de \"/:id\".\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/MonitorRede.routes.ts:16` → `MonitorRede.config`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "MonitorRede"
+        ],
+        "summary": "MonitorRede.salvarConfig",
+        "operationId": "put_api_monitor_rede_config",
+        "description": "Salva a configuração dos avisos.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/MonitorRede.routes.ts:18` → `MonitorRede.salvarConfig`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitor-rede/config/teste": {
+      "post": {
+        "tags": [
+          "MonitorRede"
+        ],
+        "summary": "MonitorRede.testarAviso",
+        "operationId": "post_api_monitor_rede_config_teste",
+        "description": "Manda uma mensagem de teste do template para os números informados (ou os salvos).\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/MonitorRede.routes.ts:20` → `MonitorRede.testarAviso`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
           }
         },
         "requestBody": {

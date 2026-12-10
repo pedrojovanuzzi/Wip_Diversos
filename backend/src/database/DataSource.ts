@@ -50,6 +50,9 @@ import { MensalidadeConfig } from "../entities/MensalidadeConfig";
 import { MensalidadeEmailEnvio } from "../entities/MensalidadeEmailEnvio";
 import { MensalidadeCliente } from "../entities/MensalidadeCliente";
 import { MensalidadeTituloCriado } from "../entities/MensalidadeTituloCriado";
+import { MonitorRedeHost } from "../entities/MonitorRedeHost";
+import { MonitorRedeEvento } from "../entities/MonitorRedeEvento";
+import { MonitorRedeConfig } from "../entities/MonitorRedeConfig";
 
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
@@ -110,6 +113,9 @@ const AppDataSource = new DataSource({
     MensalidadeEmailEnvio,
     MensalidadeCliente,
     MensalidadeTituloCriado,
+    MonitorRedeHost,
+    MonitorRedeEvento,
+    MonitorRedeConfig,
   ],
   migrations: [
     path.join(__dirname, "../migration/*.{ts,js}").replace(/\\/g, "/"),

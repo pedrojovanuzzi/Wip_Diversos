@@ -44,6 +44,7 @@ import ServiceLinkRoutes from "./routes/ServiceLink.routes";
 import CodefRoutes from "./routes/Codef.routes";
 import AuditoriaRoutes from "./routes/Auditoria.routes";
 import MensalidadesRoutes from "./routes/Mensalidades.routes";
+import MonitorRedeRoutes from "./routes/MonitorRede.routes";
 import { auditoriaMiddleware } from "./utils/auditoria";
 
 // Controllers (for scheduled tasks)
@@ -128,6 +129,7 @@ export class App {
     this.server.use("/api/codef", CodefRoutes);
     this.server.use("/api/auditoria", AuditoriaRoutes);
     this.server.use("/api/mensalidades", MensalidadesRoutes);
+    this.server.use("/api/monitor-rede", MonitorRedeRoutes);
     // Swagger UI em /api/docs, gerado do código das rotas (só com API_DOCS=true).
     if (process.env.API_DOCS === "true") montarDocumentacao(this.server);
   }

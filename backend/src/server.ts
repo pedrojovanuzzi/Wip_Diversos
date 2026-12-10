@@ -8,6 +8,7 @@ import { initQueues } from "./controller/whatsapp/index";
 import ClientMonitorService from "./services/ClientMonitorService";
 import StreamingTesteService from "./services/StreamingTesteService";
 import TvWipService from "./services/TvWipService";
+import MonitorRedeService from "./services/MonitorRedeService";
 
 // Handler async de rota que rejeita derruba o processo inteiro no Node >= 15
 // (unhandled rejection = throw). Um erro de API externa não pode tirar o
@@ -31,4 +32,6 @@ app.server.listen(3000, () => {
   StreamingTesteService.start();
   // TV WIP gratis: varredura diaria que desativa quem deixou de ser cliente.
   TvWipService.start();
+  // Monitor de rede: testa os equipamentos cadastrados (ping/TCP/HTTP).
+  MonitorRedeService.start();
 });

@@ -276,8 +276,8 @@ ol.steps li.err button { color: var(--bad); }
   <details class="pane study" id="study">
     <summary>Trilha de estudo</summary>
     <ol>
-      <li><div><b>Veja o mapa inteiro.</b> Aperte "Ver tudo". À esquerda ficam as telas do Next e o app de localização, no meio a portaria e as 40 rotas agrupadas por assunto, à direita os serviços externos e embaixo os bancos.</div></li>
-      <li><div><b>Ligue a fábrica.</b> Leia <code>backend/src/server.ts</code> e <code>app.ts</code> inteiros. São curtos e mostram tudo que sobe: middlewares, as 40 rotas, os 5 agendamentos e as filas.</div></li>
+      <li><div><b>Veja o mapa inteiro.</b> Aperte "Ver tudo". À esquerda ficam as telas do Next e o app de localização, no meio a portaria e as 41 rotas agrupadas por assunto, à direita os serviços externos e embaixo os bancos.</div></li>
+      <li><div><b>Ligue a fábrica.</b> Leia <code>backend/src/server.ts</code> e <code>app.ts</code> inteiros. São curtos e mostram tudo que sobe: middlewares, as 41 rotas, os 5 agendamentos e as filas.</div></li>
       <li><div><b>Entenda a portaria.</b> <code>middleware/AuthGuard.ts</code> e <code>PermissionGuard.ts</code>. Rode o pedido "Portaria" com as 3 opções de token e os 3 níveis. Repare que a página também confere o nível (<code>requireUser(n)</code> no <code>page.tsx</code> do Next), mas quem protege de verdade é o backend.</div></li>
       <li><div><b>Siga um pedido simples de ponta a ponta.</b> Login: a tela <code>app/auth/login</code> (Next) → <code>routes/Auth.Routes.ts</code> → <code>controller/Auth.ts</code> → banco.</div></li>
       <li><div><b>Aprenda as filas.</b> A pasta <code>controller/whatsapp/</code> é a parte mais bem organizada (handlers, services, testes). Leia <code>queues.ts</code> e depois o <code>switch</code> do <code>message.handler.ts</code>.</div></li>
@@ -410,6 +410,7 @@ const NEXT_SCREENS = [
   ["Pm2Logs", "Logs PM2", "/Pm2Logs:5", "c_pm2", 0],
   ["Onu", "ONU", "/Onu:2 /Onu/AutorizarOnu:2 /Onu/DesautorizarOnu:2 /Onu/Settings:5", "c_onu", 0],
   ["PowerDns", "PowerDNS", "/PowerDns:2", "c_powerdns", 0],
+  ["monitor-rede", "Monitor de rede", "/monitor-rede:2", "c_monitorrede", 1],
   ["tv-wip", "TV WIP", "/tv-wip:2", "c_tvwip", 1],
   ["SerContratos", "Contratos", "/SerContratos:0", "c_sercontratos c_cameras", 1],
   ["Streaming", "Streaming", "/Streaming:0", "c_streaming", 1],
@@ -443,10 +444,10 @@ add("in_watch", { k: "dock", x: 670, y: 1610, tag: "Watch Brasil", name: "Watch 
 // ---- Núcleo e portaria ----
 add("gate", { k: "core", x: 1050, y: 1000, tag: "app.ts", name: "Portão Express",
   desc: "server.ts sobe o Express na porta 3000. Toda requisição passa por cors, express.json, urlencoded e auditoriaMiddleware (grava criar/editar/remover de usuário logado em audit_logs). O 'trust proxy' faz req.ip ser o IP real visto pelo nginx.",
-  files: [["server.ts", 24, "listen(3000)"], ["app.ts", 82, "middleware()"], ["utils/auditoria.ts", 173, "auditoriaMiddleware"]] });
-add("router", { k: "core", x: 1210, y: 1000, tag: "app.ts", name: "Roteador 40 rotas",
+  files: [["server.ts", 25, "listen(3000)"], ["app.ts", 83, "middleware()"], ["utils/auditoria.ts", 173, "auditoriaMiddleware"]] });
+add("router", { k: "core", x: 1210, y: 1000, tag: "app.ts", name: "Roteador 41 rotas",
   desc: "router() liga cada prefixo /api/... a um arquivo em routes/. Cada rota é uma máquina no bairro à direita.",
-  files: [["app.ts", 90, "router()"]] });
+  files: [["app.ts", 91, "router()"]] });
 add("limiter", { k: "guard", x: 1390, y: 640, tag: "rate-limit", name: "Contador de tentativas",
   desc: "express-rate-limit só na rota de login: 10 senhas erradas por IP a cada 15 minutos. Login certo não conta, para não travar o escritório inteiro saindo pelo mesmo IP.",
   files: [["routes/Auth.Routes.ts", 20, "loginLimiter"]] });
@@ -457,7 +458,7 @@ add("perm", { k: "guard", x: 1390, y: 880, tag: "PermissionGuard", name: "Confer
   desc: "protegido(n) = [AuthGuard, exigirPermissao(n)], sempre nessa ordem. Níveis: 1 consulta, 2 operador, 5 administrador. Abaixo do mínimo: 403 'Permissão insuficiente.' A regra para rota nova está em .claude/rules/rotas-seguras.md.",
   files: [["middleware/PermissionGuard.ts", 11, "exigirPermissao"], ["middleware/PermissionGuard.ts", 22, "protegido"], [".claude/rules/rotas-seguras.md", 0, "regra de rotas"]] });
 
-// ---- As 40 rotas, por bairro ----
+// ---- As 41 rotas, por bairro ----
 const DIST = {
   equipe:  { x0: 1600, y0: 170, title: "Equipe e acesso" },
   fiscal:  { x0: 1600, y0: 570, title: "Fiscal" },
@@ -502,6 +503,7 @@ const CTRLS = [
   ["c_serverlogs", "rede", "/api/ServerLogs", "Logs de servidor", "ServerLogs.Routes.ts", "ServerLogs.ts", 918, 6, "AuthGuard", "mkauth", "out_servers", "Busca logs por SFTP, lê PDF e planilhas."],
   ["c_pm2", "rede", "/api/pm2-logs", "Logs PM2", "Pm2Logs.routes.ts", "Pm2Logs.ts", 97, 2, "AuthGuard", "", "", "Roda 'pm2 jlist' na própria máquina do backend."],
   ["c_backup", "rede", "/api/Backup", "Backup", "Backup.routes.ts", "Backup.ts", 400, 1, "AuthGuard (botão na Home)", "dbMain mkauth apimk", "out_drive", "mysqldump dos bancos e upload para o OneDrive. Também roda sozinho às 03:00."],
+  ["c_monitorrede", "rede", "/api/monitor-rede", "Monitor de rede", "MonitorRede.routes.ts", "MonitorRede.ts", 334, 10, "nível 2; cadastrar, editar, mover no mapa, remover e configurar avisos nível 5", "dbMain", "out_servers out_meta", "Estilo The Dude: equipamentos (servidores, roteadores, OLTs, sites) testados o tempo todo por ping, porta TCP ou HTTP pelo MonitorRedeService (services/MonitorRedeService.ts, sondas em services/monitorRedeSondas.ts, o ping é o comando do sistema). Cada um tem intervalo, tempo de resposta e quantas falhas seguidas até ficar caído; com um equipamento pai caído, o filho fica inalcançável em vez de caído (evita alarme de tudo que está atrás). Tabelas monitor_rede_hosts (cadastro e situação atual) e monitor_rede_eventos (só as mudanças de situação, apagadas depois de 90 dias). A tela /monitor-rede consulta a cada 5 s e mostra o mapa arrastável com as ligações, a lista com latência recente e a disponibilidade das últimas 24 h, e toca um alarme quando algo cai. No mapa, quem é nível 5 liga um equipamento ao pai arrastando a bolinha até ele, desliga clicando na linha, adiciona com duplo clique e organiza em árvore; há zoom, arrastar o fundo e menu no botão direito. Avisos por WhatsApp (template utilitário monitor_rede_alerta, tabela monitor_rede_config, botão Avisos nível 5): só avisa depois de X minutos caído e de um novo teste confirmar a queda, agrupa as quedas do mesmo momento numa mensagem, ignora os inalcançáveis (conta quantos ficaram atrás), não repete antes do intervalo configurado e avisa quando volta."],
   ["c_tvwip", "tv", "/api/tv-wip", "TV WIP", "TvWip.routes.ts", "TvWip.ts TvWipApp.ts", 1000, 33, "nível 2; app da TV com token próprio", "dbMain canais", "", "Contas, pacotes, canais, EPG e notificações da TV WIP."],
   ["c_streaming", "tv", "/api/streaming", "Streaming", "Streaming.Routes.ts", "Streaming.ts", 177, 7, "AuthGuard", "dbMain mkauth", "out_watch", "Assinantes e testes da Watch TV."],
   ["c_watchconta", "tv", "/api/watchtv-conta", "Conta Watch TV", "WatchTvConta.routes.ts", "WatchTvConta.ts", 58, 2, "público (token aleatório do link, com prazo, uso único e limite de tentativas)", "dbMain mkauth", "out_watch", "Página do link (enviado sozinho pelo WhatsApp quando a Watch TV entra no cadastro) em que o próprio cliente cria a conta da Watch TV com o e-mail e o celular dele. Se o cadastro já tinha conta, o ticket antigo sai da Watch Brasil antes. A regra mora em services/streamingCadastro.ts (tabela streaming_convites)."],
@@ -518,21 +520,21 @@ CTRLS.forEach(([id, d, prefix, name, rf, cf, lines, eps, guard, dbs, ext, desc])
 });
 
 // ---- Segundo plano ----
-add("redis", { k: "queue", x: 2535, y: 690, tag: "Redis · BullMQ", name: "Filas", links: ["c_wahook", "c_whatsapp", "worker"],
+add("redis", { k: "queue", x: 2535, y: 800, tag: "Redis · BullMQ", name: "Filas", links: ["c_wahook", "c_whatsapp", "worker"],
   desc: "Três filas: whatsapp-incoming (mensagens que chegaram), whatsapp-outgoing (respostas a enviar) e whatsapp-inactivity (aviso após 5 horas parado). O Redis sobe pelo backend/docker-compose.yml.",
   files: [["controller/whatsapp/services/messaging.service.ts", 7, "Queue(...)"], ["backend/docker-compose.yml", 2, "redis"]] });
-add("worker", { k: "worker", x: 2725, y: 690, tag: "queues.ts", name: "Robô do WhatsApp", links: ["apimk", "out_meta", "out_email", "out_publicas"],
+add("worker", { k: "worker", x: 2725, y: 800, tag: "queues.ts", name: "Robô do WhatsApp", links: ["apimk", "out_meta", "out_email", "out_publicas"],
   desc: "initQueues() (chamado pelo server.ts depois do listen) cria os workers. O de entrada roda handleMessage: uma máquina de estados com uns 40 estágios ('' → boas-vindas, awaiting_cpf, plan, troca_plano, mudanca_endereco...).",
   files: [["controller/whatsapp/queues.ts", 45, "initQueues"], ["controller/whatsapp/handlers/message.handler.ts", 107, "handleMessage"]] });
-add("jobs", { k: "worker", x: 2535, y: 800, tag: "tabela Jobs", name: "Produção em 2º plano", links: ["c_nfse", "c_nfe", "c_nfcom", "dbMain"],
+add("jobs", { k: "worker", x: 2535, y: 910, tag: "tabela Jobs", name: "Produção em 2º plano", links: ["c_nfse", "c_nfe", "c_nfcom", "dbMain"],
   desc: "Não é BullMQ: é uma função chamada sem await, que vai atualizando um registro na tabela Jobs (pendente → processando → concluido/erro). Roda dentro do processo do Node, então, se o servidor reiniciar no meio, não é retomado sozinho.",
   files: [["controller/NFSE.ts", 547, "processarGeracaoNfseJob"], ["entities/Jobs.ts", 0, "Jobs"]] });
-add("cron", { k: "clock", x: 2725, y: 800, tag: "node-cron", name: "Relógio", links: ["c_backup", "c_pix", "c_licenca", "c_tvwip", "c_sercontratos", "c_mensalidades"],
+add("cron", { k: "clock", x: 2725, y: 910, tag: "node-cron", name: "Relógio", links: ["c_backup", "c_pix", "c_licenca", "c_tvwip", "c_sercontratos", "c_mensalidades"],
   desc: "Agendado no app.ts: 03:00 todo dia, backup. 03:00 do dia 1º, cobranças do Pix Automático. 03:15 todo dia, mensalidades de licença. 03:20 todo dia, recalcula a tabela clientes_watchtv pelo MK-Auth (1 = tem a Watch TV, pelo contrato ou pelo plano combo), sem mexer no que o atendente marcou à mão. 04:00 todo dia, conferência do Pix Automático. E no TvWipService: 03:10 todo dia, varredura da TV WIP (fuso de São Paulo). Pix, licenças, TV WIP e Watch TV também rodam quando o servidor sobe, para recuperar o que se perdeu com a máquina desligada. A cada 5 minutos confere na Efí os bolix pagos e dá baixa (services/BolixEfi.ts conferirPagamentosNaEfi). A cada 5 minutos também confere os lembretes de boleto por e-mail e roda as etapas que chegaram no horário (services/MensalidadesLembretes.ts). A cada minuto, com a engrenagem da tela Mensalidades ligada, gera o bolix da Efí das mensalidades em aberto que ainda não têm (services/MensalidadesAutomacao.ts).",
-  files: [["app.ts", 137, "backup 03:00"], ["app.ts", 154, "Pix dia 1º"], ["services/TvWipService.ts", 88, "TV WIP 03:10"], ["app.ts", 215, "licenças 03:15"], ["app.ts", 237, "Watch TV 03:20"], ["app.ts", 166, "conferência 04:00"], ["services/MensalidadesAutomacao.ts", 340, "bolix a cada minuto"]] });
-add("services", { k: "clock", x: 2535, y: 910, tag: "server.ts", name: "Serviços contínuos", links: ["c_analytics", "c_streaming", "c_tvwip", "c_cameras"],
-  desc: "Ligados assim que o servidor sobe: ClientMonitorService (retoma monitoramentos e mede a cada tick), StreamingTesteService (timer que encerra testes da Watch TV vencidos) e TvWipService (agenda a varredura das 03:10). Quando o banco das câmeras conecta, os planos de gravação são carregados e relidos de tempos em tempos (setInterval), para uma mudança de plano valer sem reiniciar.",
-  files: [["server.ts", 27, "start()"], ["services/ClientMonitorService.ts", 82, "tick"], ["services/StreamingTesteService.ts", 28, "timer"], ["config/cameraStoragePlans.ts", 112, "releitura dos planos"]] });
+  files: [["app.ts", 139, "backup 03:00"], ["app.ts", 156, "Pix dia 1º"], ["services/TvWipService.ts", 88, "TV WIP 03:10"], ["app.ts", 217, "licenças 03:15"], ["app.ts", 239, "Watch TV 03:20"], ["app.ts", 168, "conferência 04:00"], ["services/MensalidadesAutomacao.ts", 340, "bolix a cada minuto"]] });
+add("services", { k: "clock", x: 2535, y: 1020, tag: "server.ts", name: "Serviços contínuos", links: ["c_analytics", "c_monitorrede", "c_streaming", "c_tvwip", "c_cameras"],
+  desc: "Ligados assim que o servidor sobe: ClientMonitorService (retoma monitoramentos e mede a cada tick), MonitorRedeService (a cada segundo testa por ping/TCP/HTTP os equipamentos do monitor de rede que passaram do intervalo, até 25 ao mesmo tempo), StreamingTesteService (timer que encerra testes da Watch TV vencidos) e TvWipService (agenda a varredura das 03:10). Quando o banco das câmeras conecta, os planos de gravação são carregados e relidos de tempos em tempos (setInterval), para uma mudança de plano valer sem reiniciar.",
+  files: [["server.ts", 28, "start()"], ["services/ClientMonitorService.ts", 82, "tick"], ["services/MonitorRedeService.ts", 263, "tick do monitor de rede"], ["services/StreamingTesteService.ts", 28, "timer"], ["config/cameraStoragePlans.ts", 112, "releitura dos planos"]] });
 
 // ---- Bancos ----
 add("dbMain", { k: "db", x: 1680, y: 1400, tag: "DataSource.ts", name: "MySQL principal",
@@ -569,7 +571,7 @@ add("pdns", { k: "db", x: 2730, y: 1400, tag: "createDns.ts", name: "Banco do Po
 
 // ---- Ferramentas e infraestrutura ----
 [
-  ["t_migr", "migration/", "100 migrações", "Histórico do banco principal em TypeORM. run-migrations.ts aplica as pendentes.", [["run-migrations.ts", 0, "run-migrations"]], ["dbMain"]],
+  ["t_migr", "migration/", "102 migrações", "Histórico do banco principal em TypeORM. run-migrations.ts aplica as pendentes.", [["run-migrations.ts", 0, "run-migrations"]], ["dbMain"]],
   ["t_tests", "vitest", "Testes", "Testes do robô do WhatsApp (controller/__tests__/whatsapp) e do fiscal (services/fiscal/__tests__).", [["backend/vitest.config.ts", 0, "vitest.config"]], []],
   ["t_docker", "docker-compose.yml", "Docker", "Sobe o Redis (filas) e o MediaMTX (câmeras). O backend em si roda com PM2.", [["backend/docker-compose.yml", 0, "docker-compose"]], ["redis", "out_mediamtx"]],
   ["t_scripts", "scripts", "Scripts avulsos", "Correções pontuais rodadas à mão: backfill-nfe-data.ts, cancelarNfse.ts, scripts/fix-chamados-abertos.ts, remove_log.js. scripts/mkauth-teste.ts cria o banco local mkradius_teste com 10 clientes mock; com MKAUTH_TESTE=true no .env o MkauthSource passa a usar esse banco.", [["backfill-nfe-data.ts", 0, "backfill-nfe-data"], ["scripts/fix-chamados-abertos.ts", 0, "fix-chamados-abertos"], ["scripts/mkauth-teste.ts", 0, "mkauth-teste"], ["database/MkauthSource.ts", 16, "MKAUTH_TESTE"]], ["dbMain", "mkauth"]],
@@ -582,7 +584,7 @@ add("pdns", { k: "db", x: 2730, y: 1400, tag: "createDns.ts", name: "Banco do Po
 ].forEach(([id, tag, name, desc, files, links], i) => add(id, { k: "tool", x: 1110 + (i % 2) * 240, y: 1300 + Math.floor(i / 2) * 120, tag, name, desc, files, links }));
 
 const PLATES = [
-  [40, 80, 760, 1400, "Frontend Next.js", "frontend/app_nextjs · 48 pastas, 80 páginas"],
+  [40, 80, 760, 1400, "Frontend Next.js", "frontend/app_nextjs · 49 pastas, 81 páginas"],
   [40, 1500, 760, 200, "Outros clientes e entradas", "app de celular e webhooks"],
   [970, 540, 520, 560, "Portaria", "backend/src/app.ts + middleware/"],
   [970, 1200, 520, 660, "Ferramentas", "fora do caminho das requisições"],
@@ -591,8 +593,8 @@ const PLATES = [
   [1580, 770, 400, 380, "Financeiro", ""],
   [2000, 80, 400, 640, "Atendimento", ""],
   [2000, 740, 400, 380, "TV e câmeras", ""],
-  [2420, 80, 400, 500, "Rede e servidores", ""],
-  [2420, 600, 400, 380, "Segundo plano", "filas, jobs, relógio"],
+  [2420, 80, 400, 610, "Rede e servidores", ""],
+  [2420, 710, 400, 380, "Segundo plano", "filas, jobs, relógio"],
   [1580, 1300, 1240, 190, "Bancos", "MySQL · 5 DataSources + PowerDNS"],
   [2890, 80, 280, 1570, "Saída", "serviços externos"],
 ];

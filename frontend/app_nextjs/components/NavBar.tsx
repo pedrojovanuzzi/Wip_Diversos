@@ -37,6 +37,7 @@ import {
   FaCalculator,
   FaBalanceScale,
   FaHistory,
+  FaHeartbeat,
 } from "react-icons/fa";
 import { IoMdAnalytics } from "react-icons/io";
 
@@ -302,6 +303,13 @@ const SECOES: SecaoMenu[] = [
         title: "Consumo",
         description:
           "Consumo de download/upload dos clientes e ranking dos que mais consomem",
+        visivel: (p) => p >= 2,
+      },
+      {
+        to: "/monitor-rede",
+        icon: ico(FaHeartbeat),
+        title: "Monitor de rede",
+        description: "Ping dos servidores e equipamentos, com mapa e alarme quando algo cai",
         visivel: (p) => p >= 2,
       },
       {

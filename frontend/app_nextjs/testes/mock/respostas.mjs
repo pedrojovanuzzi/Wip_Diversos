@@ -210,6 +210,28 @@ export const RESPOSTAS = [
     range: { start: "2026-10-28", end: "2026-11-26" },
     totals: { download: 0, upload: 0, total: 0 }, topConsumers: [], timeSeries: [],
   }],
+  ["GET", "/monitor-rede", {
+    agora: "2026-12-10T12:00:00.000Z",
+    hosts: [
+      { id: 1, nome: "Borda", endereco: "10.0.0.1", tipo: "ping", porta: null, intervalo: 30,
+        timeout_ms: 2000, falhas_para_cair: 2, pai_id: null, grupo: "Núcleo", pos_x: 40, pos_y: 40,
+        ativo: true, situacao: "ok", situacao_desde: "2026-12-10T10:00:00.000Z", latencia_ms: 3,
+        falhas_seguidas: 0, ultima_mensagem: "Respondeu em 3 ms",
+        ultima_verificacao: "2026-12-10T11:59:50.000Z", disponibilidade_24h: 100,
+        avisar: true, alerta_queda_em: null, ultimo_alerta_em: null,
+        historico: [{ t: 1, ms: 3 }, { t: 2, ms: 4 }, { t: 3, ms: null }, { t: 4, ms: 3 }] },
+      { id: 2, nome: "Torre Centro", endereco: "10.0.1.1", tipo: "tcp", porta: 8291, intervalo: 30,
+        timeout_ms: 2000, falhas_para_cair: 2, pai_id: 1, grupo: "Torres", pos_x: 260, pos_y: 160,
+        ativo: true, situacao: "caido", situacao_desde: "2026-12-10T11:50:00.000Z", latencia_ms: null,
+        falhas_seguidas: 4, ultima_mensagem: "Porta 8291 não respondeu a tempo",
+        ultima_verificacao: "2026-12-10T11:59:50.000Z", disponibilidade_24h: 97.5, historico: [],
+        avisar: true, alerta_queda_em: "2026-12-10T11:53:00.000Z", ultimo_alerta_em: "2026-12-10T11:53:00.000Z" },
+    ],
+  }],
+  ["GET", /^\/monitor-rede\/\d+\/eventos$/, { eventos: [] }],
+  ["GET", "/monitor-rede/config", {
+    whatsapp_ativo: false, numeros: [], espera_minutos: 3, repetir_minutos: 30, avisar_volta: true,
+  }],
   ["GET", "/pm2-logs", []],
   ["POST", "/ServerLogs/AccessFile", (req, corpo) =>
     typeof corpo?.path === "string" ? { content: "linha 1\nlinha 2" } : { invalido: "AccessFile sem path" }],

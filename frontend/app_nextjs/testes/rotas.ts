@@ -78,6 +78,7 @@ export const ROTAS: [string, Nivel][] = [
   ["/ClientAnalytics/SemQueue", 2],
   ["/ClientAnalytics/Consumo", 2],
   ["/ClientAnalytics/Monitor/1", 2],
+  ["/monitor-rede", 2],
   ["/DDDOS", 2],
   ["/Onu", 2],
   ["/Onu/AutorizarOnu", 2],

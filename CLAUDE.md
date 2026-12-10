@@ -1,5 +1,18 @@
 # Wip Diversos
 
+## Git e mensagem de commit
+
+O usuário faz o git dele pelo GitHub Desktop: **não crie branch, não faça
+commit, push nem PR**, a menos que ele peça na hora. Deixe as mudanças no
+working tree.
+
+Ao terminar uma tarefa que alterou arquivos, feche a resposta com dois blocos
+de código prontos para colar no GitHub Desktop:
+
+- **Summary**: uma linha em português, até ~70 caracteres.
+- **Description**: o que mudou e por quê, em tópicos curtos (inclua o que
+  ficou de fora de propósito e o resultado dos testes, se rodou).
+
 ## Frontend: só Next.js
 
 O frontend é o Next.js em `frontend/app_nextjs`. O app React antigo
