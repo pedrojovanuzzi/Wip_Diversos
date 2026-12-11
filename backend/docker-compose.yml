@@ -36,5 +36,61 @@ services:
       # para o backend ler facilmente em backend/storage/recordings.
       - ./storage/recordings:/recordings
 
+  # IA do Assistente (tela /assistente-ia): modelo aberto e gratuito, roda aqui
+  # e nenhum dado de cliente sai do servidor. O backend (no host) chama
+  # http://127.0.0.1:11434 (OLLAMA_URL). Só no localhost, igual ao Redis.
+  # Subir: docker compose up -d ollama ollama-modelo
+  ollama:
+    image: ollama/ollama:0.40.21
+    container_name: ollama
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    environment:
+      # Mantém o modelo carregado na memória entre as perguntas (~5,5 GB de RAM).
+      - OLLAMA_KEEP_ALIVE=24h
+      # Perguntas ao mesmo tempo (o backend usa a mesma variável na fila dele).
+      # Duas ao mesmo tempo ficam ~35% mais lentas cada uma, mas a segunda não
+      # espera a primeira acabar. Cada vaga a mais usa ~0,5 GB de RAM.
+      - OLLAMA_NUM_PARALLEL=${ASSISTENTE_IA_PARALELO:-2}
+      # Só um modelo na memória por vez.
+      - OLLAMA_MAX_LOADED_MODELS=1
+      # Atenção mais rápida e com menos memória (vale no processador também).
+      - OLLAMA_FLASH_ATTENTION=1
+    # Prioridade baixa de CPU: com o servidor ocioso o Ollama usa tudo; quando
+    # o backend, o MySQL ou o resto precisam, eles passam na frente
+    # (peso 256 contra 1024 dos outros processos).
+    cpu_shares: 256
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    # Servidor com placa NVIDIA (precisa do NVIDIA Container Toolkit): descomente
+    # para responder bem mais rápido. Sem placa, roda no processador.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # Baixa o modelo do assistente (ASSISTENTE_IA_MODELO do .env, padrão
+  # qwen2.5:7b, ~4,7 GB) na primeira subida; nas próximas só confere e termina.
+  ollama-modelo:
+    image: ollama/ollama:0.40.21
+    container_name: ollama-modelo
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    entrypoint: ["ollama", "pull", "${ASSISTENTE_IA_MODELO:-qwen2.5:7b}"]
+    restart: "no"
+
 volumes:
   redis_data:
+  ollama_data:

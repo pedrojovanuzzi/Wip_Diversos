@@ -38,6 +38,7 @@ import {
   FaBalanceScale,
   FaHistory,
   FaHeartbeat,
+  FaRobot,
 } from "react-icons/fa";
 import { IoMdAnalytics } from "react-icons/io";
 
@@ -117,6 +118,13 @@ const SECOES: SecaoMenu[] = [
         icon: ico(MdOutlineFeedback),
         title: "Feedback",
         description: "Enviar sugestões ou reportar erros",
+        visivel: (p) => p >= 2,
+      },
+      {
+        to: "/assistente-ia",
+        icon: ico(FaRobot),
+        title: "Assistente de IA",
+        description: "Perguntas sobre clientes, faturas, notas e chamados, respondidas lendo os bancos",
         visivel: (p) => p >= 2,
       },
     ],

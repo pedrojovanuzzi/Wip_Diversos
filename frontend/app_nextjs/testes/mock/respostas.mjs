@@ -233,6 +233,18 @@ export const RESPOSTAS = [
     whatsapp_ativo: false, numeros: [], espera_minutos: 3, repetir_minutos: 30, avisar_volta: true,
   }],
   ["GET", "/pm2-logs", []],
+
+  // ---------- Assistente de IA ----------
+  ["GET", "/assistente-ia/situacao", { online: true, modelo: "qwen2.5:7b", baixado: true }],
+  ["POST", "/assistente-ia/perguntar", (req, corpo) =>
+    typeof corpo?.pergunta === "string" && corpo.pergunta.trim()
+      ? {
+          resposta: "Temos **3003** clientes ativos.\n\n| Status | Total |\n|---|---|\n| Ativos | 3003 |",
+          consultas: [{ ferramenta: "consultar", banco: "mkauth", sql: "SELECT COUNT(*) FROM sis_cliente LIMIT 100", linhas: 1 }],
+          modelo: "qwen2.5:7b",
+          ms: 1200,
+        }
+      : { invalido: "perguntar sem pergunta" }],
   ["POST", "/ServerLogs/AccessFile", (req, corpo) =>
     typeof corpo?.path === "string" ? { content: "linha 1\nlinha 2" } : { invalido: "AccessFile sem path" }],
 
