@@ -258,6 +258,7 @@ class Codef {
         ano,
         this.lerBase(req.query.base),
         this.lerTributos(req.query.tributos),
+        true,
       );
 
       const arquivo = gerarPlanilhaCodef(apuracao);

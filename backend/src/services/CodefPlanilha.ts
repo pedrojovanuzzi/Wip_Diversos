@@ -68,6 +68,7 @@ export function gerarPlanilhaCodef(apuracao: Apuracao): Buffer {
   XLSX.utils.book_append_sheet(wb, abaConferencia(apuracao), "Conferência");
   XLSX.utils.book_append_sheet(wb, abaCreditos(apuracao), "Crédito CBS-IBS");
   XLSX.utils.book_append_sheet(wb, abaFornecedores(apuracao), "Fornecedores");
+  XLSX.utils.book_append_sheet(wb, abaLancamentos(apuracao), "Lançamentos");
 
   return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
 }
@@ -206,6 +207,7 @@ function abaConferencia(apuracao: Apuracao): XLSX.WorkSheet {
     ["Planos de contas do período"],
     [
       "Plano de contas",
+      "Fornecedores",
       "Categoria",
       "Origem",
       "Crédito CBS/IBS",
@@ -216,6 +218,7 @@ function abaConferencia(apuracao: Apuracao): XLSX.WorkSheet {
     ],
     ...apuracao.planos.map((p) => [
       p.plano,
+      p.fornecedores.join(", "),
       p.categoria ?? "não classificado",
       p.origem,
       p.credito ? ROTULO_CREDITO[p.credito] : "a definir",
@@ -229,6 +232,7 @@ function abaConferencia(apuracao: Apuracao): XLSX.WorkSheet {
   const ws = XLSX.utils.aoa_to_sheet(linhas);
   ws["!cols"] = [
     { wch: 42 },
+    { wch: 32 },
     { wch: 18 },
     { wch: 18 },
     { wch: 18 },
@@ -339,6 +343,62 @@ function abaFornecedores(apuracao: Apuracao): XLSX.WorkSheet {
     { wch: 12 },
     { wch: 36 },
     { wch: 60 },
+  ];
+  return ws;
+}
+
+/**
+ * Cada despesa do ano com o fornecedor reconhecido no histórico/plano, a
+ * coluna do CODEF e o crédito — dá para filtrar por fornecedor no Excel.
+ * Agrupada por mês, plano e histórico (o mesmo agrupamento da apuração).
+ */
+function abaLancamentos(apuracao: Apuracao): XLSX.WorkSheet {
+  const nomeMes = (mes: number) =>
+    apuracao.meses.find((m) => m.mes === mes)?.nome ?? String(mes);
+
+  const linhas: (string | number)[][] = [
+    [
+      "Mês",
+      "Fornecedor",
+      "Regime do fornecedor",
+      "Plano de contas",
+      "Histórico",
+      "Coluna do CODEF",
+      "Crédito CBS/IBS",
+      "Origem do crédito",
+      "Valor",
+      "Lançamentos",
+    ],
+    ...apuracao.lancamentos.map((l) => [
+      nomeMes(l.mes),
+      l.fornecedor ?? "não identificado",
+      l.regimeFornecedor ? ROTULO_REGIME[l.regimeFornecedor] : "",
+      l.plano,
+      l.historico ?? "",
+      l.categoria ?? "não classificado",
+      l.credito ? ROTULO_CREDITO[l.credito] : "a definir",
+      l.creditoOrigem,
+      l.valor,
+      l.lancamentos,
+    ]),
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(linhas);
+  // Filtro no cabeçalho: o uso principal é filtrar por fornecedor.
+  ws["!autofilter"] = {
+    ref: `A1:J${Math.max(linhas.length, 1)}`,
+  };
+  ws["!cols"] = [
+    { wch: 11 },
+    { wch: 34 },
+    { wch: 20 },
+    { wch: 32 },
+    { wch: 48 },
+    { wch: 16 },
+    { wch: 28 },
+    { wch: 16 },
+    { wch: 14 },
+    { wch: 12 },
   ];
   return ws;
 }

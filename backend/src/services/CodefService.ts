@@ -154,6 +154,25 @@ export interface PlanoApurado {
   lancamentos: number;
   /** Um histórico de exemplo, para dar contexto na hora de classificar. */
   exemplo: string | null;
+  /** Fornecedores cadastrados reconhecidos nos lançamentos deste plano. */
+  fornecedores: string[];
+}
+
+/**
+ * Despesa de um mês agrupada por plano, histórico e fornecedor — o detalhe
+ * que vai para a aba "Lançamentos" da planilha.
+ */
+export interface LancamentoApurado {
+  mes: number;
+  plano: string;
+  historico: string | null;
+  fornecedor: string | null;
+  regimeFornecedor: CodefFornecedor["regime"];
+  categoria: CategoriaCodef | null;
+  credito: CreditoIbsCbs | null;
+  creditoOrigem: PlanoApurado["creditoOrigem"];
+  valor: number;
+  lancamentos: number;
 }
 
 /** Fornecedor cadastrado, com o que ele somou no ano. */
@@ -180,6 +199,8 @@ export interface Apuracao {
   planos: PlanoApurado[];
   naoClassificados: PlanoApurado[];
   fornecedores: FornecedorApurado[];
+  /** Só preenchido com `detalhar` (planilha); a tela não precisa. */
+  lancamentos: LancamentoApurado[];
 }
 
 interface LinhaDespesa {
@@ -216,6 +237,7 @@ class CodefService {
     ano: number,
     base: BaseCompetencia = "vencimento",
     tributos: BaseTributos = "todos",
+    detalhar = false,
   ): Promise<Apuracao> {
     this.exigirBancos();
 
@@ -269,6 +291,7 @@ class CodefService {
 
     // Acumulado por plano de contas, que alimenta a tela de classificação.
     const porPlano = new Map<string, PlanoApurado>();
+    const lancamentos: LancamentoApurado[] = [];
 
     for (const d of despesas) {
       const linha = meses[d.mes - 1];
@@ -330,7 +353,24 @@ class CodefService {
         valor: 0,
         lancamentos: 0,
         exemplo: d.historico,
+        fornecedores: [],
       };
+      if (fornecedor && !acumulado.fornecedores.includes(fornecedor.nome))
+        acumulado.fornecedores.push(fornecedor.nome);
+
+      if (detalhar)
+        lancamentos.push({
+          mes: d.mes,
+          plano: d.plano,
+          historico: d.historico,
+          fornecedor: fornecedor?.nome ?? null,
+          regimeFornecedor: fornecedor?.regime ?? null,
+          categoria,
+          credito,
+          creditoOrigem,
+          valor: cent(d.total),
+          lancamentos: d.lancamentos,
+        });
       acumulado.valor = cent(acumulado.valor + d.total);
       acumulado.lancamentos += d.lancamentos;
       if (!acumulado.exemplo) acumulado.exemplo = d.historico;
@@ -365,6 +405,12 @@ class CodefService {
       naoClassificados: planos.filter((p) => p.origem === "nao_classificado"),
       fornecedores: Array.from(porFornecedor.values()).sort(
         (a, b) => b.valor - a.valor,
+      ),
+      lancamentos: lancamentos.sort(
+        (a, b) =>
+          a.mes - b.mes ||
+          (a.fornecedor ?? "\uffff").localeCompare(b.fornecedor ?? "\uffff") ||
+          b.valor - a.valor,
       ),
     };
   }
