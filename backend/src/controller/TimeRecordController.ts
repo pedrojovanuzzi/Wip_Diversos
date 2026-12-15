@@ -166,10 +166,10 @@ class TimeRecordController {
             ? 0
             : scale === "4h"
               ? 528
-              : 528; // 12*60 or 0 or 8h48m
+              : 504; // 5x2: 8h24 (08:06 às 18:00 com 1h30 de almoço)
       const TOLERANCE = 10;
 
-      // Se passar da tolerância (ex: 8h48m para 5x2), paga TUDO.
+      // Se passar da tolerância (ex: 8h24 para 5x2), paga TUDO.
       // Se não passar, paga ZERO.
       if (workedMinutes > thresholdMinutes + TOLERANCE) {
         // +10 min tolerance checked
