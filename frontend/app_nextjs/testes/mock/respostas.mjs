@@ -75,7 +75,10 @@ const linhaCodef = (mes, nome) => ({
   mes, nome, rob: 1000, descontos: 0, rol: 1000, pessoal: 100, link: 100, manutencao: 0,
   aluguel: 0, energia: 0, marketing: 0, outras: 0, totalDespesas: 200, ebitda: 800,
   tributoDas: 50, tributoOutros: 0, cargaTributaria: 5, emprestimos: 0, caixa: 0,
-  dividaLiquida: 0, capex: 0, financeiro: 0, naoClassificado: 0, manualPreenchido: false,
+  dividaLiquida: 0, capex: 0, financeiro: 0, naoClassificado: 0, creditoCheio: 100,
+  creditoReduzidoAluguel: 0, creditoRegimeEspecifico: 0, semCredito: 100, creditoNaoClassificado: 0,
+  creditoFornecedorSimples: 0, creditoFornecedorSemNota: 0, baseCreditoIcms: 0,
+  manualPreenchido: false,
   fechado: true, observacao: null,
 });
 
@@ -146,7 +149,7 @@ export const RESPOSTAS = [
   ["GET", "/mensalidades/relatorio", { linhas: [] }],
   ["GET", "/codef", {
     ano: 2026, base: "vencimento", tributos: "todos",
-    meses: [linhaCodef(10, "Outubro")], total: linhaCodef(0, "Total"), planos: [], naoClassificados: [],
+    meses: [linhaCodef(10, "Outubro")], total: linhaCodef(0, "Total"), planos: [], naoClassificados: [], fornecedores: [],
   }],
   ["GET", "/licenca/mensalidades", []],
   ["GET", "/chamados/analytics/instalacoes", grafico],

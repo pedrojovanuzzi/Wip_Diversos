@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import NavBar from "@/components/NavBar";
+import Fornecedores, { FornecedorApurado } from "./Fornecedores";
 import type { User } from "@/lib/auth";
 import { AiOutlineLoading3Quarters } from "react-icons/ai";
 import {
@@ -44,6 +45,14 @@ interface LinhaMes {
   capex: number;
   financeiro: number;
   naoClassificado: number;
+  creditoCheio: number;
+  creditoReduzidoAluguel: number;
+  creditoRegimeEspecifico: number;
+  semCredito: number;
+  creditoNaoClassificado: number;
+  creditoFornecedorSimples: number;
+  creditoFornecedorSemNota: number;
+  baseCreditoIcms: number;
   manualPreenchido: boolean;
   fechado: boolean;
   observacao: string | null;
@@ -53,6 +62,8 @@ interface PlanoApurado {
   plano: string;
   categoria: string | null;
   origem: "manual" | "padrao" | "nao_classificado";
+  credito: string | null;
+  creditoOrigem: "manual" | "fornecedor" | "padrao" | "nao_classificado";
   valor: number;
   lancamentos: number;
   exemplo: string | null;
@@ -66,6 +77,7 @@ export interface Apuracao {
   total: LinhaMes;
   planos: PlanoApurado[];
   naoClassificados: PlanoApurado[];
+  fornecedores: FornecedorApurado[];
 }
 
 const CATEGORIAS: { id: string; rotulo: string }[] = [
@@ -81,6 +93,44 @@ const CATEGORIAS: { id: string; rotulo: string }[] = [
   { id: "capex", rotulo: "Investimento (fora do EBITDA)" },
   { id: "financeiro", rotulo: "Juros (fora do EBITDA)" },
   { id: "ignorar", rotulo: "Ignorar" },
+];
+
+/** Crédito de CBS/IBS (Simples híbrido, a partir de 2027). */
+const CREDITOS: {
+  id: string;
+  rotulo: string;
+  campo: keyof LinhaMes;
+  cor: string;
+  dica: string;
+}[] = [
+  {
+    id: "credito_cheio",
+    rotulo: "Crédito cheio",
+    campo: "creditoCheio",
+    cor: "text-emerald-700",
+    dica: "Postes, link, energia, equipamentos, veículos de trabalho, manutenção, software, serviços.",
+  },
+  {
+    id: "credito_reduzido_aluguel",
+    rotulo: "Crédito reduzido — aluguel (−70%)",
+    campo: "creditoReduzidoAluguel",
+    cor: "text-sky-700",
+    dica: "Só aluguel de imóvel pago a empresa.",
+  },
+  {
+    id: "credito_regime_especifico",
+    rotulo: "Crédito de regime específico",
+    campo: "creditoRegimeEspecifico",
+    cor: "text-indigo-700",
+    dica: "Combustível, seguro de veículo, plano de saúde (convenção coletiva), vale-alimentação.",
+  },
+  {
+    id: "sem_credito",
+    rotulo: "Sem crédito",
+    campo: "semCredito",
+    cor: "text-gray-600",
+    dica: "Folha, benefícios pessoais, taxas e impostos, doações, uso de sócios.",
+  },
 ];
 
 const rotuloCategoria = (id: string | null) =>
@@ -150,6 +200,8 @@ export default function CodefClient({
     linhaInicial?.descontos ? String(linhaInicial.descontos) : "",
   );
   const [verPlanos, setVerPlanos] = useState(false);
+  const [verCreditos, setVerCreditos] = useState(false);
+  const [verFornecedores, setVerFornecedores] = useState(false);
 
   const avisar = (texto: string, tipo: "ok" | "erro") => {
     setMensagem({ texto, tipo });
@@ -210,11 +262,15 @@ export default function CodefClient({
     }
   }
 
-  async function classificar(plano: string, categoria: string) {
+  /** Grava a coluna do CODEF ou o crédito de CBS/IBS do plano — um de cada vez. */
+  async function classificar(
+    plano: string,
+    decisao: { categoria: string } | { credito: string },
+  ) {
     try {
       await axios.post(
         `${base}/codef/plano-contas`,
-        { plano, categoria },
+        { plano, ...decisao },
         { headers },
       );
       carregar();
@@ -623,6 +679,153 @@ export default function CodefClient({
           )}
         </div>
 
+        {apuracao && (
+          <div className="mt-4 rounded-lg bg-white shadow-md">
+            <button
+              onClick={() => setVerCreditos((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-3 text-left"
+            >
+              <span>
+                <span className="font-semibold text-gray-700">
+                  Crédito de CBS/IBS
+                </span>
+                <span className="ml-2 text-xs text-gray-500">
+                  despesa do ano por categoria de crédito
+                </span>
+              </span>
+              <span className="text-sm text-indigo-600">
+                {verCreditos ? "Ocultar" : "Mostrar"}
+              </span>
+            </button>
+
+            {verCreditos && (
+              <div className="border-t border-gray-200 p-4">
+                <p className="text-xs text-gray-500">
+                  Valor pago, não o crédito: cada categoria tem regra própria e
+                  a calculadora aplica a alíquota. Só vale a partir de 2027, se
+                  a WIP optar pelo Simples híbrido, e só quando o fornecedor
+                  destaca CBS/IBS na nota. Fornecedor do Simples fora do
+                  híbrido passa só a CBS de dentro do DAS. O que for marcado
+                  &quot;Ignorar&quot; no CODEF fica de fora.
+                </p>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  {CREDITOS.map((c) => (
+                    <div
+                      key={c.id}
+                      title={c.dica}
+                      className="rounded-lg border border-gray-200 p-3"
+                    >
+                      <p className="text-xs uppercase tracking-wide text-gray-500">
+                        {c.rotulo}
+                      </p>
+                      <p className={`mt-1 text-lg font-bold ${c.cor}`}>
+                        {brl(apuracao.total[c.campo] as number)}
+                      </p>
+                      {linha && (
+                        <p className="text-xs text-gray-400">
+                          {linha.nome}: {brl(linha[c.campo] as number)}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                  <div
+                    className={`rounded-lg border p-3 ${
+                      apuracao.total.creditoNaoClassificado
+                        ? "border-amber-300 bg-amber-50"
+                        : "border-gray-200"
+                    }`}
+                  >
+                    <p className="text-xs uppercase tracking-wide text-gray-500">
+                      A definir
+                    </p>
+                    <p className="mt-1 text-lg font-bold text-amber-700">
+                      {brl(apuracao.total.creditoNaoClassificado)}
+                    </p>
+                    {apuracao.total.creditoNaoClassificado > 0 && (
+                      <button
+                        onClick={() => setVerPlanos(true)}
+                        className="text-xs font-semibold text-amber-800 underline"
+                      >
+                        Classificar
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  {[
+                    {
+                      nome: "Com crédito, de fornecedor do Simples",
+                      valor: apuracao.total.creditoFornecedorSimples,
+                      dica: "Entra nas categorias com crédito, mas o fornecedor só passa a CBS de dentro do DAS.",
+                    },
+                    {
+                      nome: "Com crédito, mas sem nota",
+                      valor: apuracao.total.creditoFornecedorSemNota,
+                      dica: "Fornecedor pessoa física ou sem NF-e: não passa crédito nenhum.",
+                    },
+                    {
+                      nome: "Base de crédito de ICMS",
+                      valor: apuracao.total.baseCreditoIcms,
+                      dica: "Compras de fornecedor marcado com crédito de ICMS — só vale se a WIP sair do Simples.",
+                    },
+                  ].map((c) => (
+                    <div
+                      key={c.nome}
+                      title={c.dica}
+                      className="rounded-lg border border-gray-200 p-3"
+                    >
+                      <p className="text-xs uppercase tracking-wide text-gray-500">
+                        {c.nome}
+                      </p>
+                      <p className="mt-1 font-bold text-gray-700">
+                        {brl(c.valor)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-3 text-xs text-gray-500">
+                  A planilha do ano traz as abas &quot;Crédito CBS-IBS&quot;
+                  (uma coluna para cada categoria, mês a mês) e
+                  &quot;Fornecedores&quot;.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {apuracao && (
+          <div className="mt-4 rounded-lg bg-white shadow-md">
+            <button
+              onClick={() => setVerFornecedores((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-3 text-left"
+            >
+              <span>
+                <span className="font-semibold text-gray-700">
+                  Fornecedores
+                </span>
+                <span className="ml-2 text-xs text-gray-500">
+                  crédito de CBS/IBS, regime e ICMS de cada um
+                </span>
+              </span>
+              <span className="text-sm text-indigo-600">
+                {verFornecedores ? "Ocultar" : "Mostrar"}
+              </span>
+            </button>
+            {verFornecedores && (
+              <Fornecedores
+                fornecedores={apuracao.fornecedores ?? []}
+                creditos={CREDITOS}
+                base={base}
+                headers={headers}
+                brl={brl}
+                aoSalvar={carregar}
+                avisar={avisar}
+              />
+            )}
+          </div>
+        )}
+
         <div className="mt-4 rounded-lg bg-white shadow-md">
           <button
             onClick={() => setVerPlanos((v) => !v)}
@@ -633,7 +836,8 @@ export default function CodefClient({
                 Plano de contas do MKAuth
               </span>
               <span className="ml-2 text-xs text-gray-500">
-                em qual coluna do CODEF cada um entra
+                em qual coluna do CODEF cada um entra e que crédito de CBS/IBS
+                gera
               </span>
             </span>
             <span className="text-sm text-indigo-600">
@@ -643,13 +847,14 @@ export default function CodefClient({
 
           {verPlanos && apuracao && (
             <div className="overflow-x-auto border-t border-gray-200">
-              <table className="min-w-[52rem] text-sm">
+              <table className="min-w-[68rem] text-sm">
                 <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                   <tr>
                     <th className="px-3 py-2 text-left">Plano de contas</th>
                     <th className="px-3 py-2 text-left">Exemplo de histórico</th>
                     <th className="px-3 py-2 text-right">Valor no ano</th>
                     <th className="px-3 py-2 text-left">Entra em</th>
+                    <th className="px-3 py-2 text-left">Crédito CBS/IBS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -675,7 +880,9 @@ export default function CodefClient({
                       <td className="px-3 py-2">
                         <select
                           value={p.categoria ?? ""}
-                          onChange={(e) => classificar(p.plano, e.target.value)}
+                          onChange={(e) =>
+                            classificar(p.plano, { categoria: e.target.value })
+                          }
                           className={`rounded border p-1.5 text-sm ${
                             p.origem === "nao_classificado"
                               ? "border-amber-400 bg-white"
@@ -698,6 +905,53 @@ export default function CodefClient({
                           >
                             padrão
                           </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        {p.categoria === "ignorar" ? (
+                          <span className="text-xs text-gray-400">—</span>
+                        ) : (
+                          <>
+                            <select
+                              value={p.credito ?? ""}
+                              onChange={(e) =>
+                                classificar(p.plano, { credito: e.target.value })
+                              }
+                              title={
+                                CREDITOS.find((c) => c.id === p.credito)?.dica
+                              }
+                              className={`rounded border p-1.5 text-sm ${
+                                p.creditoOrigem === "nao_classificado"
+                                  ? "border-amber-400 bg-white"
+                                  : "border-gray-300"
+                              }`}
+                            >
+                              <option value="" disabled>
+                                A definir
+                              </option>
+                              {CREDITOS.map((c) => (
+                                <option key={c.id} value={c.id} title={c.dica}>
+                                  {c.rotulo}
+                                </option>
+                              ))}
+                            </select>
+                            {p.creditoOrigem === "fornecedor" && (
+                              <span
+                                className="ml-2 text-xs text-indigo-500"
+                                title="Veio do cadastro de fornecedores, que vence o plano. O seletor grava o crédito do plano."
+                              >
+                                fornecedor
+                              </span>
+                            )}
+                            {p.creditoOrigem === "padrao" && (
+                              <span
+                                className="ml-2 text-xs text-gray-400"
+                                title="Palpite do sistema. Escolher no seletor grava a decisão."
+                              >
+                                padrão
+                              </span>
+                            )}
+                          </>
                         )}
                       </td>
                     </tr>

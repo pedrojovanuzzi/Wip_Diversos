@@ -1,4 +1,4 @@
-import { CategoriaCodef } from "../entities/CodefPlanoConta";
+import { CategoriaCodef, CreditoIbsCbs } from "../entities/CodefPlanoConta";
 
 /**
  * Palpite inicial para cada plano de contas do MKAuth.
@@ -219,3 +219,127 @@ definir("tributo_outros", [
  */
 export const HISTORICOS_PADRAO: { contem: string; categoria: CategoriaCodef }[] =
   [{ contem: "SIMPLES NACIONAL", categoria: "tributo_das" }];
+
+/**
+ * Crédito de CBS/IBS que cada coluna do CODEF gera quando o plano não tem
+ * palpite próprio em `CREDITOS_PADRAO` nem decisão gravada.
+ *
+ * `outras` fica sem palpite: junta software (crédito cheio), IPVA (sem
+ * crédito) e seguro de veículo (regime específico) — precisa decidir plano a
+ * plano. Aluguel é palpite de imóvel pago a empresa; aluguel pago a pessoa
+ * física fora do regime não gera crédito nenhum.
+ */
+export const CREDITO_POR_CATEGORIA: Record<CategoriaCodef, CreditoIbsCbs | null> =
+  {
+    pessoal: "sem_credito",
+    link: "credito_cheio",
+    manutencao: "credito_cheio",
+    aluguel: "credito_reduzido_aluguel",
+    energia: "credito_cheio",
+    marketing: "credito_cheio",
+    outras: null,
+    tributo_das: "sem_credito",
+    tributo_outros: "sem_credito",
+    capex: "credito_cheio",
+    financeiro: "sem_credito",
+    ignorar: null,
+  };
+
+/**
+ * Palpite de crédito por plano de contas, quando foge do padrão da coluna.
+ *
+ * Valor `null` aqui é proposital: o plano aparece como "a definir" mesmo que a
+ * coluna dele tivesse palpite (ex.: `ALIMENTACAO` pode ser vale ou refeição
+ * dentro da empresa, e cada um tem uma regra).
+ */
+export const CREDITOS_PADRAO: Record<string, CreditoIbsCbs | null> = {};
+
+const definirCredito = (credito: CreditoIbsCbs | null, planos: string[]) => {
+  for (const plano of planos) CREDITOS_PADRAO[normalizarPlano(plano)] = credito;
+};
+
+// Dentro de Pessoal: alimentação no expediente, exames e cursos exigidos pela
+// atividade mantêm o crédito (cursos e exames: confirmar com o contador).
+definirCredito("credito_cheio", [
+  "PAES CAFE DA MANHA",
+  "MARMITAS",
+  "PREVENTIVA EXAME",
+  "EXAMES PREVENTIVA",
+  "PREVENTIVA ASO ANUAL",
+  "ASO DEMISSIONAL/ADMISSIONAL",
+  "CURSOS NR35 E NR10",
+  "CURSO NR1 - IZABEL",
+  "CURSO NR10 VIANATEL - ARNALDO MARCHI",
+]);
+
+// Dentro de Outras: serviços e bens usados na operação.
+definirCredito("credito_cheio", [
+  "software",
+  "contabilidade",
+  "telefone",
+  "celular",
+  "hospedagem",
+  "limpeza",
+  "seguranca",
+  "papelaria",
+  "impressora",
+  "agua",
+  "pintura",
+  "CONSULTA DE CPF",
+  "SOLINTEL ASSESSORIA JURIDICA",
+  "SOLINTEL ASSESSORIA TV SEAC",
+  "ASSESSORIA",
+  "ACESSORIA JURIDICA",
+  "CERTIFICADO CNPJ",
+  "BALSA PASSAGEM",
+  "FRETE DA COMPRA",
+  "MANUTENCAO RETROESCAVADEIRA",
+  "CONSERTO CARRO",
+  "REVISAO STRADA",
+  "COMPRA DE OLEO MAQUINA",
+  "COMPRA DE OLEO MAQUINAS",
+  "FACHADA",
+  "FERRAGEM PARA PORTAO E OUTROS",
+  // Compartilhamento de poste é serviço, não locação de imóvel.
+  "COMPARTILHAMENTO DE POSTES CPFL",
+]);
+
+definirCredito("credito_regime_especifico", [
+  "combustivel",
+  "SEGURO DE AUTOMOVEL",
+  "SEGURO VEICULO STRADA",
+  "SEGURO DOBLO",
+  // Só com cláusula obrigatória em convenção coletiva; sem ela, sem crédito.
+  "planodesaude",
+  // Vale-alimentação: crédito só sobre os tributos da empresa do vale.
+  "vale",
+]);
+
+definirCredito("sem_credito", [
+  "IPVA",
+  "IPVA 2024",
+  "LICENCIAMENTO DE CARRO",
+  "multa",
+  "FENINFRA",
+  "ABRINT CREDENCIAS",
+  "DOACAO",
+  "BRINDES DO ANO DE 2022",
+  "BRINDES DE FINAL DE ANO",
+  "BRINDES 10 ANOS",
+  "CRT DO TECNICO",
+  "CRT DE PROJETOS",
+  "CRT PROJETOS",
+  "CFT ANUAL DA EMPRESA",
+  "SEGURO COLABORADORES",
+  "CONVENIO FARMACIA",
+  "ACADEMIA PROJETO SAUDE",
+]);
+
+// Ambíguos: dependem do que foi comprado ou de quem recebe. O NIC.br é
+// associação sem fins lucrativos e ainda não se sabe se vai destacar CBS/IBS:
+// conferir a primeira fatura de 2027.
+definirCredito(null, [
+  "ALIMENTACAO",
+  "NIC BR",
+  "ASN - BLOCOS DE IP - TARIFA ANUAL",
+]);

@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 
-import { Apuracao, LinhaMes } from "./CodefService";
+import { CreditoIbsCbs } from "../entities/CodefPlanoConta";
+import { Apuracao, COLUNAS_CREDITO, LinhaMes } from "./CodefService";
 
 /**
  * Gera o arquivo da Coleta Mensal CODEF no mesmo desenho da planilha de apoio:
@@ -65,6 +66,8 @@ export function gerarPlanilhaCodef(apuracao: Apuracao): Buffer {
 
   XLSX.utils.book_append_sheet(wb, abaMensal(apuracao), "CODEF Mensal");
   XLSX.utils.book_append_sheet(wb, abaConferencia(apuracao), "Conferência");
+  XLSX.utils.book_append_sheet(wb, abaCreditos(apuracao), "Crédito CBS-IBS");
+  XLSX.utils.book_append_sheet(wb, abaFornecedores(apuracao), "Fornecedores");
 
   return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
 }
@@ -201,11 +204,22 @@ function abaConferencia(apuracao: Apuracao): XLSX.WorkSheet {
     ]),
     [],
     ["Planos de contas do período"],
-    ["Plano de contas", "Categoria", "Origem", "Valor", "Lançamentos", "Exemplo de histórico"],
+    [
+      "Plano de contas",
+      "Categoria",
+      "Origem",
+      "Crédito CBS/IBS",
+      "Origem do crédito",
+      "Valor",
+      "Lançamentos",
+      "Exemplo de histórico",
+    ],
     ...apuracao.planos.map((p) => [
       p.plano,
       p.categoria ?? "não classificado",
       p.origem,
+      p.credito ? ROTULO_CREDITO[p.credito] : "a definir",
+      p.creditoOrigem,
       p.valor,
       p.lancamentos,
       p.exemplo ?? "",
@@ -219,7 +233,112 @@ function abaConferencia(apuracao: Apuracao): XLSX.WorkSheet {
     { wch: 18 },
     { wch: 18 },
     { wch: 16 },
+    { wch: 18 },
+    { wch: 14 },
     { wch: 42 },
+  ];
+  return ws;
+}
+
+const ROTULO_CREDITO: Record<CreditoIbsCbs, string> = {
+  credito_cheio: "Crédito cheio",
+  credito_reduzido_aluguel: "Crédito reduzido – aluguel de imóvel (−70%)",
+  credito_regime_especifico: "Crédito de regime específico",
+  sem_credito: "Sem crédito",
+};
+
+/**
+ * Despesa do ano separada pelo crédito de CBS/IBS que gera — uma coluna por
+ * categoria, que é o que a calculadora do Simples híbrido lê.
+ *
+ * É o valor pago, não o crédito: cada categoria tem alíquota e regra próprias,
+ * e quem aplica é a calculadora. Só vale a partir de 2027, com opção pelo
+ * híbrido e CBS/IBS destacados na nota do fornecedor.
+ */
+function abaCreditos(apuracao: Apuracao): XLSX.WorkSheet {
+  const campos = [
+    ...COLUNAS_CREDITO.map((c) => c.campo),
+    "creditoNaoClassificado",
+    "creditoFornecedorSimples",
+    "creditoFornecedorSemNota",
+    "baseCreditoIcms",
+  ] as const;
+
+  const valores = (m: LinhaMes) => campos.map((c) => m[c] as number);
+
+  const linhas: (string | number)[][] = [
+    [`Despesas por crédito de CBS/IBS (${apuracao.ano})`],
+    [
+      "Valor pago no período, não o crédito. Só vale a partir de 2027, com opção pelo Simples híbrido e CBS/IBS destacados na nota.",
+    ],
+    [],
+    [
+      "Mês",
+      ...COLUNAS_CREDITO.map((c) => ROTULO_CREDITO[c.credito]),
+      "A definir",
+      "Dessas, de fornecedor do Simples",
+      "Dessas, sem nota",
+      "Base de crédito de ICMS",
+    ],
+    ...apuracao.meses.map((m) => [m.nome, ...valores(m)]),
+    ["Total do ano", ...valores(apuracao.total)],
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(linhas);
+  ws["!cols"] = [{ wch: 16 }, ...campos.map(() => ({ wch: 24 }))];
+  return ws;
+}
+
+const ROTULO_REGIME: Record<string, string> = {
+  regime_normal: "Regime normal",
+  simples_hibrido: "Simples híbrido",
+  simples: "Simples",
+  sem_nota: "Sem nota / pessoa física",
+};
+
+/** Fornecedores cadastrados e o que somaram no ano. */
+function abaFornecedores(apuracao: Apuracao): XLSX.WorkSheet {
+  const simNao = (v: boolean | null) =>
+    v === null ? "não avaliado" : v ? "sim" : "não";
+
+  const linhas: (string | number)[][] = [
+    [`Fornecedores (${apuracao.ano})`],
+    [],
+    [
+      "Fornecedor",
+      "Reconhecido por",
+      "Crédito CBS/IBS",
+      "Regime do fornecedor",
+      "Crédito de ICMS",
+      "Valor no ano",
+      "Lançamentos",
+      "Planos de contas",
+      "Observação",
+    ],
+    ...apuracao.fornecedores.map((f) => [
+      f.nome,
+      f.contem,
+      f.credito ? ROTULO_CREDITO[f.credito] : "depende / a definir",
+      f.regime ? ROTULO_REGIME[f.regime] : "não informado",
+      simNao(f.creditoIcms),
+      f.valor,
+      f.lancamentos,
+      f.planos.join(", "),
+      f.observacao ?? "",
+    ]),
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(linhas);
+  ws["!cols"] = [
+    { wch: 36 },
+    { wch: 24 },
+    { wch: 28 },
+    { wch: 20 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 12 },
+    { wch: 36 },
+    { wch: 60 },
   ];
   return ws;
 }

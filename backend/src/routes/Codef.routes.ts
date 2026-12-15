@@ -29,5 +29,14 @@ router.delete(
   Codef.removerClassificacao,
 );
 router.post("/competencia", AuthGuard, somenteAdmin, Codef.salvarCompetencia);
+// Cria ou atualiza um fornecedor do crédito de CBS/IBS (sem id, cria).
+router.post("/fornecedores", AuthGuard, somenteAdmin, Codef.salvarFornecedor);
+// Apaga um fornecedor; os lançamentos dele voltam ao crédito do plano.
+router.delete(
+  "/fornecedores/:id",
+  AuthGuard,
+  somenteAdmin,
+  Codef.removerFornecedor,
+);
 
 export default router;

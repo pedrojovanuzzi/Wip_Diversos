@@ -7,8 +7,14 @@ import CodefService, {
 import { gerarPlanilhaCodef } from "../services/CodefPlanilha";
 import {
   CATEGORIAS_CODEF,
+  CREDITOS_IBS_CBS,
   CategoriaCodef,
+  CreditoIbsCbs,
 } from "../entities/CodefPlanoConta";
+import {
+  REGIMES_FORNECEDOR,
+  RegimeFornecedor,
+} from "../entities/CodefFornecedor";
 
 /**
  * Coleta Mensal CODEF (Anatel).
@@ -45,24 +51,45 @@ class Codef {
     }
   };
 
-  /** Classifica um plano de contas em uma coluna do CODEF. */
+  /**
+   * Classifica um plano de contas: coluna do CODEF (`categoria`), crédito de
+   * CBS/IBS (`credito`), ou os dois. Campo ausente fica como está; `null` (ou
+   * string vazia) volta ao palpite padrão.
+   */
   public classificar = async (req: Request, res: Response) => {
     try {
       const plano = String(req.body?.plano ?? "").trim();
-      const categoria = String(req.body?.categoria ?? "") as CategoriaCodef;
+      const categoria = this.lerOpcao<CategoriaCodef>(
+        req.body?.categoria,
+        CATEGORIAS_CODEF,
+      );
+      const credito = this.lerOpcao<CreditoIbsCbs>(
+        req.body?.credito,
+        CREDITOS_IBS_CBS,
+      );
 
       if (!plano) {
         res.status(400).json({ message: "Informe o plano de contas." });
         return;
       }
-      if (!CATEGORIAS_CODEF.includes(categoria)) {
+      if (categoria === "invalido") {
         res.status(400).json({ message: "Categoria inválida." });
+        return;
+      }
+      if (credito === "invalido") {
+        res.status(400).json({ message: "Crédito de CBS/IBS inválido." });
+        return;
+      }
+      if (categoria === undefined && credito === undefined) {
+        res
+          .status(400)
+          .json({ message: "Informe a categoria ou o crédito do plano." });
         return;
       }
 
       const regra = await CodefService.classificarPlano(
         plano,
-        categoria,
+        { categoria, credito },
         req.user?.login || "",
         req.body?.historicoContem ?? null,
       );
@@ -93,6 +120,94 @@ class Codef {
     } catch (error: any) {
       console.error("[Codef] Erro ao remover regra:", error?.message || error);
       res.status(500).json({ message: "Erro ao remover a classificação." });
+    }
+  };
+
+  /**
+   * Cria (sem `id`) ou atualiza um fornecedor: nome, trechos que o
+   * reconhecem no histórico, crédito de CBS/IBS, regime e crédito de ICMS.
+   */
+  public salvarFornecedor = async (req: Request, res: Response) => {
+    try {
+      const corpo = req.body ?? {};
+      const id = corpo.id === undefined || corpo.id === null ? undefined : Number(corpo.id);
+      const nome = String(corpo.nome ?? "").trim();
+      const contem = String(corpo.contem ?? "")
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .join(", ");
+      const credito = this.lerOpcao<CreditoIbsCbs>(
+        corpo.credito ?? null,
+        CREDITOS_IBS_CBS,
+      );
+      const regime = this.lerOpcao<RegimeFornecedor>(
+        corpo.regime ?? null,
+        REGIMES_FORNECEDOR,
+      );
+
+      if (id !== undefined && (!Number.isInteger(id) || id <= 0)) {
+        res.status(400).json({ message: "Fornecedor inválido." });
+        return;
+      }
+      if (!nome || !contem) {
+        res.status(400).json({
+          message: "Informe o nome e o trecho que reconhece o fornecedor.",
+        });
+        return;
+      }
+      if (nome.length > 120 || contem.length > 255) {
+        res.status(400).json({ message: "Nome ou trecho grande demais." });
+        return;
+      }
+      if (credito === "invalido" || regime === "invalido") {
+        res.status(400).json({ message: "Crédito ou regime inválido." });
+        return;
+      }
+
+      const fornecedor = await CodefService.salvarFornecedor(
+        {
+          id,
+          nome,
+          contem,
+          credito: credito ?? null,
+          regime: regime ?? null,
+          creditoIcms:
+            corpo.creditoIcms === null || corpo.creditoIcms === undefined ||
+            corpo.creditoIcms === ""
+              ? null
+              : corpo.creditoIcms === true || corpo.creditoIcms === "true",
+          observacao: String(corpo.observacao ?? "").trim().slice(0, 500) || null,
+        },
+        req.user?.login || "",
+      );
+
+      if (!fornecedor) {
+        res.status(404).json({ message: "Fornecedor não encontrado." });
+        return;
+      }
+      res.json({ ok: true, fornecedor });
+    } catch (error: any) {
+      console.error("[Codef] Erro ao salvar fornecedor:", error?.message || error);
+      res.status(500).json({ message: "Erro ao salvar o fornecedor." });
+    }
+  };
+
+  public removerFornecedor = async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ message: "Fornecedor inválido." });
+        return;
+      }
+      if (!(await CodefService.removerFornecedor(id))) {
+        res.status(404).json({ message: "Fornecedor não encontrado." });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error: any) {
+      console.error("[Codef] Erro ao remover fornecedor:", error?.message || error);
+      res.status(500).json({ message: "Erro ao remover o fornecedor." });
     }
   };
 
@@ -170,6 +285,20 @@ class Codef {
     if (!Number.isInteger(ano) || ano < 2000 || ano > 2100)
       return new Date().getFullYear();
     return ano;
+  }
+
+  /**
+   * Campo opcional de uma lista fechada: undefined quando não veio, null quando
+   * veio vazio (volta ao padrão), "invalido" quando não está na lista.
+   */
+  private lerOpcao<T extends string>(
+    entrada: unknown,
+    validas: readonly T[],
+  ): T | null | undefined | "invalido" {
+    if (entrada === undefined) return undefined;
+    if (entrada === null || entrada === "") return null;
+    const valor = String(entrada) as T;
+    return validas.includes(valor) ? valor : "invalido";
   }
 
   private lerBase(entrada: unknown): BaseCompetencia {

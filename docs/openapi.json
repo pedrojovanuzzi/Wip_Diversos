@@ -2506,6 +2506,83 @@
         }
       }
     },
+    "/api/codef/fornecedores": {
+      "post": {
+        "tags": [
+          "Codef"
+        ],
+        "summary": "Codef.salvarFornecedor",
+        "operationId": "post_api_codef_fornecedores",
+        "description": "Cria ou atualiza um fornecedor do crédito de CBS/IBS (sem id, cria).\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Codef.routes.ts:33` → `Codef.salvarFornecedor`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/codef/fornecedores/{id}": {
+      "delete": {
+        "tags": [
+          "Codef"
+        ],
+        "summary": "Codef.removerFornecedor",
+        "operationId": "delete_api_codef_fornecedores_id",
+        "description": "Apaga um fornecedor; os lançamentos dele voltam ao crédito do plano.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Codef.routes.ts:35` → `Codef.removerFornecedor`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/codef/plano-contas": {
       "get": {
         "tags": [

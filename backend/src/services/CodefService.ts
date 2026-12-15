@@ -1,8 +1,15 @@
 import AppDataSource from "../database/DataSource";
 import MkauthSource from "../database/MkauthSource";
-import { CategoriaCodef, CodefPlanoConta } from "../entities/CodefPlanoConta";
-import { CodefCompetencia } from "../entities/CodefCompetencia";
 import {
+  CategoriaCodef,
+  CodefPlanoConta,
+  CreditoIbsCbs,
+} from "../entities/CodefPlanoConta";
+import { CodefCompetencia } from "../entities/CodefCompetencia";
+import { CodefFornecedor } from "../entities/CodefFornecedor";
+import {
+  CREDITO_POR_CATEGORIA,
+  CREDITOS_PADRAO,
   HISTORICOS_PADRAO,
   PLANOS_PADRAO,
   normalizarPlano,
@@ -58,6 +65,18 @@ export const COLUNAS_DESPESA: CategoriaCodef[] = [
   "outras",
 ];
 
+/**
+ * Campo de `LinhaMes` de cada categoria de crédito de CBS/IBS, na ordem em que
+ * vão para a planilha.
+ */
+export const COLUNAS_CREDITO: { credito: CreditoIbsCbs; campo: CampoValor }[] =
+  [
+    { credito: "credito_cheio", campo: "creditoCheio" },
+    { credito: "credito_reduzido_aluguel", campo: "creditoReduzidoAluguel" },
+    { credito: "credito_regime_especifico", campo: "creditoRegimeEspecifico" },
+    { credito: "sem_credito", campo: "semCredito" },
+  ];
+
 export interface LinhaMes {
   mes: number;
   nome: string;
@@ -90,6 +109,27 @@ export interface LinhaMes {
   financeiro: number;
   /** Despesa sem classificação: não entra em nenhuma coluna. */
   naoClassificado: number;
+  /**
+   * Despesa do mês separada pelo crédito de CBS/IBS que gera (Simples
+   * híbrido, a partir de 2027). É o valor pago, não o crédito: a calculadora
+   * aplica a alíquota de cada categoria. Soma tudo menos o que é "ignorar" —
+   * inclusive investimento, tributo e juros, que ficam fora do EBITDA.
+   */
+  creditoCheio: number;
+  creditoReduzidoAluguel: number;
+  creditoRegimeEspecifico: number;
+  semCredito: number;
+  /** Despesa com crédito ainda a definir. */
+  creditoNaoClassificado: number;
+  /**
+   * Parte das três categorias com crédito que foi comprada de fornecedor do
+   * Simples (sem híbrido): o crédito real é só a CBS de dentro do DAS dele.
+   */
+  creditoFornecedorSimples: number;
+  /** Parte das categorias com crédito comprada sem nota: crédito nenhum. */
+  creditoFornecedorSemNota: number;
+  /** Compras de fornecedor marcado com crédito de ICMS (fora do Simples). */
+  baseCreditoIcms: number;
   /** Se o mês tem dívida/caixa informados. */
   manualPreenchido: boolean;
   /**
@@ -108,10 +148,27 @@ export interface PlanoApurado {
   plano: string;
   categoria: CategoriaCodef | null;
   origem: "manual" | "padrao" | "nao_classificado";
+  credito: CreditoIbsCbs | null;
+  creditoOrigem: "manual" | "fornecedor" | "padrao" | "nao_classificado";
   valor: number;
   lancamentos: number;
   /** Um histórico de exemplo, para dar contexto na hora de classificar. */
   exemplo: string | null;
+}
+
+/** Fornecedor cadastrado, com o que ele somou no ano. */
+export interface FornecedorApurado {
+  id: number;
+  nome: string;
+  contem: string;
+  credito: CreditoIbsCbs | null;
+  regime: CodefFornecedor["regime"];
+  creditoIcms: boolean | null;
+  observacao: string | null;
+  valor: number;
+  lancamentos: number;
+  /** Planos de contas em que ele apareceu, para conferir o reconhecimento. */
+  planos: string[];
 }
 
 export interface Apuracao {
@@ -122,6 +179,7 @@ export interface Apuracao {
   total: LinhaMes;
   planos: PlanoApurado[];
   naoClassificados: PlanoApurado[];
+  fornecedores: FornecedorApurado[];
 }
 
 interface LinhaDespesa {
@@ -164,12 +222,34 @@ class CodefService {
     const inicio = `${ano}-01-01`;
     const fim = `${ano + 1}-01-01`;
 
-    const [receitas, despesas, regras, competencias] = await Promise.all([
-      this.buscarReceitas(inicio, fim, base),
-      this.buscarDespesas(inicio, fim, base),
-      AppDataSource.getRepository(CodefPlanoConta).find(),
-      AppDataSource.getRepository(CodefCompetencia).find({ where: { ano } }),
-    ]);
+    const [receitas, despesas, regras, competencias, fornecedores] =
+      await Promise.all([
+        this.buscarReceitas(inicio, fim, base),
+        this.buscarDespesas(inicio, fim, base),
+        AppDataSource.getRepository(CodefPlanoConta).find(),
+        AppDataSource.getRepository(CodefCompetencia).find({ where: { ano } }),
+        AppDataSource.getRepository(CodefFornecedor).find({
+          order: { id: "ASC" },
+        }),
+      ]);
+
+    const porFornecedor = new Map<number, FornecedorApurado>(
+      fornecedores.map((f) => [
+        f.id,
+        {
+          id: f.id,
+          nome: f.nome,
+          contem: f.contem,
+          credito: f.credito_ibs_cbs,
+          regime: f.regime,
+          creditoIcms: f.credito_icms === null ? null : Boolean(f.credito_icms),
+          observacao: f.observacao,
+          valor: 0,
+          lancamentos: 0,
+          planos: [],
+        },
+      ]),
+    );
 
     const meses: LinhaMes[] = MESES.map((nome, i) =>
       this.linhaVazia(i + 1, nome),
@@ -200,6 +280,16 @@ class CodefService {
         regras,
       );
 
+      const fornecedor = this.fornecedorDe(d.plano, d.historico, fornecedores);
+
+      const { credito, origem: creditoOrigem } = this.classificarCredito(
+        d.plano,
+        d.historico,
+        categoria,
+        regras,
+        fornecedor,
+      );
+
       if (!categoria) {
         linha.naoClassificado = cent(linha.naoClassificado + d.total);
       } else if (categoria !== "ignorar") {
@@ -207,10 +297,36 @@ class CodefService {
         linha[campo] = cent(linha[campo] + d.total);
       }
 
+      if (categoria !== "ignorar") {
+        const campoCredito = this.campoDoCredito(credito);
+        linha[campoCredito] = cent(linha[campoCredito] + d.total);
+
+        const temCredito = credito !== null && credito !== "sem_credito";
+        if (temCredito && fornecedor?.regime === "simples")
+          linha.creditoFornecedorSimples = cent(
+            linha.creditoFornecedorSimples + d.total,
+          );
+        if (temCredito && fornecedor?.regime === "sem_nota")
+          linha.creditoFornecedorSemNota = cent(
+            linha.creditoFornecedorSemNota + d.total,
+          );
+        if (fornecedor?.credito_icms)
+          linha.baseCreditoIcms = cent(linha.baseCreditoIcms + d.total);
+      }
+
+      if (fornecedor) {
+        const f = porFornecedor.get(fornecedor.id)!;
+        f.valor = cent(f.valor + d.total);
+        f.lancamentos += d.lancamentos;
+        if (!f.planos.includes(d.plano)) f.planos.push(d.plano);
+      }
+
       const acumulado = porPlano.get(d.plano) ?? {
         plano: d.plano,
         categoria,
         origem,
+        credito,
+        creditoOrigem,
         valor: 0,
         lancamentos: 0,
         exemplo: d.historico,
@@ -247,6 +363,9 @@ class CodefService {
       total: this.somarAno(meses, tributos),
       planos,
       naoClassificados: planos.filter((p) => p.origem === "nao_classificado"),
+      fornecedores: Array.from(porFornecedor.values()).sort(
+        (a, b) => b.valor - a.valor,
+      ),
     };
   }
 
@@ -256,10 +375,16 @@ class CodefService {
    * Uma regra com `historicoContem` convive com a regra geral do mesmo plano:
    * são as duas linhas que separam o DAS lançado como `icms` do ICMS de
    * verdade.
+   *
+   * Só muda o que vier em `decisao`: gravar o crédito não fixa a coluna do
+   * CODEF, e vice-versa. `null` devolve aquele campo ao palpite padrão.
    */
   public async classificarPlano(
     plano: string,
-    categoria: CategoriaCodef,
+    decisao: {
+      categoria?: CategoriaCodef | null;
+      credito?: CreditoIbsCbs | null;
+    },
     usuario: string,
     historicoContem?: string | null,
   ): Promise<CodefPlanoConta> {
@@ -279,7 +404,11 @@ class CodefService {
 
     const registro = existente ?? repo.create({ plano_contas: plano.trim() });
     registro.historico_contem = chaveHistorico;
-    registro.categoria = categoria;
+    if (decisao.categoria !== undefined) registro.categoria = decisao.categoria;
+    if (decisao.credito !== undefined)
+      registro.credito_ibs_cbs = decisao.credito;
+    registro.categoria ??= null;
+    registro.credito_ibs_cbs ??= null;
     registro.definido_por = usuario || null;
 
     return repo.save(registro);
@@ -288,6 +417,43 @@ class CodefService {
   public async removerClassificacao(id: number): Promise<boolean> {
     const resultado = await AppDataSource.getRepository(
       CodefPlanoConta,
+    ).delete(id);
+    return (resultado.affected ?? 0) > 0;
+  }
+
+  /** Cria ou atualiza um fornecedor (sem `id`, cria). */
+  public async salvarFornecedor(
+    dados: {
+      id?: number;
+      nome: string;
+      contem: string;
+      credito: CreditoIbsCbs | null;
+      regime: CodefFornecedor["regime"];
+      creditoIcms: boolean | null;
+      observacao: string | null;
+    },
+    usuario: string,
+  ): Promise<CodefFornecedor | null> {
+    const repo = AppDataSource.getRepository(CodefFornecedor);
+    const registro = dados.id
+      ? await repo.findOne({ where: { id: dados.id } })
+      : repo.create();
+    if (!registro) return null;
+
+    registro.nome = dados.nome;
+    registro.contem = dados.contem;
+    registro.credito_ibs_cbs = dados.credito;
+    registro.regime = dados.regime;
+    registro.credito_icms = dados.creditoIcms;
+    registro.observacao = dados.observacao;
+    registro.definido_por = usuario || null;
+
+    return repo.save(registro);
+  }
+
+  public async removerFornecedor(id: number): Promise<boolean> {
+    const resultado = await AppDataSource.getRepository(
+      CodefFornecedor,
     ).delete(id);
     return (resultado.affected ?? 0) > 0;
   }
@@ -414,8 +580,9 @@ class CodefService {
     const planoNorm = normalizarPlano(plano);
     const historicoNorm = normalizarPlano(historico ?? "");
 
+    // Linha que só guarda o crédito não decide a coluna do CODEF.
     const doPlano = regras.filter(
-      (r) => normalizarPlano(r.plano_contas) === planoNorm,
+      (r) => r.categoria && normalizarPlano(r.plano_contas) === planoNorm,
     );
 
     const porHistorico = doPlano.find(
@@ -423,11 +590,11 @@ class CodefService {
         r.historico_contem &&
         historicoNorm.includes(normalizarPlano(r.historico_contem)),
     );
-    if (porHistorico)
+    if (porHistorico?.categoria)
       return { categoria: porHistorico.categoria, origem: "manual" };
 
     const geral = doPlano.find((r) => !r.historico_contem);
-    if (geral) return { categoria: geral.categoria, origem: "manual" };
+    if (geral?.categoria) return { categoria: geral.categoria, origem: "manual" };
 
     const padraoHistorico = HISTORICOS_PADRAO.find((r) =>
       historicoNorm.includes(normalizarPlano(r.contem)),
@@ -439,6 +606,87 @@ class CodefService {
     if (padrao) return { categoria: padrao, origem: "padrao" };
 
     return { categoria: null, origem: "nao_classificado" };
+  }
+
+  /**
+   * Fornecedor do lançamento: o primeiro cadastrado cujo trecho aparece no
+   * plano de contas ou no histórico.
+   */
+  private fornecedorDe(
+    plano: string,
+    historico: string | null,
+    fornecedores: CodefFornecedor[],
+  ): CodefFornecedor | null {
+    const texto = normalizarPlano(`${plano} ${historico ?? ""}`);
+    return (
+      fornecedores.find((f) =>
+        f.contem
+          .split(",")
+          .map((t) => normalizarPlano(t))
+          .some((t) => t && texto.includes(t)),
+      ) ?? null
+    );
+  }
+
+  /**
+   * Decide o crédito de CBS/IBS de um lançamento.
+   *
+   * Ordem: regra gravada com histórico, fornecedor (quando ele tem crédito
+   * definido), regra gravada do plano, palpite do plano (`CREDITOS_PADRAO`,
+   * que pode dizer "a definir"), palpite da coluna do CODEF em que o
+   * lançamento caiu.
+   */
+  private classificarCredito(
+    plano: string,
+    historico: string | null,
+    categoria: CategoriaCodef | null,
+    regras: CodefPlanoConta[],
+    fornecedor: CodefFornecedor | null,
+  ): {
+    credito: CreditoIbsCbs | null;
+    origem: PlanoApurado["creditoOrigem"];
+  } {
+    const planoNorm = normalizarPlano(plano);
+    const historicoNorm = normalizarPlano(historico ?? "");
+
+    const doPlano = regras.filter(
+      (r) =>
+        r.credito_ibs_cbs && normalizarPlano(r.plano_contas) === planoNorm,
+    );
+
+    const porHistorico = doPlano.find(
+      (r) =>
+        r.historico_contem &&
+        historicoNorm.includes(normalizarPlano(r.historico_contem)),
+    );
+    if (porHistorico?.credito_ibs_cbs)
+      return { credito: porHistorico.credito_ibs_cbs, origem: "manual" };
+
+    if (fornecedor?.credito_ibs_cbs)
+      return { credito: fornecedor.credito_ibs_cbs, origem: "fornecedor" };
+
+    const geral = doPlano.find((r) => !r.historico_contem);
+    if (geral?.credito_ibs_cbs)
+      return { credito: geral.credito_ibs_cbs, origem: "manual" };
+
+    const padrao =
+      planoNorm in CREDITOS_PADRAO
+        ? CREDITOS_PADRAO[planoNorm]
+        : categoria
+          ? CREDITO_POR_CATEGORIA[categoria]
+          : null;
+
+    return padrao
+      ? { credito: padrao, origem: "padrao" }
+      : { credito: null, origem: "nao_classificado" };
+  }
+
+  /** Campo de `LinhaMes` que soma cada categoria de crédito. */
+  private campoDoCredito(credito: CreditoIbsCbs | null): CampoValor {
+    return (
+      COLUNAS_CREDITO.find((c) => c.credito === credito)?.campo ??
+      "creditoNaoClassificado"
+    );
   }
 
   /** Campo de `LinhaMes` que recebe cada categoria. */
@@ -498,6 +746,14 @@ class CodefService {
       capex: 0,
       financeiro: 0,
       naoClassificado: 0,
+      creditoCheio: 0,
+      creditoReduzidoAluguel: 0,
+      creditoRegimeEspecifico: 0,
+      semCredito: 0,
+      creditoNaoClassificado: 0,
+      creditoFornecedorSimples: 0,
+      creditoFornecedorSemNota: 0,
+      baseCreditoIcms: 0,
       manualPreenchido: false,
       fechado: false,
       observacao: null,
@@ -529,6 +785,14 @@ class CodefService {
       "capex",
       "financeiro",
       "naoClassificado",
+      "creditoCheio",
+      "creditoReduzidoAluguel",
+      "creditoRegimeEspecifico",
+      "semCredito",
+      "creditoNaoClassificado",
+      "creditoFornecedorSimples",
+      "creditoFornecedorSemNota",
+      "baseCreditoIcms",
     ];
 
     for (const linha of meses)
