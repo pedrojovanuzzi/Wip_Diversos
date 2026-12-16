@@ -92,6 +92,10 @@
       "description": "/api/Onu · routes/Onu.routes.ts"
     },
     {
+      "name": "OltJacuba",
+      "description": "/api/OltJacuba · routes/OltJacuba.routes.ts"
+    },
+    {
       "name": "Backup",
       "description": "/api/Backup · routes/Backup.routes.ts"
     },
@@ -7664,6 +7668,34 @@
                 "additionalProperties": true
               }
             }
+          }
+        }
+      }
+    },
+    "/api/OltJacuba": {
+      "get": {
+        "tags": [
+          "OltJacuba"
+        ],
+        "summary": "OltJacuba.listar",
+        "operationId": "get_api_OltJacuba",
+        "description": "Lista as ONUs da OLT Jacuba (EPON, 192.168.22.2) com estado, sinal óptico\n(RX/TX) e o cliente do MK-Auth: pela sessão PPPoE aberta no radacct com o MAC\ndo roteador, ou pelo MAC do roteador/da ONU no cadastro. Só lê a OLT.\n`?atualizar=1` força uma nova leitura (senão usa o cache de 60 s).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/OltJacuba.routes.ts:14` → `OltJacuba.listar`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 2 ou mais",
+        "x-nivel-minimo": 2,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 2)"
           }
         }
       }

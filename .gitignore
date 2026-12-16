@@ -20,3 +20,6 @@ backend/src/zapsign_id/mudanca_endereco.ts
 backend/log/*
 !backend/log/exist.txt
 .claude
+
+# Último cliente visto em cada ONU da OLT Jacuba (gerado pelo backend)
+backend/storage/olt-jacuba-clientes.json

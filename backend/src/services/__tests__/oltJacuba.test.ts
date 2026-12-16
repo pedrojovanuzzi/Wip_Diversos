@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+import {
+  classificarSinal,
+  montarLeitura,
+  normalizarMac,
+  parseOnuInfo,
+  parseOptica,
+  parseTabelaMac,
+} from "../oltJacuba";
+
+// Trechos reais da OLT Jacuba, com paginação e alarme no meio.
+const INFO = `show olt 6 all-onu-info\r
+-----------------------------------------------------------------------------\r
+  Port  ONU  MAC                State      Software-Ver  Template\r
+ ----------------------------------------------------------------------------\r
+  6     1    80-14-a8-53-1a-08  powerdown                0(system)\r
+  6     17   80-14-a8-22-4c-18  online     C242          0(system)\r
+Press any key to continue (Q to quit)\0\r                                         6     23   80-14-a8-63-85-40  powerdown                0(system)\r
+  6     30   80-14-a8-4d-2d-f8  online     V1.8.2        0(system)\r
+  6     55   80-14-a8-5a-b4-20  offline                  0(system)\r
+02/18/00 05:15:31  [104] EVT_OAM_ALERT: onu-1-6-54 Dying Gasp Alarm raised\r
+-----------------------------------------------------------------------------\r
+  Total: 60, online 20.\r
+\r
+epon# `;
+
+const OPTICA = `show olt 6 optical-online-onu
+  PON  ONU  Voltage(V)  Tx-power(dBm)  Rx-power(dBm)  bias(mA)  Temperature(C)
+  6    17   3.14        2.84           -24.20         11.02     56.04
+Press any key to continue (Q to quit)                                         6    30   3.35        1.91           -27.49         20.19     52.75
+epon# `;
+
+const MACS = `============== SLOT 1 OLT 6 MAC Address Table ==============
+ Index    MAC Address            ONU      VID     Aging(s)
+ 1        10:27:F5:B8:54:78      17       0       297
+ 4        10:27:F5:D4:D0:C3      30       0       300
+ 5        80:14:A8:4D:2D:F8      30       0       296
+epon# `;
+
+describe("OLT Jacuba: parsers", () => {
+  it("normaliza MAC em qualquer formato", () => {
+    expect(normalizarMac("80-14-a8-22-4c-18")).toBe("80:14:A8:22:4C:18");
+    expect(normalizarMac("8014a8224c18")).toBe("80:14:A8:22:4C:18");
+    expect(normalizarMac("lixo")).toBe("");
+  });
+
+  it("lê a lista de ONUs, inclusive a linha grudada na paginação", () => {
+    const lista = parseOnuInfo(INFO);
+    expect(lista.map((o) => o.onu)).toEqual([1, 17, 23, 30, 55]);
+    expect(lista[1]).toEqual({
+      pon: 6,
+      onu: 17,
+      mac: "80:14:A8:22:4C:18",
+      estado: "online",
+      versao: "C242",
+    });
+    expect(lista[0].versao).toBe("");
+    expect(lista[4].estado).toBe("offline");
+  });
+
+  it("lê a potência óptica", () => {
+    const lista = parseOptica(OPTICA);
+    expect(lista).toHaveLength(2);
+    expect(lista[1]).toMatchObject({ onu: 30, rx: -27.49, tx: 1.91 });
+  });
+
+  it("lê a tabela de MAC", () => {
+    expect(parseTabelaMac(MACS, 6)).toEqual([
+      { pon: 6, onu: 17, mac: "10:27:F5:B8:54:78" },
+      { pon: 6, onu: 30, mac: "10:27:F5:D4:D0:C3" },
+      { pon: 6, onu: 30, mac: "80:14:A8:4D:2D:F8" },
+    ]);
+  });
+
+  it("classifica o sinal", () => {
+    expect(classificarSinal(-20)).toBe("bom");
+    expect(classificarSinal(-26)).toBe("atencao");
+    expect(classificarSinal(-28.8)).toBe("critico");
+    expect(classificarSinal(null)).toBeNull();
+  });
+});
+
+describe("OLT Jacuba: montarLeitura", () => {
+  const cli = (login: string) => ({ login, nome: login, bairro: "JACUBA", ativo: true, bloqueado: false });
+
+  it("acha o cliente pelo MAC do roteador, ignora o MAC da própria ONU e usa o histórico", async () => {
+    let gravado: any = null;
+    const r = await montarLeitura(parseOnuInfo(INFO), parseOptica(OPTICA), parseTabelaMac(MACS, 6), {
+      clientesPorMac: async (macs) => {
+        expect(macs).toContain("10:27:F5:D4:D0:C3");
+        return new Map([
+          ["10:27:F5:B8:54:78", cli("IGORGODOY")],
+          ["10:27:F5:D4:D0:C3", cli("HUGOALVES")],
+        ]);
+      },
+      pppoePorMac: async () => new Map(),
+      clientesPorLogin: async () => new Map([["ANTIGO", cli("ANTIGO")]]),
+      lerHistorico: () => ({ "6/55|80:14:A8:5A:B4:20": { login: "ANTIGO", vistoEm: "2026-12-01T00:00:00Z" } }),
+      gravarHistorico: (h) => (gravado = h),
+    });
+
+    const onu = (n: number) => r.onus.find((o) => o.onu === n)!;
+    expect(onu(17).cliente?.login).toBe("IGORGODOY");
+    expect(onu(30).cliente?.login).toBe("HUGOALVES");
+    expect(onu(30).macs).toEqual(["10:27:F5:D4:D0:C3"]);
+    expect(onu(30).sinal).toBe("critico");
+    expect(onu(55)).toMatchObject({ clienteOrigem: "historico", cliente: { login: "ANTIGO" } });
+    expect(onu(1).cliente).toBeNull();
+    expect(r.pons).toEqual([{ pon: 6, total: 5, online: 2 }]);
+    expect(Object.keys(gravado)).toContain("6/17|80:14:A8:22:4C:18");
+  });
+
+  it("acha o cliente pela sessão PPPoE aberta quando o cadastro não tem o MAC", async () => {
+    const r = await montarLeitura(parseOnuInfo(INFO), parseOptica(OPTICA), parseTabelaMac(MACS, 6), {
+      // O cadastro de HUGOALVES ainda tem o MAC do roteador antigo.
+      clientesPorMac: async () => new Map([["10:27:F5:D4:D0:C3", cli("ROTEADOR_VELHO")]]),
+      pppoePorMac: async () =>
+        new Map([
+          ["10:27:F5:B8:54:78", "igorgodoy"],
+          ["10:27:F5:D4:D0:C3", "hugoalves"],
+          // MAC da própria ONU nunca conta, mesmo que apareça.
+          ["80:14:A8:4D:2D:F8", "errado"],
+        ]),
+      clientesPorLogin: async (logins) =>
+        new Map(logins.filter((l) => l !== "errado").map((l) => [l, cli(l)])),
+      lerHistorico: () => ({}),
+      gravarHistorico: () => {},
+    });
+
+    const onu = (n: number) => r.onus.find((o) => o.onu === n)!;
+    expect(onu(17)).toMatchObject({ pppoe: "igorgodoy", cliente: { login: "igorgodoy" }, clienteOrigem: "agora" });
+    expect(onu(30)).toMatchObject({ pppoe: "hugoalves", cliente: { login: "hugoalves" } });
+    expect(onu(1).pppoe).toBeNull();
+  });
+
+  it("acha o cliente pelo MAC da própria ONU no cadastro, até com a ONU desligada", async () => {
+    const r = await montarLeitura(parseOnuInfo(INFO), parseOptica(OPTICA), parseTabelaMac(MACS, 6), {
+      clientesPorMac: async (macs) => {
+        expect(macs).toContain("80:14:A8:53:1A:08"); // ONU 1, powerdown
+        return new Map([
+          ["80:14:A8:53:1A:08", cli("DESLIGADO")],
+          ["10:27:F5:B8:54:78", cli("IGORGODOY")],
+          ["80:14:A8:22:4C:18", cli("ONU_17_CADASTRO")],
+        ]);
+      },
+      pppoePorMac: async () => new Map(),
+      clientesPorLogin: async () => new Map(),
+      lerHistorico: () => ({}),
+      gravarHistorico: () => {},
+    });
+
+    const onu = (n: number) => r.onus.find((o) => o.onu === n)!;
+    expect(onu(1)).toMatchObject({ cliente: { login: "DESLIGADO" }, clienteOrigem: "cadastro", clienteVistoEm: null });
+    // O roteador que passa pela ONU vale mais que o MAC da ONU no cadastro.
+    expect(onu(17)).toMatchObject({ cliente: { login: "IGORGODOY" }, clienteOrigem: "agora" });
+  });
+});
