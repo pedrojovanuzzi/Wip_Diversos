@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  enderecoOlt,
   classificarSinal,
   montarLeitura,
   normalizarMac,
@@ -153,5 +154,14 @@ describe("OLT Jacuba: montarLeitura", () => {
     expect(onu(1)).toMatchObject({ cliente: { login: "DESLIGADO" }, clienteOrigem: "cadastro", clienteVistoEm: null });
     // O roteador que passa pela ONU vale mais que o MAC da ONU no cadastro.
     expect(onu(17)).toMatchObject({ cliente: { login: "IGORGODOY" }, clienteOrigem: "agora" });
+  });
+});
+
+describe("OLT Jacuba: enderecoOlt", () => {
+  it("aceita host:porta no OLT_JACUBA_IP e usa 23 sem porta", () => {
+    expect(enderecoOlt("143.255.135.49:836")).toEqual({ host: "143.255.135.49", porta: 836 });
+    expect(enderecoOlt("192.168.22.2", "")).toEqual({ host: "192.168.22.2", porta: 23 });
+    expect(enderecoOlt("192.168.22.2", "2323")).toEqual({ host: "192.168.22.2", porta: 2323 });
+    expect(enderecoOlt("", "")).toEqual({ host: "192.168.22.2", porta: 23 });
   });
 });

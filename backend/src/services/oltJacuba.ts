@@ -17,10 +17,23 @@ import MkauthSource from "../database/MkauthSource";
  * Só usa comandos `show`: nada é alterado na OLT.
  */
 
-const IP = () => process.env.OLT_JACUBA_IP || "192.168.22.2";
+/**
+ * Endereço da OLT. OLT_JACUBA_IP aceita "host" ou "host:porta" (em produção a
+ * OLT é alcançada por um IP público com a porta redirecionada, ex.
+ * "143.255.135.49:836"); OLT_JACUBA_PORT também vale. Sem porta, 23.
+ */
+export function enderecoOlt(
+  valor = process.env.OLT_JACUBA_IP,
+  portaEnv = process.env.OLT_JACUBA_PORT,
+): { host: string; porta: number } {
+  const bruto = String(valor || "192.168.22.2").trim();
+  const m = bruto.match(/^(.+):(\d+)$/);
+  const host = m ? m[1] : bruto;
+  const porta = Number(m ? m[2] : portaEnv) || 23;
+  return { host, porta };
+}
 const LOGIN = () => process.env.OLT_JACUBA_LOGIN || "admin";
 const SENHA = () => process.env.OLT_JACUBA_PASSWORD || "";
-const PORTA = 23;
 const PONS = [1, 2, 3, 4, 5, 6, 7, 8];
 const SESSOES = 4;
 const CACHE_MS = 60_000;
@@ -179,7 +192,9 @@ class SessaoEpon {
 
   async abrir() {
     if (!SENHA()) throw new Error("OLT_JACUBA_PASSWORD não configurada no .env.");
-    this.sock = net.connect(PORTA, IP());
+    const { host, porta } = enderecoOlt();
+    const onde = `${host}:${porta}`;
+    this.sock = net.connect(porta, host);
     this.sock.setTimeout(90_000);
     this.sock.on("data", (d) => this.receber(d));
     this.sock.on("close", () => (this.fechada = true));
@@ -189,7 +204,7 @@ class SessaoEpon {
     await new Promise<void>((resolve, reject) => {
       const prazo = setTimeout(() => {
         this.sock.destroy();
-        reject(new Error(`Sem conexão com a OLT Jacuba (${IP()}:${PORTA}).`));
+        reject(new Error(`Sem conexão com a OLT Jacuba (${onde}).`));
       }, 15_000);
       this.sock.once("connect", () => {
         clearTimeout(prazo);
@@ -197,11 +212,11 @@ class SessaoEpon {
       });
       this.sock.once("error", (e) => {
         clearTimeout(prazo);
-        reject(new Error(`Sem conexão com a OLT Jacuba (${IP()}:${PORTA}): ${e.message}`));
+        reject(new Error(`Sem conexão com a OLT Jacuba (${onde}): ${e.message}`));
       });
       this.sock.once("close", () => {
         clearTimeout(prazo);
-        reject(new Error(`A OLT Jacuba fechou a conexão (${IP()}:${PORTA}).`));
+        reject(new Error(`A OLT Jacuba fechou a conexão (${onde}).`));
       });
     });
     this.sock.on("error", () => (this.fechada = true));
