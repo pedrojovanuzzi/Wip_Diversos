@@ -407,7 +407,7 @@ export function OltArealva({ token }: { token?: string }) {
                           {o.clienteOrigem === "cadastro" && (
                             <span
                               className="ml-2 rounded bg-sky-900/40 px-1.5 text-sky-300"
-                              title="O SN desta ONU está no cadastro do cliente (mac_serial, onu_ont ou mac)."
+                              title="O SN desta ONU está no cadastro do cliente (tags, mac_serial, onu_ont ou mac)."
                             >
                               SN no cadastro
                             </span>
@@ -488,8 +488,8 @@ export function OltArealva({ token }: { token?: string }) {
       <p className="text-xs text-gray-500">
         Sinal (RX da ONU): <span className="text-emerald-400">bom</span> acima de -25 dBm ·{" "}
         <span className="text-amber-400">atenção</span> de -25 a -27 ·{" "}
-        <span className="text-red-400">crítico</span> abaixo de -27. O cliente vem do SN da ONU ou
-        do slot/PON/ONU no campo Porta OLT do cadastro do MK-Auth ou, ao identificar os clientes de uma PON, da sessão PPPoE aberta (ponto
+        <span className="text-red-400">crítico</span> abaixo de -27. O cliente vem do SN da ONU
+        (campo tags do cadastro do MK-Auth) ou do slot/PON/ONU no campo Porta OLT ou, ao identificar os clientes de uma PON, da sessão PPPoE aberta (ponto
         verde) com o IP da WAN da ONU ou com o MAC do roteador atrás dela, se estiver em bridge. No
         slot 14 (placa EPON) só pelo cadastro. Só leitura: nada é alterado na OLT.
       </p>

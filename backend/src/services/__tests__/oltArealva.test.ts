@@ -185,3 +185,32 @@ describe("OLT Arealva: montarOnus", () => {
     expect(gravado["11/1/1|SN1"]).toEqual({ login: "joao", vistoEm: lidoEm });
   });
 });
+
+describe("OLT Arealva: cadastro do MK-Auth", () => {
+  it("acha pelo SN no tags (como o ClientAnalytics), com ou sem as letras do fabricante, e pela porta", async () => {
+    const { default: MkauthSource } = await import("../../database/MkauthSource");
+    const original = MkauthSource.query;
+    const linhas = [
+      { login: "velho", nome: "Velho", cli_ativado: "n", bloqueado: "nao", tags: "FHTTfe02b1b2", porta_olt: "1101" },
+      { login: "joao", nome: "João", cli_ativado: "s", bloqueado: "nao", tags: " FHTTfe02b1b2 ", porta_olt: "1101" },
+      { login: "maria", nome: "Maria", cli_ativado: "s", bloqueado: "sim", tags: "fe:02:b5:ab", porta_olt: "" },
+      { login: "rose", nome: "Rose", cli_ativado: "s", bloqueado: "nao", tags: "", mac_serial: "DGST-2140-E0AF", porta_olt: "" },
+      { login: "bia", nome: "Bia", cli_ativado: "s", bloqueado: "nao", tags: "", porta_olt: "110107" },
+    ];
+    (MkauthSource as any).query = async () => linhas;
+    try {
+      const mod = await import("../oltArealva");
+      const porSn = await mod.clientesPorSn(["FHTTFE02B1B2", "FHTTFE02B5AB", "DGST2140E0AF", "FHTT00000000"]);
+      expect(porSn.get("FHTTFE02B1B2")?.login).toBe("joao"); // ativo ganha do desativado
+      expect(porSn.get("FHTTFE02B5AB")?.login).toBe("maria"); // só os dígitos hex
+      expect(porSn.get("FHTTFE02B5AB")?.bloqueado).toBe(true);
+      expect(porSn.get("DGST2140E0AF")?.login).toBe("rose");
+      expect(porSn.has("FHTT00000000")).toBe(false);
+      const porPorta = await mod.clientesPorPorta();
+      expect(porPorta.get("11/1/7")?.login).toBe("bia");
+      expect(porPorta.size).toBe(1); // "1101" é só slot e PON
+    } finally {
+      (MkauthSource as any).query = original;
+    }
+  });
+});

@@ -19,8 +19,9 @@ import MkauthSource from "../database/MkauthSource";
  *   sessão estoura o tempo). A OLT inteira leva uns 4 min, vai aparecendo na
  *   tela, e é relida se tiver mais de 5 min.
  *
- * O cliente vem do SN da ONU no cadastro do MK-Auth (mac_serial, onu_ont ou
- * mac; no slot 14, placa EPON, o "SN" é o MAC da ONU). Ao pedir "identificar
+ * O cliente vem do SN da ONU no cadastro do MK-Auth: campo tags (onde o resto
+ * do sistema guarda o SN, ver ClientAnalytics.ts), mac_serial, onu_ont ou mac;
+ * no slot 14, placa EPON, o "SN" é o MAC da ONU. Ao pedir "identificar
  * clientes" de uma PON, lemos de cada ONU online a WAN (`show wan_info`, ~0,15 s)
  * e, se ela estiver em bridge (sem WAN), o MAC do roteador atrás dela
  * (`show mac_list ... port 1`, ~0,2 s; a placa EPON não responde a esse
@@ -440,30 +441,83 @@ const paraCliente = (l: any): ClienteOnu => ({
 /** SN ou MAC sem separadores e em maiúsculas: é assim que se compara com o cadastro. */
 export const chaveSn = (sn: string) => String(sn || "").replace(/[\s:.\-]/g, "").toUpperCase();
 
-const semSeparadorSql = (coluna: string) =>
-  `UPPER(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(${coluna}), ':', ''), '-', ''), '.', ''), ' ', ''))`;
+/** Só os dígitos hexadecimais: é como ClientAnalytics compara o SN do `tags` ("FHTTfe02b1b2" → "FFE02B1B2"). */
+export const chaveHex = (sn: string) => String(sn || "").toUpperCase().replace(/[^0-9A-F]/g, "");
 
 /**
- * SN da ONU (ou MAC: da ONU EPON ou do roteador) → cliente, pelos campos onde
- * costuma ser digitado. A chave do mapa é `chaveSn`.
+ * Os 8 dígitos hex de um SN GPON ("FHTT" + "FE02B5AB"), ou o próprio valor se
+ * ele já for só esses 8 (quem digita o SN às vezes deixa de fora as letras do
+ * fabricante). Vazio se não for nenhum dos dois.
  */
-async function clientesPorSn(sns: string[]): Promise<Map<string, ClienteOnu>> {
+export const chaveSufixo = (sn: string) => {
+  const c = chaveSn(sn);
+  const m = c.match(/^[A-Z]{4}([0-9A-F]{8})$/) || c.match(/^([0-9A-F]{8})$/);
+  return m ? m[1] : "";
+};
+
+/**
+ * Índice do cadastro: SN/MAC (campos tags, mac_serial, onu_ont e mac) e
+ * slot/PON/ONU (porta_olt) → cliente. O formato desses campos varia, então
+ * lemos os preenchidos (uns poucos milhares) e casamos em código. Guardado
+ * por 60 s, porque a tela consulta a lista a cada 8 s enquanto lê o sinal.
+ */
+type IndiceCadastro = { porChave: Map<string, ClienteOnu>; porPorta: Map<string, ClienteOnu> };
+let indice: { em: number; dados: Promise<IndiceCadastro> } | null = null;
+
+function indiceCadastro(): Promise<IndiceCadastro> {
+  if (indice && Date.now() - indice.em < CACHE_MS) return indice.dados;
+  const dados = (async () => {
+    const colunas = ["tags", "mac_serial", "onu_ont", "mac"];
+    const linhas: any[] = await MkauthSource.query(
+      `SELECT login, nome, bairro, cli_ativado, bloqueado, porta_olt, ${colunas.join(", ")}
+         FROM sis_cliente
+        WHERE ${colunas.map((c) => `TRIM(COALESCE(${c}, '')) <> ''`).join(" OR ")}
+           OR TRIM(COALESCE(porta_olt, '')) <> ''
+        ORDER BY cli_ativado = 's', id`,
+    );
+    // Ativos (e os mais novos) por último: num SN ou porta repetidos, fica o cliente atual.
+    const porChave = new Map<string, ClienteOnu>();
+    const porPorta = new Map<string, ClienteOnu>();
+    for (const l of linhas) {
+      const cliente = paraCliente(l);
+      for (const c of colunas)
+        for (const pedaco of String(l[c] || "").split(/[\s,;|/]+/)) {
+          const sem = chaveSn(pedaco);
+          const hex = chaveHex(pedaco);
+          if (sem.length >= 8) porChave.set(sem, cliente);
+          if (hex.length >= 8) porChave.set("HEX:" + hex, cliente);
+          if (chaveSufixo(pedaco)) porChave.set("SUF:" + chaveSufixo(pedaco), cliente);
+        }
+      const porta = parsePortaOlt(l.porta_olt);
+      if (porta) porPorta.set(porta, cliente);
+    }
+    return { porChave, porPorta };
+  })();
+  indice = { em: Date.now(), dados };
+  dados.catch(() => (indice = null));
+  return dados;
+}
+
+/**
+ * SN da ONU (ou MAC: da ONU EPON ou do roteador) → cliente, sem separadores ou
+ * só pelos dígitos hex. A chave do mapa devolvido é `chaveSn` do que foi pedido.
+ */
+export async function clientesPorSn(sns: string[]): Promise<Map<string, ClienteOnu>> {
+  const { porChave } = await indiceCadastro();
   const mapa = new Map<string, ClienteOnu>();
-  const lista = [...new Set(sns.map(chaveSn).filter(Boolean))];
-  if (lista.length === 0) return mapa;
-  const colunas = ["mac_serial", "onu_ont", "mac"];
-  const linhas: any[] = await MkauthSource.query(
-    `SELECT login, nome, bairro, cli_ativado, bloqueado,
-            ${colunas.map((c) => `${semSeparadorSql(c)} AS ${c}_sn`).join(", ")}
-       FROM sis_cliente
-      WHERE ${colunas.map((c) => `${semSeparadorSql(c)} IN (?)`).join(" OR ")}
-      ORDER BY cli_ativado = 's'`,
-    colunas.map(() => lista),
-  );
-  // Ativos por último: se dois cadastros tiverem o mesmo SN, fica o ativo.
-  for (const l of linhas)
-    for (const c of colunas) if (lista.includes(l[`${c}_sn`])) mapa.set(l[`${c}_sn`], paraCliente(l));
+  for (const sn of sns) {
+    const c =
+      porChave.get(chaveSn(sn)) ||
+      (chaveHex(sn).length >= 8 ? porChave.get("HEX:" + chaveHex(sn)) : undefined) ||
+      (chaveSufixo(sn) ? porChave.get("SUF:" + chaveSufixo(sn)) : undefined);
+    if (c) mapa.set(chaveSn(sn), c);
+  }
   return mapa;
+}
+
+/** "slot/pon/onu" → cliente pelo porta_olt do cadastro (quando ele traz a ONU). */
+export async function clientesPorPorta(): Promise<Map<string, ClienteOnu>> {
+  return (await indiceCadastro()).porPorta;
 }
 
 /** IP → usuário PPPoE, só nas sessões abertas do radacct. */
@@ -479,26 +533,6 @@ async function pppoePorIp(ips: string[]): Promise<Map<string, string>> {
     [lista],
   );
   for (const l of linhas) if (l.username) mapa.set(String(l.framedipaddress), String(l.username));
-  return mapa;
-}
-
-/**
- * "slot/pon/onu" → cliente pelo porta_olt do cadastro. Lê todos os porta_olt
- * preenchidos (uns poucos milhares) e casa em código, porque o formato varia.
- */
-async function clientesPorPorta(): Promise<Map<string, ClienteOnu>> {
-  const mapa = new Map<string, ClienteOnu>();
-  const linhas: any[] = await MkauthSource.query(
-    `SELECT login, nome, bairro, cli_ativado, bloqueado, porta_olt
-       FROM sis_cliente
-      WHERE porta_olt IS NOT NULL AND TRIM(porta_olt) <> ''
-      ORDER BY cli_ativado = 's', id`,
-  );
-  // Ativos (e os mais novos) por último: numa porta reaproveitada, fica o cliente atual.
-  for (const l of linhas) {
-    const k = parsePortaOlt(l.porta_olt);
-    if (k) mapa.set(k, paraCliente(l));
-  }
   return mapa;
 }
 
@@ -600,7 +634,8 @@ export async function montarOnus(
       historico[chaveHistorico(o)] = { login: agora.login, vistoEm: w.lidoEm };
       mudouHistorico = true;
     }
-    const r = rx.get(k) ?? null;
+    // ONU que caiu depois da última leitura do sinal não mostra o RX velho.
+    const r = o.estado === "up" ? rx.get(k) ?? null : null;
     return {
       ...o,
       rx: r,
