@@ -36,10 +36,14 @@ const LOGIN = () => process.env.OLT_JACUBA_LOGIN || "admin";
 const SENHA = () => process.env.OLT_JACUBA_PASSWORD || "";
 const PONS = [1, 2, 3, 4, 5, 6, 7, 8];
 /**
- * Sessões da leitura do sinal. A OLT aceita 5 ao mesmo tempo: uma fica para
- * reler a lista e outra para quem estiver no terminal.
+ * Máximo de sessões da leitura do sinal. A OLT aceita 5 ao mesmo tempo: uma
+ * fica para reler a lista e outra para quem estiver no terminal. Elas abrem
+ * uma de cada vez e só enquanto o login der certo (pelo IP público, com
+ * redirecionamento de porta, nem sempre cabem várias).
  */
 const SESSOES = 3;
+/** Depois de uma leitura do sinal com erro, tenta de novo a partir deste tempo. */
+const RETENTAR_MS = 30_000;
 const CACHE_MS = 60_000;
 /** Idade a partir da qual um pedido da lista dispara nova leitura do sinal. */
 const SINAL_MS = 5 * 60_000;
@@ -255,20 +259,20 @@ class SessaoEpon {
     });
     this.sock.on("error", () => (this.fechada = true));
 
-    await this.esperar(/Username:\s*$/i, 15_000);
+    await this.esperar(/Username:\s*$/i, 30_000, "o pedido de Username");
     this.sock.write(LOGIN() + "\r\n");
-    await this.esperar(/Password:\s*$/i, 15_000);
+    await this.esperar(/Password:\s*$/i, 30_000, "o pedido de Password");
     this.sock.write(SENHA() + "\r\n");
-    await this.esperar(/epon#|incorrect|fail|invalid/i, 15_000);
+    await this.esperar(/epon#|incorrect|fail|invalid/i, 30_000, "o login (prompt epon#)");
     if (!/epon#/.test(this.buffer))
       throw new Error("A OLT Jacuba recusou o usuário/senha.");
   }
 
-  async exec(comando: string, timeout = 60_000): Promise<string> {
+  async exec(comando: string, timeout = 120_000): Promise<string> {
     this.buffer = "";
     this.paginasRespondidas = 0;
     this.sock.write(comando + "\r\n");
-    await this.esperar(/epon#/, timeout);
+    await this.esperar(/epon#/, timeout, `"${comando}"`);
     return this.buffer;
   }
 
@@ -306,7 +310,8 @@ class SessaoEpon {
     }
   }
 
-  private esperar(re: RegExp, timeout: number) {
+  /** `oque` entra na mensagem de erro, para saber onde a OLT parou de responder. */
+  private esperar(re: RegExp, timeout: number, oque: string) {
     return new Promise<void>((resolve, reject) => {
       const inicio = Date.now();
       const tick = setInterval(() => {
@@ -315,10 +320,10 @@ class SessaoEpon {
           resolve();
         } else if (this.fechada) {
           clearInterval(tick);
-          reject(new Error("A OLT Jacuba fechou a conexão."));
+          reject(new Error(`A OLT Jacuba fechou a conexão esperando ${oque}.`));
         } else if (Date.now() - inicio > timeout) {
           clearInterval(tick);
-          reject(new Error("A OLT Jacuba não respondeu a tempo."));
+          reject(new Error(`A OLT Jacuba não respondeu a tempo (esperando ${oque} por ${timeout / 1000} s).`));
         }
       }, 100);
     });
@@ -709,8 +714,17 @@ function iniciarVarredura(info: OnuInfo[], primeira?: number) {
   varredura = atual;
   let ultimoErro: Error | null = null;
 
-  const trabalhador = () =>
+  const sessoes: Promise<unknown>[] = [];
+  // Cada sessão, depois de logar, abre a próxima (até SESSOES): se o login de
+  // uma falhar, a leitura segue só com as que já abriram.
+  const abrirSessao = () => {
+    sessoes.push(trabalhador(() => {
+      if (sessoes.length < SESSOES && atual.fila.length > 1) abrirSessao();
+    }));
+  };
+  const trabalhador = (logou: () => void = () => {}) =>
     comSessao(async (sessao) => {
+      logou();
       for (let pon = atual.fila.shift(); pon !== undefined; pon = atual.fila.shift()) {
         try {
           const optica = parseOptica(await sessao.exec(`show olt ${pon} optical-online-onu`));
@@ -724,7 +738,11 @@ function iniciarVarredura(info: OnuInfo[], primeira?: number) {
       }
     }).catch((e) => (ultimoErro = e));
 
-  Promise.all(Array.from({ length: Math.min(SESSOES, fila.length) }, trabalhador))
+  abrirSessao();
+  (async () => {
+    // A lista cresce enquanto as sessões logam: espera todas, inclusive as abertas depois.
+    for (let i = 0; i < sessoes.length; i++) await sessoes[i];
+  })()
     .then(async () => {
       // Sobrou PON (sessões caíram): termina numa sessão só.
       if (atual.fila.length > 0 && atual.ponsLidas > 0) await trabalhador();
@@ -746,7 +764,8 @@ function iniciarVarredura(info: OnuInfo[], primeira?: number) {
 export async function lerOltJacuba(forcar = false, prioridade?: number): Promise<LeituraJacuba> {
   const info = await onusDaOlt(forcar);
   const prio = prioridade && PONS.includes(prioridade) ? prioridade : undefined;
-  if (!varredura && (forcar || !ultimaVarredura || Date.now() - ultimaVarredura.fim > SINAL_MS)) {
+  const idade = ultimaVarredura ? Date.now() - ultimaVarredura.fim : Infinity;
+  if (!varredura && (forcar || idade > SINAL_MS || (ultimaVarredura?.erro && idade > RETENTAR_MS))) {
     iniciarVarredura(info, prio);
   } else if (prio) {
     const lida = lidasPorPon.get(prio);
