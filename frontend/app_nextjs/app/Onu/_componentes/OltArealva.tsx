@@ -97,6 +97,10 @@ export function OltArealva({ token }: { token?: string }) {
   const [filtro, setFiltro] = useState<FiltroEstado>("todos");
   const [ordem, setOrdem] = useState<Ordem>("onu");
   const montado = useRef(true);
+  /** PON aberta na tela: o backend lê o sinal dela primeiro. */
+  const ponAberta = slot !== "todos" && pon !== "todas" ? `${slot}/${pon}` : "";
+  const ponAbertaRef = useRef("");
+  ponAbertaRef.current = ponAberta;
 
   const cabecalho = { headers: { Authorization: `Bearer ${token}` }, timeout: 120000 };
 
@@ -106,8 +110,11 @@ export function OltArealva({ token }: { token?: string }) {
       setErro("");
     }
     try {
+      const params = new URLSearchParams();
+      if (atualizar) params.set("atualizar", "1");
+      if (ponAbertaRef.current) params.set("pon", ponAbertaRef.current);
       const r = await axios.get<Lista>(
-        `${process.env.REACT_APP_URL}/OltArealva${atualizar ? "?atualizar=1" : ""}`,
+        `${process.env.REACT_APP_URL}/OltArealva${params.toString() ? `?${params}` : ""}`,
         cabecalho,
       );
       if (montado.current) setDados(r.data);
@@ -143,6 +150,12 @@ export function OltArealva({ token }: { token?: string }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Ao abrir uma PON, avisa o backend na hora para ele ler o sinal dela primeiro.
+  useEffect(() => {
+    if (ponAberta && dados) carregar(false, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ponAberta]);
 
   // Enquanto o backend lê o sinal, consulta de novo para ir mostrando.
   const lendoSinal = !!dados?.sinal.lendo;
@@ -195,7 +208,8 @@ export function OltArealva({ token }: { token?: string }) {
               {dados ? `Lista lida às ${dataCurta(dados.atualizadoEm)}` : "Lendo as ONUs da OLT…"}
               {dados?.sinal.lendo && (
                 <span className="ml-2 text-indigo-300">
-                  · lendo o sinal: {dados.sinal.ponsLidas} de {dados.sinal.ponsTotal} PONs
+                  · lendo o sinal: {dados.sinal.ponsLidas} de {dados.sinal.ponsTotal} PONs (escolha um
+                  slot e PON para ler ela primeiro)
                 </span>
               )}
               {dados && !dados.sinal.lendo && dados.sinal.lidoEm && (
@@ -461,7 +475,13 @@ export function OltArealva({ token }: { token?: string }) {
                   <td
                     className={`px-3 py-2 text-right font-mono ${o.sinal ? COR_SINAL[o.sinal] : "text-gray-500"}`}
                   >
-                    {o.rx !== null ? o.rx.toFixed(2) : o.estado === "up" && lendoSinal ? "…" : "—"}
+                    {o.rx !== null ? (
+                      o.rx.toFixed(2)
+                    ) : o.estado === "up" && lendoSinal ? (
+                      <span title="Sinal ainda na fila de leitura. Escolha a PON para ler ela primeiro.">…</span>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-xs text-gray-300">{o.tipo}</td>
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-gray-400">{o.sn}</td>

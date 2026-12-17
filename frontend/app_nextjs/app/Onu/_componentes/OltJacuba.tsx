@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { HiArrowPath, HiExclamationTriangle } from "react-icons/hi2";
 import { mensagemDeErro } from "./AutorizarOnu";
@@ -11,6 +11,16 @@ type Cliente = {
   bairro: string | null;
   ativo: boolean;
   bloqueado: boolean;
+  caixa?: string | null;
+  splitter?: string | null;
+};
+
+/** Cliente do cadastro com porta_olt desta PON ("30" + PON). */
+type ClienteDaPon = Cliente & {
+  pon: number;
+  macsSessao: string[];
+  /** ONU onde foi achado (null: comparar pela caixa/splitter). */
+  onu: number | null;
 };
 
 type OnuJacuba = {
@@ -26,14 +36,23 @@ type OnuJacuba = {
   macs: string[];
   pppoe: string | null;
   cliente: Cliente | null;
-  clienteOrigem: "agora" | "cadastro" | "historico" | null;
+  clienteOrigem: "agora" | "cadastro" | "porta" | "historico" | null;
   clienteVistoEm: string | null;
 };
 
 type Leitura = {
   atualizadoEm: string;
-  pons: { pon: number; total: number; online: number }[];
+  pons: { pon: number; total: number; online: number; sinalEm?: string | null }[];
   onus: OnuJacuba[];
+  cadastroPorPon?: Record<number, ClienteDaPon[]>;
+  /** Sinal e tabela de MAC lidos em segundo plano: consulta de novo enquanto `lendo`. */
+  sinal?: {
+    lendo: boolean;
+    ponsLidas: number;
+    ponsTotal: number;
+    lidoEm: string | null;
+    erro: string | null;
+  };
 };
 
 type FiltroEstado = "todos" | "online" | "fora" | "ruim";
@@ -89,6 +108,91 @@ function SeloPppoe({ pppoe, login }: { pppoe: string | null; login: string }) {
 }
 
 /**
+ * Clientes do cadastro com a Porta OLT da PON aberta, por caixa e splitter.
+ * Os que a leitura ligou a uma ONU mostram o número dela; os outros ficam
+ * para comparar à mão com as ONUs "Não identificado".
+ */
+function CadastroDaPon({ pon, clientes }: { pon: number; clientes: ClienteDaPon[] }) {
+  const [aberto, setAberto] = useState(true);
+  const semOnu = clientes.filter((c) => c.onu === null).length;
+  return (
+    <div className="rounded-xl border border-stone-800 bg-stone-900">
+      <button
+        type="button"
+        onClick={() => setAberto(!aberto)}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+      >
+        <span className="text-sm font-semibold text-white">
+          Cadastro da PON {pon} (Porta OLT 30{String(pon).padStart(2, "0")}): {clientes.length} clientes
+          {clientes.length > 0 && (
+            <span className="ml-2 text-xs font-normal text-gray-400">
+              {clientes.length - semOnu} ligados a uma ONU · {semOnu} sem ONU
+            </span>
+          )}
+        </span>
+        <span className="text-xs text-gray-400">{aberto ? "esconder" : "mostrar"}</span>
+      </button>
+      {aberto && (
+        <div className="overflow-x-auto border-t border-stone-800">
+          {clientes.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-gray-500">
+              Nenhum cliente ativo com Porta OLT 30{String(pon).padStart(2, "0")} no cadastro.
+            </p>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs uppercase tracking-wide text-gray-400">
+                <tr>
+                  <th className="px-3 py-2">CTO</th>
+                  <th className="px-3 py-2">Splitter</th>
+                  <th className="px-3 py-2">Cliente</th>
+                  <th className="px-3 py-2">PPPoE agora</th>
+                  <th className="px-3 py-2">ONU</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-800">
+                {clientes.map((c) => (
+                  <tr key={c.login} className="hover:bg-stone-800/50">
+                    <td className="px-3 py-1.5 font-mono text-gray-300">{c.caixa || "—"}</td>
+                    <td className="px-3 py-1.5 font-mono text-gray-300">{c.splitter || "—"}</td>
+                    <td className="px-3 py-1.5">
+                      <span className="text-white">{c.nome}</span>
+                      <span className="ml-2 font-mono text-xs text-gray-400">{c.login}</span>
+                      {c.bloqueado && (
+                        <span className="ml-2 rounded bg-red-900/50 px-1.5 text-xs text-red-300">bloqueado</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-1.5 text-xs">
+                      {c.macsSessao.length ? (
+                        <span className="font-mono text-emerald-300" title="MAC da sessão PPPoE aberta">
+                          {c.macsSessao.join(", ")}
+                        </span>
+                      ) : (
+                        <span className="text-gray-500">sem sessão</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-1.5 font-mono">
+                      {c.onu !== null ? (
+                        <span className="text-emerald-300">
+                          {pon}/{c.onu}
+                        </span>
+                      ) : (
+                        <span className="text-amber-300" title="Não achado em nenhuma ONU da PON: compare pela caixa/splitter">
+                          —
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Aba "OLT JACUBA": todas as ONUs da OLT EPON 192.168.22.2 com o sinal e o
  * cliente (achado pelo MAC do roteador no MK-Auth). Só leitura.
  */
@@ -100,27 +204,55 @@ export function OltJacuba({ token }: { token?: string }) {
   const [pon, setPon] = useState<number | "todas">("todas");
   const [filtro, setFiltro] = useState<FiltroEstado>("todos");
   const [ordem, setOrdem] = useState<Ordem>("onu");
+  const montado = useRef(true);
+  /** PON aberta na tela: o backend lê o sinal dela primeiro. */
+  const ponRef = useRef<number | "todas">("todas");
+  ponRef.current = pon;
 
-  async function carregar(atualizar = false) {
-    setLoading(true);
-    setErro("");
+  async function carregar(atualizar = false, silencioso = false) {
+    if (!silencioso) {
+      setLoading(true);
+      setErro("");
+    }
     try {
+      const params = new URLSearchParams();
+      if (atualizar) params.set("atualizar", "1");
+      if (ponRef.current !== "todas") params.set("pon", String(ponRef.current));
       const r = await axios.get<Leitura>(
-        `${process.env.REACT_APP_URL}/OltJacuba${atualizar ? "?atualizar=1" : ""}`,
+        `${process.env.REACT_APP_URL}/OltJacuba${params.toString() ? `?${params}` : ""}`,
         { headers: { Authorization: `Bearer ${token}` }, timeout: 120000 },
       );
-      setDados(r.data);
+      if (montado.current) setDados(r.data);
     } catch (e) {
-      setErro(mensagemDeErro(e));
+      if (montado.current && !silencioso) setErro(mensagemDeErro(e));
     } finally {
-      setLoading(false);
+      if (montado.current && !silencioso) setLoading(false);
     }
   }
 
   useEffect(() => {
+    montado.current = true;
     carregar();
+    return () => {
+      montado.current = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Ao abrir uma PON, avisa o backend na hora para ele ler o sinal dela primeiro.
+  useEffect(() => {
+    if (pon !== "todas" && dados) carregar(false, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pon]);
+
+  // Enquanto o backend lê o sinal, consulta de novo para ir mostrando.
+  const lendoSinal = !!dados?.sinal?.lendo;
+  useEffect(() => {
+    if (!lendoSinal) return;
+    const t = setInterval(() => carregar(false, true), 5000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lendoSinal]);
 
   const lista = useMemo(() => {
     if (!dados) return [];
@@ -135,6 +267,7 @@ export function OltJacuba({ token }: { token?: string }) {
       return [
         o.cliente?.nome,
         o.cliente?.login,
+        o.cliente?.caixa ? `cto ${o.cliente.caixa}` : null,
         o.pppoe,
         o.mac,
         ...o.macs,
@@ -162,8 +295,17 @@ export function OltJacuba({ token }: { token?: string }) {
             </p>
             <p className="text-xs text-gray-400">
               {dados
-                ? `Lido às ${dataCurta(dados.atualizadoEm)}`
+                ? `Lista lida às ${dataCurta(dados.atualizadoEm)}`
                 : "Lendo as ONUs da OLT…"}
+              {dados?.sinal?.lendo && (
+                <span className="ml-2 text-indigo-300">
+                  · lendo sinal e clientes: {dados.sinal.ponsLidas} de {dados.sinal.ponsTotal} PONs
+                  (escolha uma PON para ler ela primeiro)
+                </span>
+              )}
+              {dados?.sinal && !dados.sinal.lendo && dados.sinal.lidoEm && (
+                <span> · sinal lido às {dataCurta(dados.sinal.lidoEm)}</span>
+              )}
             </p>
           </div>
           <button
@@ -229,7 +371,7 @@ export function OltJacuba({ token }: { token?: string }) {
             <input
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Nome, PPPoE, MAC ou 6/17"
+              placeholder="Nome, PPPoE, MAC, CTO 85 ou 6/17"
               className={`${CAMPO} mt-1`}
             />
           </div>
@@ -264,11 +406,15 @@ export function OltJacuba({ token }: { token?: string }) {
         </div>
       </div>
 
-      {erro && (
+      {(erro || dados?.sinal?.erro) && (
         <p className="flex items-start gap-2 rounded-md border border-red-900 bg-red-950/60 p-3 text-sm text-red-300">
           <HiExclamationTriangle className="mt-0.5 shrink-0" />
-          {erro}
+          {erro || `Sinal: ${dados?.sinal?.erro}`}
         </p>
+      )}
+
+      {dados && pon !== "todas" && (
+        <CadastroDaPon pon={pon} clientes={dados.cadastroPorPon?.[pon] ?? []} />
       )}
 
       {dados && (
@@ -317,6 +463,22 @@ export function OltJacuba({ token }: { token?: string }) {
                               MAC da ONU
                             </span>
                           )}
+                          {(o.cliente.caixa || o.cliente.splitter) && (
+                            <span
+                              className="ml-2 rounded bg-stone-800 px-1.5 text-gray-300"
+                              title="Caixa hermética/CTO e porta do splitter no cadastro"
+                            >
+                              CTO {o.cliente.caixa || "?"} · porta {o.cliente.splitter || "?"}
+                            </span>
+                          )}
+                          {o.clienteOrigem === "porta" && (
+                            <span
+                              className="ml-2 rounded bg-violet-900/40 px-1.5 text-violet-300"
+                              title="Cliente com Porta OLT desta PON no cadastro, cuja sessão PPPoE aberta vem de um roteador atrás desta ONU."
+                            >
+                              porta + PPPoE
+                            </span>
+                          )}
                           {o.clienteOrigem === "historico" && (
                             <span
                               className="ml-2 rounded bg-amber-900/40 px-1.5 text-amber-300"
@@ -336,7 +498,11 @@ export function OltJacuba({ token }: { token?: string }) {
                       </div>
                     ) : (
                       <span className="text-gray-500">
-                        {o.estado === "online" ? "Não identificado" : "—"}
+                        {o.estado === "online"
+                          ? lendoSinal && o.rx === null
+                            ? "Lendo…"
+                            : "Não identificado"
+                          : "—"}
                       </span>
                     )}
                   </td>
@@ -352,7 +518,13 @@ export function OltJacuba({ token }: { token?: string }) {
                   <td
                     className={`px-3 py-2 text-right font-mono ${o.sinal ? COR_SINAL[o.sinal] : "text-gray-500"}`}
                   >
-                    {o.rx !== null ? o.rx.toFixed(2) : "—"}
+                    {o.rx !== null ? (
+                      o.rx.toFixed(2)
+                    ) : o.estado === "online" && lendoSinal ? (
+                      <span title="Sinal ainda na fila de leitura. Escolha a PON para ler ela primeiro.">…</span>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="px-3 py-2 text-right font-mono text-gray-300">
                     {o.tx !== null ? o.tx.toFixed(2) : "—"}
@@ -388,7 +560,10 @@ export function OltJacuba({ token }: { token?: string }) {
         <span className="text-red-400">crítico</span> abaixo de -27. O cliente
         vem do MAC do roteador que passa pela ONU (sessão PPPoE aberta, com
         ponto verde, ou MAC do cadastro) ou do MAC da própria ONU no cadastro
-        do MK-Auth.
+        do MK-Auth (mac, tags, mac_serial ou onu_ont), ou do cliente com a Porta OLT da PON
+        (&quot;30&quot; + PON) cuja sessão PPPoE vem da ONU. Escolha uma PON para ver o cadastro dela
+        por CTO e splitter. A lista vem na hora; sinal e
+        cliente pelo roteador vão aparecendo, e a PON escolhida é lida primeiro.
       </p>
     </div>
   );

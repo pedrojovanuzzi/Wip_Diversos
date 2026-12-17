@@ -10,7 +10,8 @@ const operador = protegido(2);
 // Lista todas as ONUs da OLT Arealva (GPON Fiberhome, OLT_IP) com slot/PON/ONU,
 // modelo, SN, estado, sinal (RX) e o cliente do MK-Auth (SN no tags do cadastro,
 // slot/PON/ONU no porta_olt, WAN PPPoE já lida ou último visto). O sinal é lido em segundo plano (campo
-// `sinal.lendo`: a tela consulta de novo). Só lê a OLT. `?atualizar=1` relê tudo.
+// `sinal.lendo`: a tela consulta de novo). Só lê a OLT. `?atualizar=1` relê tudo;
+// `?pon=slot/pon` passa essa PON para a frente da leitura do sinal.
 router.get("/", operador, OltArealva.listar);
 
 // Identifica os clientes de uma PON: lê a WAN de cada ONU online (ou, em

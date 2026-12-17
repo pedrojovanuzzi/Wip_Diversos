@@ -7683,7 +7683,7 @@
         ],
         "summary": "OltArealva.listar",
         "operationId": "get_api_OltArealva",
-        "description": "Lista todas as ONUs da OLT Arealva (GPON Fiberhome, OLT_IP) com slot/PON/ONU,\nmodelo, SN, estado, sinal (RX) e o cliente do MK-Auth (SN no tags do cadastro,\nslot/PON/ONU no porta_olt, WAN PPPoE já lida ou último visto). O sinal é lido em segundo plano (campo\n`sinal.lendo`: a tela consulta de novo). Só lê a OLT. `?atualizar=1` relê tudo.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/OltArealva.routes.ts:14` → `OltArealva.listar`",
+        "description": "Lista todas as ONUs da OLT Arealva (GPON Fiberhome, OLT_IP) com slot/PON/ONU,\nmodelo, SN, estado, sinal (RX) e o cliente do MK-Auth (SN no tags do cadastro,\nslot/PON/ONU no porta_olt, WAN PPPoE já lida ou último visto). O sinal é lido em segundo plano (campo\n`sinal.lendo`: a tela consulta de novo). Só lê a OLT. `?atualizar=1` relê tudo;\n`?pon=slot/pon` passa essa PON para a frente da leitura do sinal.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/OltArealva.routes.ts:15` → `OltArealva.listar`",
         "security": [
           {
             "bearerAuth": []
@@ -7711,7 +7711,7 @@
         ],
         "summary": "OltArealva.clientesPon",
         "operationId": "get_api_OltArealva_pon_slot_pon_clientes",
-        "description": "Identifica os clientes de uma PON: lê a WAN de cada ONU online (ou, em\nbridge, o MAC do roteador atrás dela) e acha o login pela sessão PPPoE aberta\nno radacct (IP ou MAC) ou pelo MAC no cadastro. Devolve a lista inteira. Só lê a OLT.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/OltArealva.routes.ts:19` → `OltArealva.clientesPon`",
+        "description": "Identifica os clientes de uma PON: lê a WAN de cada ONU online (ou, em\nbridge, o MAC do roteador atrás dela) e acha o login pela sessão PPPoE aberta\nno radacct (IP ou MAC) ou pelo MAC no cadastro. Devolve a lista inteira. Só lê a OLT.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/OltArealva.routes.ts:20` → `OltArealva.clientesPon`",
         "security": [
           {
             "bearerAuth": []
@@ -7757,7 +7757,7 @@
         ],
         "summary": "OltJacuba.listar",
         "operationId": "get_api_OltJacuba",
-        "description": "Lista as ONUs da OLT Jacuba (EPON, 192.168.22.2) com estado, sinal óptico\n(RX/TX) e o cliente do MK-Auth: pela sessão PPPoE aberta no radacct com o MAC\ndo roteador, ou pelo MAC do roteador/da ONU no cadastro. Só lê a OLT.\n`?atualizar=1` força uma nova leitura (senão usa o cache de 60 s).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/OltJacuba.routes.ts:14` → `OltJacuba.listar`",
+        "description": "Lista as ONUs da OLT Jacuba (EPON, 192.168.22.2) com estado, sinal óptico\n(RX/TX) e o cliente do MK-Auth: pela sessão PPPoE aberta no radacct com o MAC\ndo roteador, ou pelo MAC do roteador/da ONU no cadastro (mac, tags, mac_serial\nou onu_ont), ou o cliente com Porta OLT \"30\" + PON cuja sessão PPPoE vem da ONU;\ndevolve também o cadastro de cada PON com CTO e splitter. Só lê a OLT. A lista volta em segundos; o sinal e a tabela de MAC\nsão lidos em segundo plano (campo `sinal.lendo`: a tela consulta de novo).\n`?atualizar=1` relê tudo; `?pon=6` passa essa PON para a frente da leitura.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/OltJacuba.routes.ts:17` → `OltJacuba.listar`",
         "security": [
           {
             "bearerAuth": []

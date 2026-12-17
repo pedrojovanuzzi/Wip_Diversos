@@ -659,7 +659,11 @@ let listaEmAndamento: Promise<OnuAutorizada[]> | null = null;
 /** RX por ONU ("slot/pon/onu") e quando cada PON ("slot/pon") foi lida. */
 const rx = new Map<string, number>();
 const sinalLidoEm = new Map<string, number>();
-let varredura: { ponsTotal: number; ponsLidas: number } | null = null;
+/**
+ * Leitura do sinal em andamento: fila de PONs ("slot/pon") ainda por ler. A
+ * PON aberta na tela passa para a frente (ver priorizarPon).
+ */
+let varredura: { fila: string[]; ponsTotal: number; ponsLidas: number } | null = null;
 let ultimaVarredura: { fim: number; erro: string | null } | null = null;
 /** WAN de cada ONU ("slot/pon/onu") das PONs em que já se pediu os clientes. */
 const wans = new Map<string, WanOnu>();
@@ -714,23 +718,31 @@ async function lerSinalPon(sessao: SessaoFiberhome, slot: number, pon: number, o
   sinalLidoEm.set(`${slot}/${pon}`, Date.now());
 }
 
-/** Lê o sinal de todas as PONs em segundo plano, placa por placa, numa sessão só. */
-function iniciarVarredura(onus: OnuAutorizada[]) {
+/**
+ * Lê o sinal das PONs em segundo plano, numa sessão só, na ordem slot/PON
+ * (a `primeira` antes). Se a sessão cair, a PON que estava sendo lida volta
+ * para a frente e uma sessão nova continua a fila.
+ */
+function iniciarVarredura(onus: OnuAutorizada[], primeira?: string) {
   if (varredura) return;
-  const online = onus.filter((o) => o.estado === "up");
-  const porSlot = new Map<number, Map<number, OnuAutorizada[]>>();
-  for (const o of online) {
-    const pons = porSlot.get(o.slot) || new Map<number, OnuAutorizada[]>();
-    pons.set(o.pon, [...(pons.get(o.pon) || []), o]);
-    porSlot.set(o.slot, pons);
+  const porPon = new Map<string, OnuAutorizada[]>();
+  for (const o of onus.filter((x) => x.estado === "up")) {
+    const k = `${o.slot}/${o.pon}`;
+    porPon.set(k, [...(porPon.get(k) || []), o]);
   }
-  const atual = { ponsTotal: [...porSlot.values()].reduce((n, p) => n + p.size, 0), ponsLidas: 0 };
+  const fila = [...porPon.keys()];
+  if (primeira && fila.includes(primeira)) fila.splice(fila.indexOf(primeira), 1), fila.unshift(primeira);
+  const atual = { fila, ponsTotal: fila.length, ponsLidas: 0 };
   varredura = atual;
-  emParalelo([...porSlot.keys()], async (sessao, slot) => {
-    for (const [pon, daPon] of porSlot.get(slot)!) {
-      const lida = sinalLidoEm.get(`${slot}/${pon}`);
-      // Retomada depois de uma sessão cair: pula a PON que acabou de ser lida.
-      if (!lida || lida < Date.now() - SINAL_MS / 2) await lerSinalPon(sessao, slot, pon, daPon);
+  emParalelo([0], async (sessao) => {
+    for (let k = atual.fila.shift(); k !== undefined; k = atual.fila.shift()) {
+      const [slot, pon] = k.split("/").map(Number);
+      try {
+        await lerSinalPon(sessao, slot, pon, porPon.get(k)!);
+      } catch (e) {
+        atual.fila.unshift(k);
+        throw e;
+      }
       atual.ponsLidas++;
     }
   })
@@ -743,13 +755,31 @@ function iniciarVarredura(onus: OnuAutorizada[]) {
 }
 
 /**
+ * A PON aberta na tela é lida primeiro: na leitura em andamento ela passa
+ * para a frente da fila; sem leitura, e com o sinal dela velho, começa uma
+ * nova leitura por ela.
+ */
+function priorizarPon(onus: OnuAutorizada[], k: string) {
+  const lida = sinalLidoEm.get(k);
+  if (lida && Date.now() - lida < CACHE_MS) return;
+  if (varredura) {
+    const i = varredura.fila.indexOf(k);
+    if (i > 0) varredura.fila.unshift(...varredura.fila.splice(i, 1));
+  } else if (!lida || Date.now() - lida > SINAL_MS) {
+    iniciarVarredura(onus, k);
+  }
+}
+
+/**
  * Todas as ONUs da OLT com o sinal já lido e o cliente. Dispara a leitura do
  * sinal em segundo plano se a última tiver mais de 5 min (ou com `forcar`).
  */
-export async function listarArealva(forcar = false): Promise<ListaArealva> {
+export async function listarArealva(forcar = false, prioridade?: string): Promise<ListaArealva> {
   const autorizadasAgora = await autorizadas(forcar);
+  const k = prioridade?.match(/^(\d+)\/(\d+)$/) ? prioridade : undefined;
   if (!varredura && (forcar || !ultimaVarredura || Date.now() - ultimaVarredura.fim > SINAL_MS))
-    iniciarVarredura(autorizadasAgora);
+    iniciarVarredura(autorizadasAgora, k);
+  else if (k) priorizarPon(autorizadasAgora, k);
   const onus = await montarOnus(autorizadasAgora, rx, wans);
   const iso = (n: number | undefined) => (n ? new Date(n).toISOString() : null);
   const slots = [...new Set(onus.map((o) => o.slot))].sort((a, b) => a - b).map((slot) => {

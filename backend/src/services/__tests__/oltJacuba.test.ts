@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  casarPorPorta,
+  ponDaPorta,
+  type ClienteDaPon,
+  type OnuJacuba,
   enderecoOlt,
   classificarSinal,
   montarLeitura,
@@ -163,5 +167,50 @@ describe("OLT Jacuba: enderecoOlt", () => {
     expect(enderecoOlt("192.168.22.2", "")).toEqual({ host: "192.168.22.2", porta: 23 });
     expect(enderecoOlt("192.168.22.2", "2323")).toEqual({ host: "192.168.22.2", porta: 2323 });
     expect(enderecoOlt("", "")).toEqual({ host: "192.168.22.2", porta: 23 });
+  });
+});
+
+describe("OLT Jacuba: porta_olt, caixa e splitter", () => {
+  it("lê a PON do porta_olt (\"30\" + PON) e ignora as outras OLTs", () => {
+    expect(ponDaPorta("3002", "30")).toBe(2);
+    expect(ponDaPorta(" 30 08 ", "30")).toBe(8);
+    expect(ponDaPorta("1101", "30")).toBeNull(); // OLT Arealva
+    expect(ponDaPorta("3009", "30")).toBeNull(); // não existe PON 9
+    expect(ponDaPorta("30021", "30")).toBeNull();
+    expect(ponDaPorta("", "30")).toBeNull();
+  });
+
+  it("liga o cliente da PON à ONU pelo MAC da sessão PPPoE e lista os que sobram com caixa/splitter", () => {
+    const onu = (n: number, macs: string[], extra: Partial<OnuJacuba> = {}): OnuJacuba => ({
+      pon: 2, onu: n, mac: `80:14:A8:00:00:0${n}`, estado: "online", versao: "", rx: -20, tx: 2, temperatura: 40,
+      voltagem: 3.3, sinal: "bom", macs, pppoe: null, cliente: null, clienteOrigem: null, clienteVistoEm: null, ...extra,
+    });
+    const cli = (login: string, caixa: string, splitter: string, macsSessao: string[] = []): ClienteDaPon => ({
+      login, nome: login.toUpperCase(), bairro: null, ativo: true, bloqueado: false, pon: 2, caixa, splitter, macsSessao, onu: null,
+    });
+    const onus = [
+      onu(1, ["AA:AA:AA:AA:AA:01"]),
+      onu(2, ["BB:BB:BB:BB:BB:02"], {
+        cliente: { login: "bia", nome: "BIA", bairro: null, ativo: true, bloqueado: false },
+        clienteOrigem: "agora",
+        pppoe: "bia",
+      }),
+      onu(3, []),
+    ];
+    const porPon = new Map([[2, [cli("zeca", "90", "02"), cli("ana", "85", "01", ["AA:AA:AA:AA:AA:01"]), cli("bia", "85", "03")]]]);
+    const cadastro = casarPorPorta(onus, porPon);
+
+    expect(onus[0].cliente).toMatchObject({ login: "ana", caixa: "85", splitter: "01" });
+    expect(onus[0].clienteOrigem).toBe("porta");
+    expect(onus[0].pppoe).toBe("ana");
+    expect(onus[1].cliente).toMatchObject({ login: "bia", caixa: "85", splitter: "03" });
+    expect(onus[1].clienteOrigem).toBe("agora");
+    expect(onus[2].cliente).toBeNull();
+    // Ordenado por caixa e splitter; zeca sobrou para comparar à mão.
+    expect(cadastro[2].map((c) => [c.login, c.onu])).toEqual([
+      ["ana", 1],
+      ["bia", 2],
+      ["zeca", null],
+    ]);
   });
 });

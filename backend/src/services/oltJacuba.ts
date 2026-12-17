@@ -35,8 +35,14 @@ export function enderecoOlt(
 const LOGIN = () => process.env.OLT_JACUBA_LOGIN || "admin";
 const SENHA = () => process.env.OLT_JACUBA_PASSWORD || "";
 const PONS = [1, 2, 3, 4, 5, 6, 7, 8];
-const SESSOES = 4;
+/**
+ * Sessões da leitura do sinal. A OLT aceita 5 ao mesmo tempo: uma fica para
+ * reler a lista e outra para quem estiver no terminal.
+ */
+const SESSOES = 3;
 const CACHE_MS = 60_000;
+/** Idade a partir da qual um pedido da lista dispara nova leitura do sinal. */
+const SINAL_MS = 5 * 60_000;
 const ARQUIVO_HISTORICO = path.resolve(
   __dirname,
   "../../storage/olt-jacuba-clientes.json",
@@ -70,6 +76,20 @@ export type ClienteOnu = {
   bairro: string | null;
   ativo: boolean;
   bloqueado: boolean;
+  /** Caixa hermética/CTO e porta do splitter do cadastro, quando o cliente é desta OLT. */
+  caixa?: string | null;
+  splitter?: string | null;
+};
+
+/** Cliente do cadastro com porta_olt desta OLT (prefixo + PON), para comparar com as ONUs da PON. */
+export type ClienteDaPon = ClienteOnu & {
+  pon: number;
+  caixa: string | null;
+  splitter: string | null;
+  /** MACs das sessões PPPoE abertas agora com o login do cliente. */
+  macsSessao: string[];
+  /** ONU onde o cliente foi achado nesta leitura (null: compare pela caixa/splitter). */
+  onu: number | null;
 };
 
 export type OnuJacuba = OnuInfo & {
@@ -85,16 +105,28 @@ export type OnuJacuba = OnuInfo & {
   /**
    * "agora": achado pelo roteador que passa pela ONU nesta leitura (PPPoE ou
    * MAC do roteador no cadastro); "cadastro": o MAC da própria ONU está no
-   * cadastro (vale até com a ONU desligada); "historico": último visto.
+   * cadastro (vale até com a ONU desligada); "porta": cliente com porta_olt
+   * desta PON cuja sessão PPPoE aberta vem de um MAC que passa pela ONU;
+   * "historico": último visto.
    */
-  clienteOrigem: "agora" | "cadastro" | "historico" | null;
+  clienteOrigem: "agora" | "cadastro" | "porta" | "historico" | null;
   clienteVistoEm: string | null;
 };
 
 export type LeituraJacuba = {
   atualizadoEm: string;
-  pons: { pon: number; total: number; online: number }[];
+  pons: { pon: number; total: number; online: number; sinalEm?: string | null }[];
   onus: OnuJacuba[];
+  /** Clientes do cadastro de cada PON (porta_olt), com caixa/splitter e a ONU em que foram achados. */
+  cadastroPorPon?: Record<number, ClienteDaPon[]>;
+  /** Leitura do sinal e da tabela de MAC em segundo plano: a tela consulta de novo enquanto `lendo`. */
+  sinal?: {
+    lendo: boolean;
+    ponsLidas: number;
+    ponsTotal: number;
+    lidoEm: string | null;
+    erro: string | null;
+  };
 };
 
 // ---------------------------------------------------------------- parsers
@@ -324,15 +356,16 @@ const hexSql = (coluna: string) =>
   `UPPER(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(${coluna}), ':', ''), '-', ''), '.', ''), ' ', ''))`;
 
 /**
- * MAC → cliente pelo cadastro do MK-Auth. Compara com os três campos onde o
- * MAC costuma ser digitado: `mac` (roteador), `mac_serial` e `onu_ont` (ONU).
+ * MAC → cliente pelo cadastro do MK-Auth. Compara com os campos onde o MAC
+ * costuma ser digitado: `mac` (roteador), `tags` (onde o resto do sistema
+ * guarda o SN/MAC da ONU, ver ClientAnalytics.ts), `mac_serial` e `onu_ont`.
  * Assim serve tanto para o MAC do roteador quanto para o MAC da própria ONU.
  */
 async function clientesPorMac(macs: string[]): Promise<Map<string, ClienteOnu>> {
   const mapa = new Map<string, ClienteOnu>();
   const hex = [...new Set(macs.map((m) => m.replace(/:/g, "")).filter(Boolean))];
   if (hex.length === 0) return mapa;
-  const colunas = ["mac", "mac_serial", "onu_ont"];
+  const colunas = ["mac", "tags", "mac_serial", "onu_ont"];
   const linhas: any[] = await MkauthSource.query(
     `SELECT login, nome, bairro, cli_ativado, bloqueado,
             ${colunas.map((c) => `${hexSql(c)} AS ${c}_hex`).join(", ")}
@@ -406,6 +439,120 @@ async function clientesPorLogin(logins: string[]): Promise<Map<string, ClienteOn
   return mapa;
 }
 
+// ---------------------------------------------------------------- porta_olt
+
+/**
+ * Prefixo do porta_olt dos clientes desta OLT: no MK-Auth a porta é "30" + PON
+ * com 2 dígitos ("3002" = PON 2). As placas da OLT Arealva são 11 a 15, então
+ * não há confusão. Configurável por OLT_JACUBA_PREFIXO_PORTA.
+ */
+const PREFIXO_PORTA = () => (process.env.OLT_JACUBA_PREFIXO_PORTA || "30").trim();
+
+/** porta_olt → PON desta OLT ("3002" → 2), ou null se for de outra OLT. */
+export function ponDaPorta(portaOlt: string | null | undefined, prefixo = PREFIXO_PORTA()): number | null {
+  const d = String(portaOlt || "").replace(/\D/g, "");
+  if (!prefixo || d.length !== prefixo.length + 2 || !d.startsWith(prefixo)) return null;
+  const pon = Number(d.slice(prefixo.length));
+  return PONS.includes(pon) ? pon : null;
+}
+
+let cadastroCache: { em: number; dados: Promise<Map<number, ClienteDaPon[]>> } | null = null;
+
+/**
+ * Clientes ativos do cadastro com porta_olt desta OLT, por PON, com as sessões
+ * PPPoE abertas de cada um (MAC do roteador). Guardado por 60 s.
+ */
+function cadastroPorPon(): Promise<Map<number, ClienteDaPon[]>> {
+  if (cadastroCache && Date.now() - cadastroCache.em < CACHE_MS) return cadastroCache.dados;
+  const dados = (async () => {
+    const prefixo = PREFIXO_PORTA();
+    const linhas: any[] = await MkauthSource.query(
+      `SELECT login, nome, bairro, cli_ativado, bloqueado, porta_olt, caixa_herm, porta_splitter
+         FROM sis_cliente
+        WHERE cli_ativado = 's' AND REPLACE(TRIM(porta_olt), ' ', '') LIKE ?`,
+      [`${prefixo}%`],
+    );
+    const clientes: ClienteDaPon[] = [];
+    for (const l of linhas) {
+      const pon = ponDaPorta(l.porta_olt, prefixo);
+      if (!pon) continue;
+      clientes.push({
+        login: l.login,
+        nome: l.nome,
+        bairro: l.bairro || null,
+        ativo: true,
+        bloqueado: l.bloqueado === "sim",
+        pon,
+        caixa: String(l.caixa_herm || "").trim() || null,
+        splitter: String(l.porta_splitter || "").trim() || null,
+        macsSessao: [],
+        onu: null,
+      });
+    }
+    const sessoes: any[] = clientes.length
+      ? await MkauthSource.query(
+          `SELECT username, callingstationid FROM radacct
+            WHERE acctstoptime IS NULL AND username IN (?)`,
+          [clientes.map((c) => c.login)],
+        )
+      : [];
+    const macsPorLogin = new Map<string, string[]>();
+    for (const sessao of sessoes) {
+      const mac = normalizarMac(sessao.callingstationid);
+      if (mac) macsPorLogin.set(sessao.username, [...(macsPorLogin.get(sessao.username) || []), mac]);
+    }
+    const porPon = new Map<number, ClienteDaPon[]>();
+    for (const c of clientes) {
+      c.macsSessao = macsPorLogin.get(c.login) || [];
+      porPon.set(c.pon, [...(porPon.get(c.pon) || []), c]);
+    }
+    return porPon;
+  })();
+  cadastroCache = { em: Date.now(), dados };
+  dados.catch(() => (cadastroCache = null));
+  return dados;
+}
+
+/**
+ * Compara as ONUs de cada PON com os clientes do cadastro dessa PON: o
+ * cliente cuja sessão PPPoE aberta vem de um MAC aprendido na ONU é dela.
+ * Dá caixa/splitter aos clientes achados e devolve, por PON, a lista do
+ * cadastro com a ONU de cada um (null = comparar pela caixa/splitter).
+ * Muda `onus` no lugar. Separado para teste.
+ */
+export function casarPorPorta(
+  onus: OnuJacuba[],
+  porPon: Map<number, ClienteDaPon[]>,
+): Record<number, ClienteDaPon[]> {
+  const resultado: Record<number, ClienteDaPon[]> = {};
+  for (const [pon, lista] of porPon) {
+    const copia = lista.map((c) => ({ ...c, onu: null as number | null }));
+    const porLogin = new Map(copia.map((c) => [c.login, c]));
+    const daPon = onus.filter((o) => o.pon === pon);
+    for (const o of daPon) {
+      if (!o.cliente || o.clienteOrigem === "historico") {
+        const achado = copia.find((c) => c.macsSessao.some((m) => o.macs.includes(m)));
+        if (achado) {
+          o.cliente = { ...achado };
+          o.pppoe = o.pppoe || achado.login;
+          o.clienteOrigem = "porta";
+          o.clienteVistoEm = null;
+        }
+      }
+      const c = o.cliente ? porLogin.get(o.cliente.login) : undefined;
+      if (c && o.cliente) {
+        o.cliente = { ...o.cliente, caixa: c.caixa, splitter: c.splitter };
+        if (o.clienteOrigem !== "historico" || c.onu === null) c.onu = o.onu;
+      }
+    }
+    const num = (v: string | null) => Number(String(v || "").replace(/\D/g, "")) || 0;
+    resultado[pon] = copia.sort(
+      (a, b) => num(a.caixa) - num(b.caixa) || num(a.splitter) - num(b.splitter) || a.nome.localeCompare(b.nome),
+    );
+  }
+  return resultado;
+}
+
 // ---------------------------------------------------------------- leitura
 
 /** Junta o que veio da OLT com o MK-Auth e o histórico. Separado para teste. */
@@ -435,6 +582,7 @@ export async function montarLeitura(
     aprendidos.map((m) => pppoeDoMac.get(m)).find(Boolean) || null;
   const porLoginPppoe = await deps.clientesPorLogin([...new Set(pppoeDoMac.values())]);
   const historico = deps.lerHistorico();
+  let mudouHistorico = false;
 
   const onus: OnuJacuba[] = info.map((o) => {
     const k = chave(o.pon, o.onu);
@@ -450,7 +598,13 @@ export async function montarLeitura(
       null;
     const pelaOnu = peloRoteador ? null : porMac.get(o.mac) || null;
     const cliente = peloRoteador || pelaOnu;
-    if (peloRoteador) historico[chaveHistorico(o)] = { login: peloRoteador.login, vistoEm: agora };
+    // A tela consulta a cada 8 s enquanto lê o sinal: só regrava o histórico
+    // quando o cliente muda ou a última visita tem mais de 1 min.
+    const h = historico[chaveHistorico(o)];
+    if (peloRoteador && (h?.login !== peloRoteador.login || Date.parse(agora) - Date.parse(h.vistoEm) > CACHE_MS)) {
+      historico[chaveHistorico(o)] = { login: peloRoteador.login, vistoEm: agora };
+      mudouHistorico = true;
+    }
     return {
       ...o,
       rx: op?.rx ?? null,
@@ -479,7 +633,7 @@ export async function montarLeitura(
     o.clienteOrigem = "historico";
     o.clienteVistoEm = h.vistoEm;
   }
-  deps.gravarHistorico(historico);
+  if (mudouHistorico) deps.gravarHistorico(historico);
 
   const pons = [...new Set(info.map((o) => o.pon))].sort((a, b) => a - b).map((pon) => {
     const daPon = info.filter((o) => o.pon === pon);
@@ -489,78 +643,152 @@ export async function montarLeitura(
   return { atualizadoEm: agora, pons, onus };
 }
 
-type LeituraPon = { info: OnuInfo[]; optica: OnuOptica[]; macs: MacAprendido[] };
+/**
+ * A lista (`show olt N all-onu-info`, ~0,4 s por PON) volta sozinha, em
+ * poucos segundos. A parte lenta (por PON: ~5 s a ótica e ~9 s a tabela de
+ * MAC, que dá o cliente) é lida em segundo plano, em SESSOES sessões
+ * paralelas, e vai aparecendo na tela. A PON aberta na tela passa para a
+ * frente da fila. Se uma sessão cair, a PON volta para a fila.
+ */
 
-async function lerPon(sessao: SessaoEpon, pon: number): Promise<LeituraPon> {
-  const info = parseOnuInfo(await sessao.exec(`show olt ${pon} all-onu-info`));
-  if (!info.some((o) => o.estado === "online")) return { info, optica: [], macs: [] };
-  const optica = parseOptica(await sessao.exec(`show olt ${pon} optical-online-onu`));
-  const macs = parseTabelaMac(await sessao.exec(`show olt ${pon} mac-address-table`), pon);
-  return { info, optica, macs };
+let lista: { em: number; info: OnuInfo[] } | null = null;
+let listaEmAndamento: Promise<OnuInfo[]> | null = null;
+/** Ótica e tabela de MAC de cada PON já lida. */
+const lidasPorPon = new Map<number, { em: number; optica: OnuOptica[]; macs: MacAprendido[] }>();
+let varredura: { fila: number[]; ponsTotal: number; ponsLidas: number } | null = null;
+let ultimaVarredura: { fim: number; erro: string | null } | null = null;
+
+/** Abre uma sessão, roda `fazer` e fecha. */
+async function comSessao<T>(fazer: (s: SessaoEpon) => Promise<T>): Promise<T> {
+  const sessao = new SessaoEpon();
+  try {
+    await sessao.abrir();
+    return await fazer(sessao);
+  } finally {
+    sessao.fechar();
+  }
+}
+
+function lerLista(): Promise<OnuInfo[]> {
+  if (!listaEmAndamento) {
+    listaEmAndamento = comSessao(async (sessao) => {
+      const info: OnuInfo[] = [];
+      for (const pon of PONS) info.push(...parseOnuInfo(await sessao.exec(`show olt ${pon} all-onu-info`)));
+      return info;
+    })
+      .then((info) => {
+        lista = { em: Date.now(), info };
+        return info;
+      })
+      .finally(() => (listaEmAndamento = null));
+  }
+  return listaEmAndamento;
+}
+
+/** Lista de ONUs. Com mais de 60 s devolve a que tem e relê por trás; só `forcar` espera. */
+async function onusDaOlt(forcar: boolean): Promise<OnuInfo[]> {
+  if (!forcar && lista) {
+    if (Date.now() - lista.em > CACHE_MS && !listaEmAndamento)
+      lerLista().catch((e) => console.error("OLT Jacuba: lista:", e?.message || e));
+    return lista.info;
+  }
+  return lerLista();
+}
+
+function iniciarVarredura(info: OnuInfo[], primeira?: number) {
+  if (varredura) return;
+  const fila = [...new Set(info.filter((o) => o.estado === "online").map((o) => o.pon))].sort((a, b) => a - b);
+  if (primeira && fila.includes(primeira)) fila.splice(fila.indexOf(primeira), 1), fila.unshift(primeira);
+  const atual = { fila, ponsTotal: fila.length, ponsLidas: 0 };
+  varredura = atual;
+  let ultimoErro: Error | null = null;
+
+  const trabalhador = () =>
+    comSessao(async (sessao) => {
+      for (let pon = atual.fila.shift(); pon !== undefined; pon = atual.fila.shift()) {
+        try {
+          const optica = parseOptica(await sessao.exec(`show olt ${pon} optical-online-onu`));
+          const macs = parseTabelaMac(await sessao.exec(`show olt ${pon} mac-address-table`), pon);
+          lidasPorPon.set(pon, { em: Date.now(), optica, macs });
+        } catch (e) {
+          atual.fila.unshift(pon);
+          throw e;
+        }
+        atual.ponsLidas++;
+      }
+    }).catch((e) => (ultimoErro = e));
+
+  Promise.all(Array.from({ length: Math.min(SESSOES, fila.length) }, trabalhador))
+    .then(async () => {
+      // Sobrou PON (sessões caíram): termina numa sessão só.
+      if (atual.fila.length > 0 && atual.ponsLidas > 0) await trabalhador();
+      if (atual.fila.length > 0) throw ultimoErro || new Error("Não leu todas as PONs da OLT Jacuba.");
+      ultimaVarredura = { fim: Date.now(), erro: null };
+    })
+    .catch((e: any) => {
+      console.error("OLT Jacuba: leitura do sinal:", e?.message || e);
+      ultimaVarredura = { fim: Date.now(), erro: e?.message || "Falha ao ler o sinal." };
+    })
+    .finally(() => (varredura = null));
 }
 
 /**
- * A OLT é lenta (por PON: ~5 s a ótica e ~9 s a tabela de MAC); numa sessão só
- * a leitura inteira passava de 90 s e estourava o tempo da tela. Lê as PONs em
- * paralelo, em até SESSOES sessões Telnet (a OLT aceita 5 ao mesmo tempo:
- * deixamos uma livre para quem estiver no terminal). Se uma sessão cair, a PON
- * volta para a fila e outra sessão lê.
+ * Lista todas as ONUs com o sinal e o cliente das PONs já lidas. Dispara a
+ * leitura do sinal se a última tiver mais de 5 min (ou com `forcar`); a PON
+ * `prioridade` (a aberta na tela) é lida primeiro.
  */
-async function lerDaOlt(): Promise<LeituraJacuba> {
-  const fila = [...PONS];
-  const lidas = new Map<number, LeituraPon>();
-  let ultimoErro: Error | null = null;
-
-  async function trabalhador() {
-    const sessao = new SessaoEpon();
-    try {
-      await sessao.abrir();
-      for (let pon = fila.shift(); pon !== undefined; pon = fila.shift()) {
-        try {
-          lidas.set(pon, await lerPon(sessao, pon));
-        } catch (e) {
-          fila.push(pon);
-          throw e;
-        }
-      }
-    } catch (e: any) {
-      ultimoErro = e;
-    } finally {
-      sessao.fechar();
+export async function lerOltJacuba(forcar = false, prioridade?: number): Promise<LeituraJacuba> {
+  const info = await onusDaOlt(forcar);
+  const prio = prioridade && PONS.includes(prioridade) ? prioridade : undefined;
+  if (!varredura && (forcar || !ultimaVarredura || Date.now() - ultimaVarredura.fim > SINAL_MS)) {
+    iniciarVarredura(info, prio);
+  } else if (prio) {
+    const lida = lidasPorPon.get(prio);
+    if (varredura) {
+      const i = varredura.fila.indexOf(prio);
+      if (i > 0) varredura.fila.unshift(...varredura.fila.splice(i, 1));
+    } else if (!lida || Date.now() - lida.em > SINAL_MS) {
+      iniciarVarredura(info, prio);
     }
   }
 
-  await Promise.all(Array.from({ length: SESSOES }, trabalhador));
-  // Sobrou PON (sessões caíram): termina numa sessão só.
-  if (fila.length > 0 && lidas.size > 0) await trabalhador();
-  if (fila.length > 0) throw ultimoErro || new Error("Não leu todas as PONs da OLT Jacuba.");
-
-  const ordenadas = [...lidas.keys()].sort((a, b) => a - b).map((p) => lidas.get(p)!);
-  return await montarLeitura(
-    ordenadas.flatMap((l) => l.info),
-    ordenadas.flatMap((l) => l.optica),
-    ordenadas.flatMap((l) => l.macs),
-  );
-}
-
-let cache: LeituraJacuba | null = null;
-let cacheEm = 0;
-let emAndamento: Promise<LeituraJacuba> | null = null;
-
-/**
- * Lê a OLT inteira (todas as PONs com ONU). Guarda por 60 s e não abre duas
- * sessões ao mesmo tempo: quem chegar durante uma leitura espera a mesma.
- */
-export async function lerOltJacuba(forcar = false): Promise<LeituraJacuba> {
-  if (!forcar && cache && Date.now() - cacheEm < CACHE_MS) return cache;
-  if (!emAndamento) {
-    emAndamento = lerDaOlt()
-      .then((r) => {
-        cache = r;
-        cacheEm = Date.now();
-        return r;
-      })
-      .finally(() => (emAndamento = null));
+  const lidas = [...lidasPorPon.values()];
+  const [leitura, porPon] = await Promise.all([
+    montarLeitura(
+    info,
+    // ONU que caiu depois da última leitura não mostra o sinal velho.
+    lidas.flatMap((l) => l.optica).filter((op) => info.some((o) => o.pon === op.pon && o.onu === op.onu && o.estado === "online")),
+    lidas.flatMap((l) => l.macs),
+    ),
+    cadastroPorPon(),
+  ]);
+  const cadastro = casarPorPorta(leitura.onus, porPon);
+  // Cliente achado pela porta também entra no histórico (ONU desligada mostra o último visto).
+  const achadosPorPorta = leitura.onus.filter((o) => o.clienteOrigem === "porta" && o.cliente);
+  if (achadosPorPorta.length) {
+    const historico = lerHistorico();
+    let mudou = false;
+    for (const o of achadosPorPorta) {
+      const h = historico[chaveHistorico(o)];
+      if (h?.login !== o.cliente!.login || Date.now() - Date.parse(h.vistoEm) > CACHE_MS) {
+        historico[chaveHistorico(o)] = { login: o.cliente!.login, vistoEm: new Date().toISOString() };
+        mudou = true;
+      }
+    }
+    if (mudou) gravarHistorico(historico);
   }
-  return emAndamento;
+  const iso = (n: number | undefined) => (n ? new Date(n).toISOString() : null);
+  return {
+    ...leitura,
+    atualizadoEm: new Date(lista?.em || Date.now()).toISOString(),
+    pons: leitura.pons.map((p) => ({ ...p, sinalEm: iso(lidasPorPon.get(p.pon)?.em) })),
+    cadastroPorPon: cadastro,
+    sinal: {
+      lendo: !!varredura,
+      ponsLidas: varredura?.ponsLidas ?? 0,
+      ponsTotal: varredura?.ponsTotal ?? 0,
+      lidoEm: iso(ultimaVarredura?.fim),
+      erro: varredura ? null : ultimaVarredura?.erro ?? null,
+    },
+  };
 }
