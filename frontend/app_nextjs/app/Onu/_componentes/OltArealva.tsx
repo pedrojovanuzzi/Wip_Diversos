@@ -27,7 +27,7 @@ type OnuArealva = {
   macs: string[];
   pppoe: string | null;
   cliente: Cliente | null;
-  clienteOrigem: "agora" | "cadastro" | "historico" | null;
+  clienteOrigem: "agora" | "cadastro" | "porta" | "historico" | null;
   clienteVistoEm: string | null;
 };
 
@@ -390,7 +390,9 @@ export function OltArealva({ token }: { token?: string }) {
                               {o.pppoe ? `PPPoE ${o.pppoe}` : `roteador ${o.macs[0]}`}
                             </span>
                           ) : (
-                            <span title="Login no MK-Auth">{o.cliente.login}</span>
+                            <span className="font-mono" title="Login (usuário PPPoE) no MK-Auth">
+                              PPPoE {o.cliente.login}
+                            </span>
                           )}
                           {o.cliente.bloqueado && (
                             <span className="ml-2 rounded bg-red-900/50 px-1.5 text-red-300">
@@ -408,6 +410,14 @@ export function OltArealva({ token }: { token?: string }) {
                               title="O SN desta ONU está no cadastro do cliente (mac_serial, onu_ont ou mac)."
                             >
                               SN no cadastro
+                            </span>
+                          )}
+                          {o.clienteOrigem === "porta" && (
+                            <span
+                              className="ml-2 rounded bg-violet-900/40 px-1.5 text-violet-300"
+                              title="Slot/PON/ONU está no campo Porta OLT do cadastro do cliente."
+                            >
+                              porta no cadastro
                             </span>
                           )}
                           {o.clienteOrigem === "historico" && (
@@ -478,8 +488,8 @@ export function OltArealva({ token }: { token?: string }) {
       <p className="text-xs text-gray-500">
         Sinal (RX da ONU): <span className="text-emerald-400">bom</span> acima de -25 dBm ·{" "}
         <span className="text-amber-400">atenção</span> de -25 a -27 ·{" "}
-        <span className="text-red-400">crítico</span> abaixo de -27. O cliente vem do SN da ONU no
-        cadastro do MK-Auth ou, ao identificar os clientes de uma PON, da sessão PPPoE aberta (ponto
+        <span className="text-red-400">crítico</span> abaixo de -27. O cliente vem do SN da ONU ou
+        do slot/PON/ONU no campo Porta OLT do cadastro do MK-Auth ou, ao identificar os clientes de uma PON, da sessão PPPoE aberta (ponto
         verde) com o IP da WAN da ONU ou com o MAC do roteador atrás dela, se estiver em bridge. No
         slot 14 (placa EPON) só pelo cadastro. Só leitura: nada é alterado na OLT.
       </p>

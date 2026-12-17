@@ -26,7 +26,9 @@ import MkauthSource from "../database/MkauthSource";
  * (`show mac_list ... port 1`, ~0,2 s; a placa EPON não responde a esse
  * comando). O IP da WAN PPPoE (framedipaddress) ou o MAC do roteador
  * (callingstationid) dá o usuário pela sessão aberta no radacct; o MAC do
- * roteador também vale no campo mac do cadastro. O último cliente visto em cada ONU fica em
+ * roteador também vale no campo mac do cadastro. Sem nada disso, vale o número
+ * da ONU no campo porta_olt do cadastro (slot e PON com 2 dígitos cada e a ONU
+ * em seguida, ex. "131405" = 13/14/5; ver parsePortaOlt). O último cliente visto em cada ONU fica em
  * storage/olt-arealva-clientes.json, para quando a ONU estiver desligada.
  *
  * Só manda `cd onu`, `cd card`, `cd ..` e `show ...`: qualquer outro comando é
@@ -98,9 +100,10 @@ export type OnuArealva = OnuAutorizada & {
   /**
    * "agora": sessão PPPoE aberta com o IP da WAN da ONU ou com o MAC do
    * roteador atrás dela, ou esse MAC no cadastro; "cadastro": SN da ONU no
-   * cadastro; "historico": último cliente visto nesta ONU.
+   * cadastro; "porta": slot/PON/ONU no porta_olt do cadastro; "historico":
+   * último cliente visto nesta ONU.
    */
-  clienteOrigem: "agora" | "cadastro" | "historico" | null;
+  clienteOrigem: "agora" | "cadastro" | "porta" | "historico" | null;
   clienteVistoEm: string | null;
 };
 
@@ -201,6 +204,29 @@ export function parseMacList(texto: string): string[] {
     if (m) macs.push(normalizarMac(m[1]));
   }
   return [...new Set(macs)];
+}
+
+/**
+ * porta_olt do MK-Auth → slot/PON/ONU. O começo é slot e PON com 2 dígitos
+ * cada (é o que Whatsapp.ts e ClientAnalytics.ts usam) e o resto é a ONU:
+ * "131405", "1314005" e "1314 5" dão 13/14/5. Com separador ("13/14/5",
+ * "13-14-05") vale cada número. Sem ONU, null.
+ */
+export function parsePortaOlt(valor: string | null | undefined): string | null {
+  const texto = String(valor || "").trim();
+  const partes = texto.split(/[^0-9]+/).filter(Boolean);
+  let slot: number, pon: number, onu: number;
+  if (partes.length >= 3) {
+    [slot, pon, onu] = partes.slice(0, 3).map(Number);
+  } else {
+    const d = partes.join("");
+    if (d.length < 5) return null;
+    slot = Number(d.slice(0, 2));
+    pon = Number(d.slice(2, 4));
+    onu = Number(d.slice(4));
+  }
+  if (!slot || !pon || !onu || onu > 256) return null;
+  return `${slot}/${pon}/${onu}`;
 }
 
 /** Mesmas faixas da OLT Jacuba (sensibilidade da ONU por volta de -27 dBm). */
@@ -456,6 +482,26 @@ async function pppoePorIp(ips: string[]): Promise<Map<string, string>> {
   return mapa;
 }
 
+/**
+ * "slot/pon/onu" → cliente pelo porta_olt do cadastro. Lê todos os porta_olt
+ * preenchidos (uns poucos milhares) e casa em código, porque o formato varia.
+ */
+async function clientesPorPorta(): Promise<Map<string, ClienteOnu>> {
+  const mapa = new Map<string, ClienteOnu>();
+  const linhas: any[] = await MkauthSource.query(
+    `SELECT login, nome, bairro, cli_ativado, bloqueado, porta_olt
+       FROM sis_cliente
+      WHERE porta_olt IS NOT NULL AND TRIM(porta_olt) <> ''
+      ORDER BY cli_ativado = 's', id`,
+  );
+  // Ativos (e os mais novos) por último: numa porta reaproveitada, fica o cliente atual.
+  for (const l of linhas) {
+    const k = parsePortaOlt(l.porta_olt);
+    if (k) mapa.set(k, paraCliente(l));
+  }
+  return mapa;
+}
+
 /** MAC do roteador → usuário PPPoE das sessões abertas (callingstationid, em qualquer grafia). */
 async function pppoePorMac(macs: string[]): Promise<Map<string, string>> {
   const mapa = new Map<string, string>();
@@ -497,18 +543,20 @@ async function clientesPorLogin(logins: string[]): Promise<Map<string, ClienteOn
 
 export type Deps = {
   clientesPorSn: typeof clientesPorSn;
+  clientesPorPorta: typeof clientesPorPorta;
   clientesPorLogin: typeof clientesPorLogin;
   lerHistorico: typeof lerHistorico;
   gravarHistorico: typeof gravarHistorico;
 };
 
-const DEPS: Deps = { clientesPorSn, clientesPorLogin, lerHistorico, gravarHistorico };
+const DEPS: Deps = { clientesPorSn, clientesPorPorta, clientesPorLogin, lerHistorico, gravarHistorico };
 
 const chaveOnu = (o: { slot: number; pon: number; onu: number }) => `${o.slot}/${o.pon}/${o.onu}`;
 
 /**
  * Junta a lista da OLT com o RX, a WAN já lida, o MK-Auth e o histórico.
- * Ordem do cliente: sessão PPPoE aberta agora > SN no cadastro > último visto.
+ * Ordem do cliente: sessão PPPoE aberta agora > SN no cadastro > porta_olt no
+ * cadastro > último visto.
  * Separado para teste.
  */
 export async function montarOnus(
@@ -519,7 +567,10 @@ export async function montarOnus(
 ): Promise<OnuArealva[]> {
   // SNs das ONUs e MACs dos roteadores atrás delas, numa consulta só.
   const macsRoteador = [...wans.values()].flatMap((w) => w.macs);
-  const porSn = await deps.clientesPorSn([...autorizadas.map((o) => o.sn), ...macsRoteador]);
+  const [porSn, porPorta] = await Promise.all([
+    deps.clientesPorSn([...autorizadas.map((o) => o.sn), ...macsRoteador]),
+    deps.clientesPorPorta(),
+  ]);
   const pppoes = autorizadas.map((o) => wans.get(chaveOnu(o))?.pppoe).filter(Boolean) as string[];
   const porPppoe = await deps.clientesPorLogin(pppoes);
   /** Cliente achado pelo que passa pela ONU agora: sessão PPPoE ou MAC do roteador no cadastro. */
@@ -528,7 +579,10 @@ export async function montarOnus(
     w?.macs.map((m) => porSn.get(chaveSn(m))).find(Boolean);
   const historico = deps.lerHistorico();
   const faltam = autorizadas
-    .filter((o) => !porSn.get(chaveSn(o.sn)) && !peloTrafego(wans.get(chaveOnu(o))))
+    .filter(
+      (o) =>
+        !porSn.get(chaveSn(o.sn)) && !porPorta.get(chaveOnu(o)) && !peloTrafego(wans.get(chaveOnu(o))),
+    )
     .map((o) => historico[chaveHistorico(o)]?.login)
     .filter(Boolean) as string[];
   const porLoginHist = await deps.clientesPorLogin(faltam);
@@ -539,8 +593,9 @@ export async function montarOnus(
     const w = wans.get(k);
     const agora = peloTrafego(w);
     const cadastro = agora ? undefined : porSn.get(chaveSn(o.sn));
+    const porta = agora || cadastro ? undefined : porPorta.get(k);
     const h = historico[chaveHistorico(o)];
-    const hist = agora || cadastro || !h ? undefined : porLoginHist.get(h.login);
+    const hist = agora || cadastro || porta || !h ? undefined : porLoginHist.get(h.login);
     if (agora && w && h?.vistoEm !== w.lidoEm) {
       historico[chaveHistorico(o)] = { login: agora.login, vistoEm: w.lidoEm };
       mudouHistorico = true;
@@ -553,8 +608,8 @@ export async function montarOnus(
       ip: w?.ip ?? null,
       macs: w?.macs ?? [],
       pppoe: w?.pppoe ?? null,
-      cliente: agora || cadastro || hist || null,
-      clienteOrigem: agora ? "agora" : cadastro ? "cadastro" : hist ? "historico" : null,
+      cliente: agora || cadastro || porta || hist || null,
+      clienteOrigem: agora ? "agora" : cadastro ? "cadastro" : porta ? "porta" : hist ? "historico" : null,
       clienteVistoEm: agora ? w!.lidoEm : hist ? h.vistoEm : null,
     };
   });

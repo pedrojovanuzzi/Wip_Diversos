@@ -7,6 +7,7 @@ import {
   montarOnus,
   parseAutorizacao,
   parseMacList,
+  parsePortaOlt,
   parseOpticaOnu,
   parseOpticaPon,
   parseWanIps,
@@ -95,6 +96,17 @@ Admin\\onu# `;
     expect(parseMacList("[ ERR -21 ] linecard no return!\r\nCommand executes failed.")).toEqual([]);
   });
 
+  it("lê slot/PON/ONU do porta_olt do cadastro", () => {
+    expect(parsePortaOlt("131405")).toBe("13/14/5");
+    expect(parsePortaOlt("1314005")).toBe("13/14/5");
+    expect(parsePortaOlt("110112")).toBe("11/1/12");
+    expect(parsePortaOlt("13/14/5")).toBe("13/14/5");
+    expect(parsePortaOlt(" 13-14-05 ")).toBe("13/14/5");
+    expect(parsePortaOlt("1314")).toBeNull(); // só slot e PON
+    expect(parsePortaOlt("")).toBeNull();
+    expect(parsePortaOlt(null)).toBeNull();
+  });
+
   it("compara SN e MAC sem separadores", () => {
     expect(chaveSn("FHTTfe02b1b2")).toBe("FHTTFE02B1B2");
     expect(chaveSn("e0:67:b3:81:36:e0")).toBe(chaveSn("e067b38136e0"));
@@ -142,7 +154,7 @@ describe("OLT Arealva: montarOnus", () => {
   it("PPPoE aberto > SN no cadastro > histórico, com RX e histórico gravado", async () => {
     let gravado: any = null;
     const onus = await montarOnus(
-      [onu(1, "SN1"), onu(2, "SN2"), onu(3, "SN3", "dn"), onu(4, "SN4"), onu(5, "SN5")],
+      [onu(1, "SN1"), onu(2, "SN2"), onu(3, "SN3", "dn"), onu(4, "SN4"), onu(5, "SN5"), onu(6, "SN6")],
       new Map([["11/1/1", -20], ["11/1/2", -28], ["11/1/4", -26]]),
       new Map([
         ["11/1/1", { ip: "100.64.0.1", macs: [], pppoe: "joao", lidoEm }],
@@ -152,6 +164,9 @@ describe("OLT Arealva: montarOnus", () => {
       {
         clientesPorSn: async () =>
           new Map([["SN1", cli("antigo")], ["SN2", cli("maria")], ["BC0F9AC27783", cli("ana")]]),
+        // A porta 11/1/1 perde para o PPPoE e a 11/1/2 para o SN; a 11/1/6 vale.
+        clientesPorPorta: async () =>
+          new Map([["11/1/1", cli("x")], ["11/1/2", cli("y")], ["11/1/6", cli("bia")]]),
         clientesPorLogin: async (l) => new Map(l.map((x) => [x, cli(x)])),
         lerHistorico: () => ({ "11/1/3|SN3": { login: "pedro", vistoEm: "2026-12-01T00:00:00.000Z" } }),
         gravarHistorico: (h) => (gravado = h),
@@ -163,6 +178,7 @@ describe("OLT Arealva: montarOnus", () => {
       ["pedro", "historico", null, null],
       [null, null, -26, "atencao"],
       ["ana", "agora", null, null],
+      ["bia", "porta", null, null],
     ]);
     expect(onus[0].pppoe).toBe("joao");
     expect(onus[4].macs).toEqual(["BC:0F:9A:C2:77:83"]);
