@@ -515,9 +515,10 @@ function cadastroPorPon(): Promise<Map<number, ClienteDaPon[]>> {
 
 /**
  * Compara as ONUs com os clientes do cadastro desta OLT (Porta OLT "30" + PON):
- * o cliente cuja sessão PPPoE aberta vem de um MAC aprendido na ONU é dela,
- * mesmo que o cadastro diga outra PON (aí `ponCadastro` fica diferente da PON
- * da ONU e a tela avisa). Dá CTO/splitter a todo cliente achado e devolve, por
+ * o cliente da PON cuja sessão PPPoE aberta vem de um MAC aprendido na ONU é
+ * dela. Vale só o cadastro: cliente cuja Porta OLT diz outra PON não fica numa
+ * ONU desta (nem pelo PPPoE de agora nem pelo histórico); sem Porta OLT desta
+ * OLT, fica como veio. Dá CTO/splitter a todo cliente achado e devolve, por
  * PON do cadastro, a lista com a ONU de cada um ("pon/onu"; null = comparar
  * pela caixa/splitter). Muda `onus` no lugar. Separado para teste.
  */
@@ -530,11 +531,20 @@ export function casarPorPorta(
   const todos = [...copias.values()].flat();
   const porLogin = new Map(todos.map((c) => [c.login, c]));
   const porMacSessao = new Map<string, ClienteDaPon>();
-  for (const c of todos) for (const m of c.macsSessao) porMacSessao.set(m, c);
+  for (const c of todos) for (const m of c.macsSessao) porMacSessao.set(`${c.pon}|${m}`, c);
 
   for (const o of onus) {
+    if (o.cliente) {
+      const ponCadastro = porLogin.get(o.cliente.login)?.pon ?? o.cliente.ponCadastro;
+      if (ponCadastro != null && ponCadastro !== o.pon) {
+        o.cliente = null;
+        o.pppoe = null;
+        o.clienteOrigem = null;
+        o.clienteVistoEm = null;
+      }
+    }
     if (!o.cliente || o.clienteOrigem === "historico") {
-      const achado = o.macs.map((m) => porMacSessao.get(m)).find(Boolean);
+      const achado = o.macs.map((m) => porMacSessao.get(`${o.pon}|${m}`)).find(Boolean);
       if (achado) {
         const { pon: _pon, macsSessao: _m, onu: _o, ...cliente } = achado;
         o.cliente = cliente;

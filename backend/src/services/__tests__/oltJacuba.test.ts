@@ -202,10 +202,12 @@ describe("OLT Jacuba: porta_olt, caixa e splitter", () => {
         clienteOrigem: "agora",
         pppoe: "isilda",
       }),
+      // MAC da sessão de um cliente da PON 4 aprendido numa ONU da PON 2.
+      onu(5, ["DD:DD:DD:DD:DD:05"]),
     ];
     const porPon = new Map([
       [2, [cli("zeca", "90", "02"), cli("ana", "85", "01", ["AA:AA:AA:AA:AA:01"]), cli("bia", "85", "03")]],
-      [4, [cli("isilda", "87", "11", ["CC:CC:CC:CC:CC:04"], 4)]],
+      [4, [cli("isilda", "87", "11", ["CC:CC:CC:CC:CC:04"], 4), cli("davi", "87", "12", ["DD:DD:DD:DD:DD:05"], 4)]],
     ]);
     const cadastro = casarPorPorta(onus, porPon);
 
@@ -215,13 +217,19 @@ describe("OLT Jacuba: porta_olt, caixa e splitter", () => {
     expect(onus[1].cliente).toMatchObject({ login: "bia", caixa: "85", splitter: "03" });
     expect(onus[1].clienteOrigem).toBe("agora");
     expect(onus[2].cliente).toBeNull();
-    expect(onus[3].cliente).toMatchObject({ login: "isilda", caixa: "87", splitter: "11", ponCadastro: 4 });
+    // Vale só o cadastro: quem é da PON 4 não fica numa ONU da PON 2.
+    expect(onus[3].cliente).toBeNull();
+    expect(onus[3].pppoe).toBeNull();
+    expect(onus[4].cliente).toBeNull();
     // Ordenado por caixa e splitter; zeca sobrou para comparar à mão.
     expect(cadastro[2].map((c) => [c.login, c.onu])).toEqual([
       ["ana", "2/1"],
       ["bia", "2/2"],
       ["zeca", null],
     ]);
-    expect(cadastro[4].map((c) => [c.login, c.onu])).toEqual([["isilda", "2/4"]]);
+    expect(cadastro[4].map((c) => [c.login, c.onu])).toEqual([
+      ["isilda", null],
+      ["davi", null],
+    ]);
   });
 });
