@@ -76,9 +76,11 @@ export type ClienteOnu = {
   bairro: string | null;
   ativo: boolean;
   bloqueado: boolean;
-  /** Caixa hermética/CTO e porta do splitter do cadastro, quando o cliente é desta OLT. */
+  /** Caixa hermética/CTO e porta do splitter do cadastro. */
   caixa?: string | null;
   splitter?: string | null;
+  /** PON da Porta OLT do cadastro ("3004" → 4); null se for de outra OLT ou vazia. */
+  ponCadastro?: number | null;
 };
 
 /** Cliente do cadastro com porta_olt desta OLT (prefixo + PON), para comparar com as ONUs da PON. */
@@ -88,8 +90,8 @@ export type ClienteDaPon = ClienteOnu & {
   splitter: string | null;
   /** MACs das sessões PPPoE abertas agora com o login do cliente. */
   macsSessao: string[];
-  /** ONU onde o cliente foi achado nesta leitura (null: compare pela caixa/splitter). */
-  onu: number | null;
+  /** ONU onde o cliente foi achado nesta leitura, "pon/onu" (pode ser de outra PON); null: compare pela caixa/splitter. */
+  onu: string | null;
 };
 
 export type OnuJacuba = OnuInfo & {
@@ -351,6 +353,22 @@ const chaveHistorico = (o: OnuInfo) => `${o.pon}/${o.onu}|${o.mac}`;
 
 // ---------------------------------------------------------------- MK-Auth
 
+/** Campos do cliente lidos do sis_cliente (com CTO, splitter e a PON da Porta OLT). */
+const CAMPOS_CLIENTE = "login, nome, bairro, cli_ativado, bloqueado, porta_olt, caixa_herm, porta_splitter";
+
+function paraCliente(l: any): ClienteOnu {
+  return {
+    login: l.login,
+    nome: l.nome,
+    bairro: l.bairro || null,
+    ativo: l.cli_ativado === "s",
+    bloqueado: l.bloqueado === "sim",
+    caixa: String(l.caixa_herm || "").trim() || null,
+    splitter: String(l.porta_splitter || "").trim() || null,
+    ponCadastro: ponDaPorta(l.porta_olt),
+  };
+}
+
 /** Tira separadores e espaços do MAC no SQL, para comparar só os 12 dígitos. */
 const hexSql = (coluna: string) =>
   `UPPER(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(${coluna}), ':', ''), '-', ''), '.', ''), ' ', ''))`;
@@ -367,7 +385,7 @@ async function clientesPorMac(macs: string[]): Promise<Map<string, ClienteOnu>> 
   if (hex.length === 0) return mapa;
   const colunas = ["mac", "tags", "mac_serial", "onu_ont"];
   const linhas: any[] = await MkauthSource.query(
-    `SELECT login, nome, bairro, cli_ativado, bloqueado,
+    `SELECT ${CAMPOS_CLIENTE},
             ${colunas.map((c) => `${hexSql(c)} AS ${c}_hex`).join(", ")}
        FROM sis_cliente
       WHERE ${colunas.map((c) => `${hexSql(c)} IN (?)`).join(" OR ")}
@@ -376,13 +394,7 @@ async function clientesPorMac(macs: string[]): Promise<Map<string, ClienteOnu>> 
   );
   // Ativos por último: se dois cadastros tiverem o mesmo MAC, fica o ativo.
   for (const l of linhas) {
-    const cliente: ClienteOnu = {
-      login: l.login,
-      nome: l.nome,
-      bairro: l.bairro || null,
-      ativo: l.cli_ativado === "s",
-      bloqueado: l.bloqueado === "sim",
-    };
+    const cliente = paraCliente(l);
     for (const c of colunas) {
       const mac = normalizarMac(l[`${c}_hex`]);
       if (mac && hex.includes(mac.replace(/:/g, ""))) mapa.set(mac, cliente);
@@ -425,17 +437,10 @@ async function clientesPorLogin(logins: string[]): Promise<Map<string, ClienteOn
   const mapa = new Map<string, ClienteOnu>();
   if (logins.length === 0) return mapa;
   const linhas: any[] = await MkauthSource.query(
-    `SELECT login, nome, bairro, cli_ativado, bloqueado FROM sis_cliente WHERE login IN (?)`,
+    `SELECT ${CAMPOS_CLIENTE} FROM sis_cliente WHERE login IN (?)`,
     [[...new Set(logins)]],
   );
-  for (const l of linhas)
-    mapa.set(l.login, {
-      login: l.login,
-      nome: l.nome,
-      bairro: l.bairro || null,
-      ativo: l.cli_ativado === "s",
-      bloqueado: l.bloqueado === "sim",
-    });
+  for (const l of linhas) mapa.set(l.login, paraCliente(l));
   return mapa;
 }
 
@@ -467,7 +472,7 @@ function cadastroPorPon(): Promise<Map<number, ClienteDaPon[]>> {
   const dados = (async () => {
     const prefixo = PREFIXO_PORTA();
     const linhas: any[] = await MkauthSource.query(
-      `SELECT login, nome, bairro, cli_ativado, bloqueado, porta_olt, caixa_herm, porta_splitter
+      `SELECT ${CAMPOS_CLIENTE}
          FROM sis_cliente
         WHERE cli_ativado = 's' AND REPLACE(TRIM(porta_olt), ' ', '') LIKE ?`,
       [`${prefixo}%`],
@@ -476,18 +481,8 @@ function cadastroPorPon(): Promise<Map<number, ClienteDaPon[]>> {
     for (const l of linhas) {
       const pon = ponDaPorta(l.porta_olt, prefixo);
       if (!pon) continue;
-      clientes.push({
-        login: l.login,
-        nome: l.nome,
-        bairro: l.bairro || null,
-        ativo: true,
-        bloqueado: l.bloqueado === "sim",
-        pon,
-        caixa: String(l.caixa_herm || "").trim() || null,
-        splitter: String(l.porta_splitter || "").trim() || null,
-        macsSessao: [],
-        onu: null,
-      });
+      const c = paraCliente(l);
+      clientes.push({ ...c, pon, caixa: c.caixa ?? null, splitter: c.splitter ?? null, macsSessao: [], onu: null });
     }
     const sessoes: any[] = clientes.length
       ? await MkauthSource.query(
@@ -514,42 +509,53 @@ function cadastroPorPon(): Promise<Map<number, ClienteDaPon[]>> {
 }
 
 /**
- * Compara as ONUs de cada PON com os clientes do cadastro dessa PON: o
- * cliente cuja sessão PPPoE aberta vem de um MAC aprendido na ONU é dela.
- * Dá caixa/splitter aos clientes achados e devolve, por PON, a lista do
- * cadastro com a ONU de cada um (null = comparar pela caixa/splitter).
- * Muda `onus` no lugar. Separado para teste.
+ * Compara as ONUs com os clientes do cadastro desta OLT (Porta OLT "30" + PON):
+ * o cliente cuja sessão PPPoE aberta vem de um MAC aprendido na ONU é dela,
+ * mesmo que o cadastro diga outra PON (aí `ponCadastro` fica diferente da PON
+ * da ONU e a tela avisa). Dá CTO/splitter a todo cliente achado e devolve, por
+ * PON do cadastro, a lista com a ONU de cada um ("pon/onu"; null = comparar
+ * pela caixa/splitter). Muda `onus` no lugar. Separado para teste.
  */
 export function casarPorPorta(
   onus: OnuJacuba[],
   porPon: Map<number, ClienteDaPon[]>,
 ): Record<number, ClienteDaPon[]> {
-  const resultado: Record<number, ClienteDaPon[]> = {};
-  for (const [pon, lista] of porPon) {
-    const copia = lista.map((c) => ({ ...c, onu: null as number | null }));
-    const porLogin = new Map(copia.map((c) => [c.login, c]));
-    const daPon = onus.filter((o) => o.pon === pon);
-    for (const o of daPon) {
-      if (!o.cliente || o.clienteOrigem === "historico") {
-        const achado = copia.find((c) => c.macsSessao.some((m) => o.macs.includes(m)));
-        if (achado) {
-          o.cliente = { ...achado };
-          o.pppoe = o.pppoe || achado.login;
-          o.clienteOrigem = "porta";
-          o.clienteVistoEm = null;
-        }
-      }
-      const c = o.cliente ? porLogin.get(o.cliente.login) : undefined;
-      if (c && o.cliente) {
-        o.cliente = { ...o.cliente, caixa: c.caixa, splitter: c.splitter };
-        if (o.clienteOrigem !== "historico" || c.onu === null) c.onu = o.onu;
+  const copias = new Map<number, ClienteDaPon[]>();
+  for (const [pon, lista] of porPon) copias.set(pon, lista.map((c) => ({ ...c, onu: null })));
+  const todos = [...copias.values()].flat();
+  const porLogin = new Map(todos.map((c) => [c.login, c]));
+  const porMacSessao = new Map<string, ClienteDaPon>();
+  for (const c of todos) for (const m of c.macsSessao) porMacSessao.set(m, c);
+
+  for (const o of onus) {
+    if (!o.cliente || o.clienteOrigem === "historico") {
+      const achado = o.macs.map((m) => porMacSessao.get(m)).find(Boolean);
+      if (achado) {
+        const { pon: _pon, macsSessao: _m, onu: _o, ...cliente } = achado;
+        o.cliente = cliente;
+        o.pppoe = o.pppoe || achado.login;
+        o.clienteOrigem = "porta";
+        o.clienteVistoEm = null;
       }
     }
-    const num = (v: string | null) => Number(String(v || "").replace(/\D/g, "")) || 0;
-    resultado[pon] = copia.sort(
+    const c = o.cliente ? porLogin.get(o.cliente.login) : undefined;
+    if (c && o.cliente) {
+      o.cliente = {
+        ...o.cliente,
+        caixa: o.cliente.caixa ?? c.caixa,
+        splitter: o.cliente.splitter ?? c.splitter,
+        ponCadastro: c.pon,
+      };
+      if (o.clienteOrigem !== "historico" || c.onu === null) c.onu = `${o.pon}/${o.onu}`;
+    }
+  }
+
+  const num = (v: string | null) => Number(String(v || "").replace(/\D/g, "")) || 0;
+  const resultado: Record<number, ClienteDaPon[]> = {};
+  for (const [pon, lista] of copias)
+    resultado[pon] = lista.sort(
       (a, b) => num(a.caixa) - num(b.caixa) || num(a.splitter) - num(b.splitter) || a.nome.localeCompare(b.nome),
     );
-  }
   return resultado;
 }
 

@@ -13,14 +13,16 @@ type Cliente = {
   bloqueado: boolean;
   caixa?: string | null;
   splitter?: string | null;
+  /** PON da Porta OLT do cadastro ("3004" → 4). */
+  ponCadastro?: number | null;
 };
 
 /** Cliente do cadastro com porta_olt desta PON ("30" + PON). */
 type ClienteDaPon = Cliente & {
   pon: number;
   macsSessao: string[];
-  /** ONU onde foi achado (null: comparar pela caixa/splitter). */
-  onu: number | null;
+  /** ONU onde foi achado, "pon/onu" (null: comparar pela caixa/splitter). */
+  onu: string | null;
 };
 
 type OnuJacuba = {
@@ -172,9 +174,16 @@ function CadastroDaPon({ pon, clientes }: { pon: number; clientes: ClienteDaPon[
                     </td>
                     <td className="px-3 py-1.5 font-mono">
                       {c.onu !== null ? (
-                        <span className="text-emerald-300">
-                          {pon}/{c.onu}
-                        </span>
+                        c.onu.startsWith(`${pon}/`) ? (
+                          <span className="text-emerald-300">{c.onu}</span>
+                        ) : (
+                          <span
+                            className="text-amber-300"
+                            title={`Achado na ONU ${c.onu}, de outra PON: a Porta OLT do cadastro pode estar errada.`}
+                          >
+                            {c.onu} (outra PON)
+                          </span>
+                        )
                       ) : (
                         <span className="text-amber-300" title="Não achado em nenhuma ONU da PON: compare pela caixa/splitter">
                           —
@@ -469,6 +478,14 @@ export function OltJacuba({ token }: { token?: string }) {
                               title="Caixa hermética/CTO e porta do splitter no cadastro"
                             >
                               CTO {o.cliente.caixa || "?"} · porta {o.cliente.splitter || "?"}
+                            </span>
+                          )}
+                          {o.cliente.ponCadastro != null && o.cliente.ponCadastro !== o.pon && (
+                            <span
+                              className="ml-2 rounded bg-amber-900/40 px-1.5 text-amber-300"
+                              title={`A Porta OLT do cadastro é 30${String(o.cliente.ponCadastro).padStart(2, "0")}, mas a ONU está na PON ${o.pon}. Confira o cadastro.`}
+                            >
+                              cadastro diz PON {o.cliente.ponCadastro}
                             </span>
                           )}
                           {o.clienteOrigem === "porta" && (

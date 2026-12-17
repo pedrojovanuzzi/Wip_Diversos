@@ -185,8 +185,8 @@ describe("OLT Jacuba: porta_olt, caixa e splitter", () => {
       pon: 2, onu: n, mac: `80:14:A8:00:00:0${n}`, estado: "online", versao: "", rx: -20, tx: 2, temperatura: 40,
       voltagem: 3.3, sinal: "bom", macs, pppoe: null, cliente: null, clienteOrigem: null, clienteVistoEm: null, ...extra,
     });
-    const cli = (login: string, caixa: string, splitter: string, macsSessao: string[] = []): ClienteDaPon => ({
-      login, nome: login.toUpperCase(), bairro: null, ativo: true, bloqueado: false, pon: 2, caixa, splitter, macsSessao, onu: null,
+    const cli = (login: string, caixa: string, splitter: string, macsSessao: string[] = [], pon = 2): ClienteDaPon => ({
+      login, nome: login.toUpperCase(), bairro: null, ativo: true, bloqueado: false, pon, caixa, splitter, macsSessao, onu: null,
     });
     const onus = [
       onu(1, ["AA:AA:AA:AA:AA:01"]),
@@ -196,8 +196,17 @@ describe("OLT Jacuba: porta_olt, caixa e splitter", () => {
         pppoe: "bia",
       }),
       onu(3, []),
+      // Como a ISILDA: a ONU está na PON 2, mas o cadastro diz Porta OLT 3004 (PON 4).
+      onu(4, ["CC:CC:CC:CC:CC:04"], {
+        cliente: { login: "isilda", nome: "ISILDA", bairro: null, ativo: true, bloqueado: false },
+        clienteOrigem: "agora",
+        pppoe: "isilda",
+      }),
     ];
-    const porPon = new Map([[2, [cli("zeca", "90", "02"), cli("ana", "85", "01", ["AA:AA:AA:AA:AA:01"]), cli("bia", "85", "03")]]]);
+    const porPon = new Map([
+      [2, [cli("zeca", "90", "02"), cli("ana", "85", "01", ["AA:AA:AA:AA:AA:01"]), cli("bia", "85", "03")]],
+      [4, [cli("isilda", "87", "11", ["CC:CC:CC:CC:CC:04"], 4)]],
+    ]);
     const cadastro = casarPorPorta(onus, porPon);
 
     expect(onus[0].cliente).toMatchObject({ login: "ana", caixa: "85", splitter: "01" });
@@ -206,11 +215,13 @@ describe("OLT Jacuba: porta_olt, caixa e splitter", () => {
     expect(onus[1].cliente).toMatchObject({ login: "bia", caixa: "85", splitter: "03" });
     expect(onus[1].clienteOrigem).toBe("agora");
     expect(onus[2].cliente).toBeNull();
+    expect(onus[3].cliente).toMatchObject({ login: "isilda", caixa: "87", splitter: "11", ponCadastro: 4 });
     // Ordenado por caixa e splitter; zeca sobrou para comparar à mão.
     expect(cadastro[2].map((c) => [c.login, c.onu])).toEqual([
-      ["ana", 1],
-      ["bia", 2],
+      ["ana", "2/1"],
+      ["bia", "2/2"],
       ["zeca", null],
     ]);
+    expect(cadastro[4].map((c) => [c.login, c.onu])).toEqual([["isilda", "2/4"]]);
   });
 });
