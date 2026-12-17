@@ -22,6 +22,7 @@ const LOGIN = () => process.env.OLT_JACUBA_LOGIN || "admin";
 const SENHA = () => process.env.OLT_JACUBA_PASSWORD || "";
 const PORTA = 23;
 const PONS = [1, 2, 3, 4, 5, 6, 7, 8];
+const SESSOES = 4;
 const CACHE_MS = 60_000;
 const ARQUIVO_HISTORICO = path.resolve(
   __dirname,
@@ -183,9 +184,25 @@ class SessaoEpon {
     this.sock.on("data", (d) => this.receber(d));
     this.sock.on("close", () => (this.fechada = true));
     this.sock.on("timeout", () => this.sock.destroy());
+    // Sem o "close" e o prazo aqui, uma OLT que não completa a conexão deixava
+    // a promessa pendurada para sempre (e todas as leituras seguintes esperando).
     await new Promise<void>((resolve, reject) => {
-      this.sock.once("connect", () => resolve());
-      this.sock.once("error", reject);
+      const prazo = setTimeout(() => {
+        this.sock.destroy();
+        reject(new Error(`Sem conexão com a OLT Jacuba (${IP()}:${PORTA}).`));
+      }, 15_000);
+      this.sock.once("connect", () => {
+        clearTimeout(prazo);
+        resolve();
+      });
+      this.sock.once("error", (e) => {
+        clearTimeout(prazo);
+        reject(new Error(`Sem conexão com a OLT Jacuba (${IP()}:${PORTA}): ${e.message}`));
+      });
+      this.sock.once("close", () => {
+        clearTimeout(prazo);
+        reject(new Error(`A OLT Jacuba fechou a conexão (${IP()}:${PORTA}).`));
+      });
     });
     this.sock.on("error", () => (this.fechada = true));
 
@@ -457,26 +474,58 @@ export async function montarLeitura(
   return { atualizadoEm: agora, pons, onus };
 }
 
+type LeituraPon = { info: OnuInfo[]; optica: OnuOptica[]; macs: MacAprendido[] };
+
+async function lerPon(sessao: SessaoEpon, pon: number): Promise<LeituraPon> {
+  const info = parseOnuInfo(await sessao.exec(`show olt ${pon} all-onu-info`));
+  if (!info.some((o) => o.estado === "online")) return { info, optica: [], macs: [] };
+  const optica = parseOptica(await sessao.exec(`show olt ${pon} optical-online-onu`));
+  const macs = parseTabelaMac(await sessao.exec(`show olt ${pon} mac-address-table`), pon);
+  return { info, optica, macs };
+}
+
+/**
+ * A OLT é lenta (por PON: ~5 s a ótica e ~9 s a tabela de MAC); numa sessão só
+ * a leitura inteira passava de 90 s e estourava o tempo da tela. Lê as PONs em
+ * paralelo, em até SESSOES sessões Telnet (a OLT aceita 5 ao mesmo tempo:
+ * deixamos uma livre para quem estiver no terminal). Se uma sessão cair, a PON
+ * volta para a fila e outra sessão lê.
+ */
 async function lerDaOlt(): Promise<LeituraJacuba> {
-  const sessao = new SessaoEpon();
-  try {
-    await sessao.abrir();
-    const info: OnuInfo[] = [];
-    const optica: OnuOptica[] = [];
-    const macs: MacAprendido[] = [];
-    for (const pon of PONS) {
-      const daPon = parseOnuInfo(await sessao.exec(`show olt ${pon} all-onu-info`));
-      if (daPon.length === 0) continue;
-      info.push(...daPon);
-      if (daPon.some((o) => o.estado === "online")) {
-        optica.push(...parseOptica(await sessao.exec(`show olt ${pon} optical-online-onu`)));
-        macs.push(...parseTabelaMac(await sessao.exec(`show olt ${pon} mac-address-table`), pon));
+  const fila = [...PONS];
+  const lidas = new Map<number, LeituraPon>();
+  let ultimoErro: Error | null = null;
+
+  async function trabalhador() {
+    const sessao = new SessaoEpon();
+    try {
+      await sessao.abrir();
+      for (let pon = fila.shift(); pon !== undefined; pon = fila.shift()) {
+        try {
+          lidas.set(pon, await lerPon(sessao, pon));
+        } catch (e) {
+          fila.push(pon);
+          throw e;
+        }
       }
+    } catch (e: any) {
+      ultimoErro = e;
+    } finally {
+      sessao.fechar();
     }
-    return await montarLeitura(info, optica, macs);
-  } finally {
-    sessao.fechar();
   }
+
+  await Promise.all(Array.from({ length: SESSOES }, trabalhador));
+  // Sobrou PON (sessões caíram): termina numa sessão só.
+  if (fila.length > 0 && lidas.size > 0) await trabalhador();
+  if (fila.length > 0) throw ultimoErro || new Error("Não leu todas as PONs da OLT Jacuba.");
+
+  const ordenadas = [...lidas.keys()].sort((a, b) => a - b).map((p) => lidas.get(p)!);
+  return await montarLeitura(
+    ordenadas.flatMap((l) => l.info),
+    ordenadas.flatMap((l) => l.optica),
+    ordenadas.flatMap((l) => l.macs),
+  );
 }
 
 let cache: LeituraJacuba | null = null;
