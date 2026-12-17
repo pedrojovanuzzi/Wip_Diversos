@@ -21,5 +21,6 @@ backend/log/*
 !backend/log/exist.txt
 .claude
 
-# Último cliente visto em cada ONU da OLT Jacuba (gerado pelo backend)
+# Último cliente visto em cada ONU (gerado pelo backend), nas OLTs Jacuba e Arealva
 backend/storage/olt-jacuba-clientes.json
+backend/storage/olt-arealva-clientes.json

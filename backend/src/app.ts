@@ -25,6 +25,7 @@ import ServerLogs from "./routes/ServerLogs.Routes";
 import PowerDNS from "./routes/PowerDns.routes";
 import Onu from "./routes/Onu.routes";
 import OltJacubaRoutes from "./routes/OltJacuba.routes";
+import OltArealvaRoutes from "./routes/OltArealva.routes";
 import BackupRoutes from "./routes/Backup.routes";
 import PixRoutes from "./routes/Pix.routes";
 import TokenAtendimentoRoutes from "./routes/TokenAtendimento.routes";
@@ -112,6 +113,7 @@ export class App {
     this.server.use("/api/PowerDns", PowerDNS);
     this.server.use("/api/Onu", Onu);
     this.server.use("/api/OltJacuba", OltJacubaRoutes);
+    this.server.use("/api/OltArealva", OltArealvaRoutes);
     this.server.use("/api/Backup", BackupRoutes);
     this.server.use("/api/Pix", PixRoutes);
     this.server.use("/api/TokenAutoAtendimento", TokenAtendimentoRoutes);

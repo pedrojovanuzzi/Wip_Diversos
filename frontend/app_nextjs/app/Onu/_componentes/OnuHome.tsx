@@ -12,9 +12,13 @@ import { FaPlugCirclePlus } from "react-icons/fa6";
 import { FaSearch, FaListUl } from "react-icons/fa";
 import { mensagemDeErro } from "./AutorizarOnu";
 import { OltJacuba } from "./OltJacuba";
+import { OltArealva } from "./OltArealva";
 import { FaSignal } from "react-icons/fa6";
 
-type Aba = "autorizar" | "online" | "sn" | "jacuba";
+type Aba = "autorizar" | "online" | "sn" | "jacuba" | "arealva";
+
+/** Abas com lista própria e tela larga (as outras são as consultas de autorização). */
+const ABAS_OLT: Aba[] = ["jacuba", "arealva"];
 
 const CAMPO =
   "block w-full rounded-md border border-stone-700 bg-stone-900 px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500";
@@ -84,13 +88,14 @@ export function OnuHome({ user }: { user: User }) {
     { id: "online", rotulo: "Online por PON", icone: <FaPlugCirclePlus /> },
     { id: "sn", rotulo: "Buscar por SN", icone: <FaSearch /> },
     { id: "jacuba", rotulo: "OLT JACUBA", icone: <FaSignal /> },
+    { id: "arealva", rotulo: "OLT AREALVA", icone: <FaSignal /> },
   ];
 
   return (
     <div className="min-h-screen bg-stone-950">
       <NavBar user={user} />
       <div
-        className={`mx-auto w-full px-4 py-8 ${aba === "jacuba" ? "max-w-6xl" : "max-w-4xl"}`}
+        className={`mx-auto w-full px-4 py-8 ${ABAS_OLT.includes(aba) ? "max-w-6xl" : "max-w-4xl"}`}
       >
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
@@ -133,8 +138,10 @@ export function OnuHome({ user }: { user: User }) {
 
         {/* OLT Jacuba é outra OLT (EPON): tem lista e filtros próprios. */}
         {aba === "jacuba" && <OltJacuba token={token} />}
+        {/* OLT Arealva: a mesma OLT das outras abas, só que a lista inteira, só leitura. */}
+        {aba === "arealva" && <OltArealva token={token} />}
 
-        {aba !== "jacuba" && (
+        {!ABAS_OLT.includes(aba) && (
           <>
             <div className="rounded-xl border border-stone-800 bg-stone-900 p-4">
               {aba === "online" && (

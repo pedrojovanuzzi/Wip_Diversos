@@ -96,6 +96,10 @@
       "description": "/api/OltJacuba · routes/OltJacuba.routes.ts"
     },
     {
+      "name": "OltArealva",
+      "description": "/api/OltArealva · routes/OltArealva.routes.ts"
+    },
+    {
       "name": "Backup",
       "description": "/api/Backup · routes/Backup.routes.ts"
     },
@@ -7670,6 +7674,80 @@
             }
           }
         }
+      }
+    },
+    "/api/OltArealva": {
+      "get": {
+        "tags": [
+          "OltArealva"
+        ],
+        "summary": "OltArealva.listar",
+        "operationId": "get_api_OltArealva",
+        "description": "Lista todas as ONUs da OLT Arealva (GPON Fiberhome, OLT_IP) com slot/PON/ONU,\nmodelo, SN, estado, sinal (RX) e o cliente do MK-Auth (SN no cadastro, WAN\nPPPoE já lida ou último visto). O sinal é lido em segundo plano (campo\n`sinal.lendo`: a tela consulta de novo). Só lê a OLT. `?atualizar=1` relê tudo.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/OltArealva.routes.ts:14` → `OltArealva.listar`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 2 ou mais",
+        "x-nivel-minimo": 2,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 2)"
+          }
+        }
+      }
+    },
+    "/api/OltArealva/pon/{slot}/{pon}/clientes": {
+      "get": {
+        "tags": [
+          "OltArealva"
+        ],
+        "summary": "OltArealva.clientesPon",
+        "operationId": "get_api_OltArealva_pon_slot_pon_clientes",
+        "description": "Identifica os clientes de uma PON: lê a WAN de cada ONU online (ou, em\nbridge, o MAC do roteador atrás dela) e acha o login pela sessão PPPoE aberta\nno radacct (IP ou MAC) ou pelo MAC no cadastro. Devolve a lista inteira. Só lê a OLT.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/OltArealva.routes.ts:19` → `OltArealva.clientesPon`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 2 ou mais",
+        "x-nivel-minimo": 2,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 2)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pon",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/OltJacuba": {
