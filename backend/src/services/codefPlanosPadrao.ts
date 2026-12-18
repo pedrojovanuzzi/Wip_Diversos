@@ -80,6 +80,10 @@ definir("pessoal", [
   "FUNDO DE GARANTIA",
   "IMPOSTOS DA FOLHA SALARIAL (FGTS)",
   "IRRF - IMPOSTO DE RENDA SOBRE FOLHA SALARAL",
+  // Parcela de empréstimo descontada do salário e repassada na guia do FGTS.
+  // A folha é lançada pelo líquido, então o consignado completa o custo
+  // bruto de pessoal. Fica num plano próprio porque não gera crédito.
+  "CONSIGNADO FOLHA",
 ]);
 
 definir("link", [
@@ -334,6 +338,9 @@ definirCredito("sem_credito", [
   "SEGURO COLABORADORES",
   "CONVENIO FARMACIA",
   "ACADEMIA PROJETO SAUDE",
+  // Repasse de empréstimo do funcionário ao banco: não é compra de bem nem
+  // de serviço, então não há CBS/IBS para creditar.
+  "CONSIGNADO FOLHA",
 ]);
 
 // Ambíguos: dependem do que foi comprado ou de quem recebe. O NIC.br é
