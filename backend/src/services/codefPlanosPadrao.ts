@@ -93,6 +93,9 @@ definir("link", [
   "ASN - BLOCOS DE IP - TARIFA ANUAL",
   "TV SISTEMA",
   "PLATAFORMA DE TV",
+  // Poste é infraestrutura da rede (a fibra passa por ele), não locação de
+  // imóvel: fica com link/backbone, e Aluguel guarda só imóvel.
+  "COMPARTILHAMENTO DE POSTES CPFL",
 ]);
 
 definir("manutencao", [
@@ -109,7 +112,6 @@ definir("manutencao", [
 
 definir("aluguel", [
   "aluguel",
-  "COMPARTILHAMENTO DE POSTES CPFL",
   "AES TIETE AREALVA",
 ]);
 
