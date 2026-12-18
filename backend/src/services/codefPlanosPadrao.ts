@@ -93,9 +93,11 @@ definir("link", [
   "ASN - BLOCOS DE IP - TARIFA ANUAL",
   "TV SISTEMA",
   "PLATAFORMA DE TV",
-  // Poste é infraestrutura da rede (a fibra passa por ele), não locação de
-  // imóvel: fica com link/backbone, e Aluguel guarda só imóvel.
+  // Poste e a travessia pela balsa da AES Tietê são infraestrutura da rede (a
+  // fibra passa por eles), não locação de imóvel: ficam com link/backbone, e
+  // Aluguel guarda só imóvel.
   "COMPARTILHAMENTO DE POSTES CPFL",
+  "AES TIETE AREALVA",
 ]);
 
 definir("manutencao", [
@@ -110,10 +112,7 @@ definir("manutencao", [
   "SERVICOS DE ELTRICA",
 ]);
 
-definir("aluguel", [
-  "aluguel",
-  "AES TIETE AREALVA",
-]);
+definir("aluguel", ["aluguel"]);
 
 definir("energia", ["eletricidade"]);
 
