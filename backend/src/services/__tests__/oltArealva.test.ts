@@ -9,7 +9,6 @@ import {
   parseMacList,
   parsePortaOlt,
   parseOpticaOnu,
-  parseOpticaPon,
   parseWanIps,
 } from "../oltArealva";
 
@@ -25,21 +24,6 @@ Slot Pon Onu OnuType        ST Lic OST PhyId        PhyPwd     LogicId          
  --Press any key to continue Ctrl+c to stop--\b\b\b\b                                               11   1   17  5506-02-B      A  1   dn  FHTT101eeb38                                                  \r
 Command execute success. \r
 Admin\\onu# `;
-
-const OPTICA = `show optic_module_para slot 11 pon 1\r
------  PON OPTIC MODULE PAR INFO  -----\r
-NAME          VALUE\tUNIT\r
----------------------------------------\r
-TYPE         : 20\t(KM)\r
-TEMPERATURE  : 38.08\t('C)\r
-SEND POWER   :  4.60\t(Dbm)\r
-\r
-ONU_NO\tRECV_POWER , ITEM=74\r
-1\t-21.01\t(Dbm)\r
-2\t-20.51\t(Dbm)\r
- --Press any key to continue Ctrl+c to stop--                                               14\t-21.09\t(Dbm)\r
-83\t-31.55\t(Dbm)\r
-Admin\\card# `;
 
 const WAN = `show wan_info slot 11 pon 1 onu 1\r
 ----- HG WAN CONNECT INF STATIST 11.1.1 ,ITEM=2-----\r
@@ -61,28 +45,16 @@ describe("OLT Arealva: parsers", () => {
     ]);
   });
 
-  it("lê o RX de todas as ONUs da PON e ignora os dados do módulo da PON", () => {
-    expect([...parseOpticaPon(OPTICA)]).toEqual([
-      [1, -21.01],
-      [2, -20.51],
-      [14, -21.09],
-      [83, -31.55],
-    ]);
-  });
-
-  it("lê o RX de uma ONU sem confundir com o OLT RECV POWER, e o erro -19 da placa", () => {
-    const porOnu = `show optic_module slot 11 pon 1 onu 1\r
-SEND POWER   :  2.32\t(Dbm)\r
-RECV POWER   : -21.31\t(Dbm)\r
-OLT RECV POWER : -18.99\t(Dbm)\r
+  it("lê o sinal na ONU (RECV POWER) separado do que a OLT recebe (OLT RECV POWER)", () => {
+    // ONU 11/3/21 real: a tela mostrava -29,87 (o da OLT); na ONU é -24,43.
+    const porOnu = `show optic_module slot 11 pon 3 onu 21\r
+-----  ONU OPTIC MODULE PAR INFO 11.3.21-----\r
+SEND POWER   :  2.19\t(Dbm)\r
+RECV POWER   : -24.43\t(Dbm)\r
+OLT RECV POWER : -29.87\t(Dbm)\r
 Admin\\onu# `;
-    expect(parseOpticaOnu(porOnu)).toBe(-21.31);
-    expect(parseOpticaOnu("Admin\\onu# ")).toBeNull();
-    const erro = `show optic_module_para slot 14 pon 1\r
-The error code [ -19 ] is not defined!\r
-Command executes failed.\r
-Admin\\card# `;
-    expect(parseOpticaPon(erro).size).toBe(0);
+    expect(parseOpticaOnu(porOnu)).toEqual({ rx: -24.43, rxOlt: -29.87 });
+    expect(parseOpticaOnu("Admin\\onu# ")).toEqual({ rx: null, rxOlt: null });
   });
 
   it("lê o MAC do roteador atrás da ONU em bridge", () => {

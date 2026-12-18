@@ -20,7 +20,10 @@ type OnuArealva = {
   tipo: string;
   sn: string;
   estado: string;
+  /** Sinal que a ONU recebe (RECV POWER). */
   rx: number | null;
+  /** O que a OLT recebe da ONU (OLT RECV POWER). */
+  rxOlt: number | null;
   sinal: "bom" | "atencao" | "critico" | null;
   ip: string | null;
   /** MAC do roteador atrás da ONU em bridge. */
@@ -476,7 +479,17 @@ export function OltArealva({ token }: { token?: string }) {
                     className={`px-3 py-2 text-right font-mono ${o.sinal ? COR_SINAL[o.sinal] : "text-gray-500"}`}
                   >
                     {o.rx !== null ? (
-                      o.rx.toFixed(2)
+                      <>
+                        {o.rx.toFixed(2)}
+                        {o.rxOlt !== null && (
+                          <p
+                            className="text-xs text-gray-500"
+                            title="Potência que a OLT recebe desta ONU (OLT RECV POWER)"
+                          >
+                            OLT {o.rxOlt.toFixed(2)}
+                          </p>
+                        )}
+                      </>
                     ) : o.estado === "up" && lendoSinal ? (
                       <span title="Sinal ainda na fila de leitura. Escolha a PON para ler ela primeiro.">…</span>
                     ) : (
@@ -508,7 +521,8 @@ export function OltArealva({ token }: { token?: string }) {
       <p className="text-xs text-gray-500">
         Sinal (RX da ONU): <span className="text-emerald-400">bom</span> acima de -25 dBm ·{" "}
         <span className="text-amber-400">atenção</span> de -25 a -27 ·{" "}
-        <span className="text-red-400">crítico</span> abaixo de -27. O cliente vem do SN da ONU
+        <span className="text-red-400">crítico</span> abaixo de -27 (embaixo, em cinza, o que a
+        OLT recebe da ONU). O cliente vem do SN da ONU
         (campo tags do cadastro do MK-Auth) ou do slot/PON/ONU no campo Porta OLT ou, ao identificar os clientes de uma PON, da sessão PPPoE aberta (ponto
         verde) com o IP da WAN da ONU ou com o MAC do roteador atrás dela, se estiver em bridge. No
         slot 14 (placa EPON) só pelo cadastro. Só leitura: nada é alterado na OLT.

@@ -105,7 +105,7 @@ describe("OLT Jacuba: montarLeitura", () => {
     });
 
     const onu = (n: number) => r.onus.find((o) => o.onu === n)!;
-    expect(onu(17).cliente?.login).toBe("IGORGODOY");
+    expect(onu(17)).toMatchObject({ cliente: { login: "IGORGODOY" }, clienteOrigem: "roteador", macRoteador: "10:27:F5:B8:54:78" });
     expect(onu(30).cliente?.login).toBe("HUGOALVES");
     expect(onu(30).macs).toEqual(["10:27:F5:D4:D0:C3"]);
     expect(onu(30).sinal).toBe("critico");
@@ -115,10 +115,10 @@ describe("OLT Jacuba: montarLeitura", () => {
     expect(Object.keys(gravado)).toContain("6/17|80:14:A8:22:4C:18");
   });
 
-  it("acha o cliente pela sessão PPPoE aberta quando o cadastro não tem o MAC", async () => {
+  it("usa a sessão PPPoE aberta só quando o cadastro não tem o MAC da ONU nem do roteador", async () => {
     const r = await montarLeitura(parseOnuInfo(INFO), parseOptica(OPTICA), parseTabelaMac(MACS, 6), {
-      // O cadastro de HUGOALVES ainda tem o MAC do roteador antigo.
-      clientesPorMac: async () => new Map([["10:27:F5:D4:D0:C3", cli("ROTEADOR_VELHO")]]),
+      // O MAC do roteador da ONU 30 está no cadastro: vale mais que a sessão PPPoE.
+      clientesPorMac: async () => new Map([["10:27:F5:D4:D0:C3", cli("PELO_MAC")]]),
       pppoePorMac: async () =>
         new Map([
           ["10:27:F5:B8:54:78", "igorgodoy"],
@@ -134,7 +134,7 @@ describe("OLT Jacuba: montarLeitura", () => {
 
     const onu = (n: number) => r.onus.find((o) => o.onu === n)!;
     expect(onu(17)).toMatchObject({ pppoe: "igorgodoy", cliente: { login: "igorgodoy" }, clienteOrigem: "agora" });
-    expect(onu(30)).toMatchObject({ pppoe: "hugoalves", cliente: { login: "hugoalves" } });
+    expect(onu(30)).toMatchObject({ pppoe: "hugoalves", cliente: { login: "PELO_MAC" }, clienteOrigem: "roteador" });
     expect(onu(1).pppoe).toBeNull();
   });
 
@@ -156,8 +156,8 @@ describe("OLT Jacuba: montarLeitura", () => {
 
     const onu = (n: number) => r.onus.find((o) => o.onu === n)!;
     expect(onu(1)).toMatchObject({ cliente: { login: "DESLIGADO" }, clienteOrigem: "cadastro", clienteVistoEm: null });
-    // O roteador que passa pela ONU vale mais que o MAC da ONU no cadastro.
-    expect(onu(17)).toMatchObject({ cliente: { login: "IGORGODOY" }, clienteOrigem: "agora" });
+    // O MAC da própria ONU no cadastro vem antes do MAC do roteador.
+    expect(onu(17)).toMatchObject({ cliente: { login: "ONU_17_CADASTRO" }, clienteOrigem: "cadastro", macRoteador: null });
   });
 });
 
@@ -183,7 +183,7 @@ describe("OLT Jacuba: porta_olt, caixa e splitter", () => {
   it("liga o cliente da PON à ONU pelo MAC da sessão PPPoE e lista os que sobram com caixa/splitter", () => {
     const onu = (n: number, macs: string[], extra: Partial<OnuJacuba> = {}): OnuJacuba => ({
       pon: 2, onu: n, mac: `80:14:A8:00:00:0${n}`, estado: "online", versao: "", rx: -20, tx: 2, temperatura: 40,
-      voltagem: 3.3, sinal: "bom", macs, pppoe: null, cliente: null, clienteOrigem: null, clienteVistoEm: null, ...extra,
+      voltagem: 3.3, sinal: "bom", macs, pppoe: null, macRoteador: null, cliente: null, clienteOrigem: null, clienteVistoEm: null, ...extra,
     });
     const cli = (login: string, caixa: string, splitter: string, macsSessao: string[] = [], pon = 2): ClienteDaPon => ({
       login, nome: login.toUpperCase(), bairro: null, ativo: true, bloqueado: false, pon, caixa, splitter, macsSessao, onu: null,
@@ -204,10 +204,16 @@ describe("OLT Jacuba: porta_olt, caixa e splitter", () => {
       }),
       // MAC da sessão de um cliente da PON 4 aprendido numa ONU da PON 2.
       onu(5, ["DD:DD:DD:DD:DD:05"]),
+      // Achado pelo MAC do roteador no cadastro: fica, mesmo com Porta OLT da PON 4.
+      onu(6, ["EE:EE:EE:EE:EE:06"], {
+        cliente: { login: "eva", nome: "EVA", bairro: null, ativo: true, bloqueado: false },
+        clienteOrigem: "roteador",
+        macRoteador: "EE:EE:EE:EE:EE:06",
+      }),
     ];
     const porPon = new Map([
       [2, [cli("zeca", "90", "02"), cli("ana", "85", "01", ["AA:AA:AA:AA:AA:01"]), cli("bia", "85", "03")]],
-      [4, [cli("isilda", "87", "11", ["CC:CC:CC:CC:CC:04"], 4), cli("davi", "87", "12", ["DD:DD:DD:DD:DD:05"], 4)]],
+      [4, [cli("isilda", "87", "11", ["CC:CC:CC:CC:CC:04"], 4), cli("davi", "87", "12", ["DD:DD:DD:DD:DD:05"], 4), cli("eva", "87", "13", [], 4)]],
     ]);
     const cadastro = casarPorPorta(onus, porPon);
 
@@ -221,6 +227,7 @@ describe("OLT Jacuba: porta_olt, caixa e splitter", () => {
     expect(onus[3].cliente).toBeNull();
     expect(onus[3].pppoe).toBeNull();
     expect(onus[4].cliente).toBeNull();
+    expect(onus[5].cliente).toMatchObject({ login: "eva", caixa: "87", splitter: "13", ponCadastro: 4 });
     // Ordenado por caixa e splitter; zeca sobrou para comparar à mão.
     expect(cadastro[2].map((c) => [c.login, c.onu])).toEqual([
       ["ana", "2/1"],
@@ -230,6 +237,7 @@ describe("OLT Jacuba: porta_olt, caixa e splitter", () => {
     expect(cadastro[4].map((c) => [c.login, c.onu])).toEqual([
       ["isilda", null],
       ["davi", null],
+      ["eva", "2/6"],
     ]);
   });
 });

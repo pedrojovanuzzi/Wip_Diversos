@@ -37,8 +37,10 @@ type OnuJacuba = {
   sinal: "bom" | "atencao" | "critico" | null;
   macs: string[];
   pppoe: string | null;
+  /** MAC do roteador atrás da ONU que achou o cliente no cadastro. */
+  macRoteador: string | null;
   cliente: Cliente | null;
-  clienteOrigem: "agora" | "cadastro" | "porta" | "historico" | null;
+  clienteOrigem: "cadastro" | "roteador" | "agora" | "porta" | "historico" | null;
   clienteVistoEm: string | null;
 };
 
@@ -458,9 +460,17 @@ export function OltJacuba({ token }: { token?: string }) {
                           {o.clienteOrigem === "cadastro" && (
                             <span
                               className="ml-2 rounded bg-sky-900/40 px-1.5 text-sky-300"
-                              title="O MAC desta ONU está no cadastro do cliente (mac, mac_serial ou onu_ont)."
+                              title="O MAC desta ONU está no cadastro do cliente (mac, tags, mac_serial ou onu_ont)."
                             >
                               MAC da ONU
+                            </span>
+                          )}
+                          {o.clienteOrigem === "roteador" && (
+                            <span
+                              className="ml-2 rounded bg-teal-900/40 px-1.5 text-teal-300"
+                              title={`O MAC do roteador atrás desta ONU (${o.macRoteador}) está no cadastro do cliente.`}
+                            >
+                              MAC do roteador
                             </span>
                           )}
                           {(o.cliente.caixa || o.cliente.splitter) && (
@@ -536,6 +546,15 @@ export function OltJacuba({ token }: { token?: string }) {
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-gray-400">
                     {o.mac}
+                    {o.macs.length > 0 && (
+                      <p
+                        className="text-gray-500"
+                        title="MAC do roteador atrás da ONU, lido na tabela de MAC da PON"
+                      >
+                        rot. {o.macRoteador || o.macs[0]}
+                        {o.macs.length > 1 && ` +${o.macs.length - 1}`}
+                      </p>
+                    )}
                   </td>
                 </tr>
               ))}

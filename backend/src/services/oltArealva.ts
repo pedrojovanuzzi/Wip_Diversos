@@ -10,14 +10,15 @@ import MkauthSource from "../database/MkauthSource";
  * ~60 PONs e ~2.500 ONUs.
  * - `onu> show authorization slot all pon all`: todas as ONUs (slot/pon/onu,
  *   modelo, SN e se está up/dn) em ~10 s. É o que a tela espera.
- * - O sinal (RX) é lido em segundo plano e vai aparecendo: `card> show
- *   optic_module_para slot S pon P` traz a PON inteira, mas a placa responde
- *   devagar (slot 11 ~0,3 s por PON; 12, 13 e 15 ~0,1 s por ONU, até 13 s por
- *   PON). A placa do slot 14 não tem esse comando (erro -19): lá vai ONU por
- *   ONU (`onu> show optic_module`, ~0,16 s cada). Numa sessão só: várias em
- *   paralelo disputam a CPU da OLT e ficam mais lentas (até o login de outra
- *   sessão estoura o tempo). A OLT inteira leva uns 4 min, vai aparecendo na
- *   tela, e é relida se tiver mais de 5 min.
+ * - O sinal é lido em segundo plano e vai aparecendo, ONU por ONU
+ *   (`onu> show optic_module`, ~0,35 s cada): "RECV POWER" é o que a ONU
+ *   recebe (o sinal que o técnico confere) e "OLT RECV POWER" o que a OLT
+ *   recebe dela. O `card> show optic_module_para` da PON inteira é mais
+ *   rápido, mas só traz o que a OLT recebe (ex. ONU 11/3/21: -29,87 ali e
+ *   -24,43 na ONU), e a placa do slot 14 nem tem (erro -19). Numa sessão só:
+ *   várias em paralelo disputam a CPU da OLT e ficam mais lentas (até o login
+ *   de outra sessão estoura o tempo). A OLT inteira leva uns 14 min, a PON
+ *   aberta na tela vai na frente, e é relida 5 min depois da última leitura.
  *
  * O cliente vem do SN da ONU no cadastro do MK-Auth: campo tags (onde o resto
  * do sistema guarda o SN, ver ClientAnalytics.ts), mac_serial, onu_ont ou mac;
@@ -90,8 +91,10 @@ export type WanOnu = {
 };
 
 export type OnuArealva = OnuAutorizada & {
-  /** Potência recebida (dBm) de `optic_module_para`; null com a ONU fora. */
+  /** Potência que a ONU recebe (dBm), "RECV POWER" do `optic_module`; null com a ONU fora. */
   rx: number | null;
+  /** Potência que a OLT recebe da ONU (dBm), "OLT RECV POWER". */
+  rxOlt: number | null;
   sinal: "bom" | "atencao" | "critico" | null;
   ip: string | null;
   /** MAC do roteador atrás da ONU em bridge (lido ao identificar os clientes). */
@@ -161,22 +164,19 @@ export function parseAutorizacao(texto: string): OnuAutorizada[] {
 }
 
 /**
- * `card> show optic_module_para slot S pon P`: depois dos dados do módulo da
- * PON vem "ONU_NO  RECV_POWER" com uma linha por ONU online ("1  -21.01 (Dbm)").
+ * `onu> show optic_module slot S pon P onu O`: "RECV POWER : -24.43 (Dbm)" é
+ * o que a ONU recebe e "OLT RECV POWER : -29.87 (Dbm)" o que a OLT recebe dela.
  */
-export function parseOpticaPon(texto: string): Map<number, number> {
-  const mapa = new Map<number, number>();
-  for (const linha of limparSaida(texto).split("\n")) {
-    const m = linha.match(/^\s*(\d+)\s+(-?\d+(?:\.\d+)?)\s*\(dbm\)\s*$/i);
-    if (m) mapa.set(Number(m[1]), Number(m[2]));
-  }
-  return mapa;
-}
-
-/** `onu> show optic_module slot S pon P onu O`: "RECV POWER : -18.41 (Dbm)" (não o "OLT RECV POWER"). */
-export function parseOpticaOnu(texto: string): number | null {
-  const m = limparSaida(texto).match(/^\s*RECV POWER\s*:\s*(-?\d+(?:\.\d+)?)/im);
-  return m ? Number(m[1]) : null;
+export function parseOpticaOnu(texto: string): { rx: number | null; rxOlt: number | null } {
+  const limpo = limparSaida(texto);
+  const valor = (re: RegExp) => {
+    const m = limpo.match(re);
+    return m ? Number(m[1]) : null;
+  };
+  return {
+    rx: valor(/^\s*RECV POWER\s*:\s*(-?\d+(?:\.\d+)?)/im),
+    rxOlt: valor(/^\s*OLT RECV POWER\s*:\s*(-?\d+(?:\.\d+)?)/im),
+  };
 }
 
 /** `show wan_info slot S pon P onu O`: IPs das WANs, a PPPoE primeiro. */
@@ -639,6 +639,7 @@ export async function montarOnus(
     return {
       ...o,
       rx: r,
+      rxOlt: o.estado === "up" ? rxOlt.get(k) ?? null : null,
       sinal: classificarSinal(r),
       ip: w?.ip ?? null,
       macs: w?.macs ?? [],
@@ -656,8 +657,9 @@ export async function montarOnus(
 
 let lista: { em: number; onus: OnuAutorizada[] } | null = null;
 let listaEmAndamento: Promise<OnuAutorizada[]> | null = null;
-/** RX por ONU ("slot/pon/onu") e quando cada PON ("slot/pon") foi lida. */
+/** RX da ONU e o que a OLT recebe dela, por ONU ("slot/pon/onu"), e quando cada PON ("slot/pon") foi lida. */
 const rx = new Map<string, number>();
+const rxOlt = new Map<string, number>();
 const sinalLidoEm = new Map<string, number>();
 /**
  * Leitura do sinal em andamento: fila de PONs ("slot/pon") ainda por ler. A
@@ -700,21 +702,21 @@ function lerAutorizadas(): Promise<OnuAutorizada[]> {
   return listaEmAndamento;
 }
 
-/** RX das ONUs online de uma PON: a PON inteira de uma vez ou, se a placa não tiver o comando, ONU por ONU. */
+/**
+ * Sinal das ONUs online de uma PON, ONU por ONU: o `optic_module_para` da PON
+ * inteira só dá o que a OLT recebe, não o sinal na ONU.
+ */
 async function lerSinalPon(sessao: SessaoFiberhome, slot: number, pon: number, online: OnuAutorizada[]) {
-  await sessao.ir("card");
-  const saida = await sessao.exec(`show optic_module_para slot ${slot} pon ${pon}`, 120_000);
-  let valores = parseOpticaPon(saida);
-  if (valores.size === 0 && !/ONU_NO/i.test(saida)) {
-    valores = new Map();
-    await sessao.ir("onu");
-    for (const o of online) {
-      const v = parseOpticaOnu(await sessao.exec(`show optic_module slot ${slot} pon ${pon} onu ${o.onu}`));
-      if (v !== null) valores.set(o.onu, v);
-    }
+  await sessao.ir("onu");
+  const valores = new Map<number, { rx: number | null; rxOlt: number | null }>();
+  for (const o of online)
+    valores.set(o.onu, parseOpticaOnu(await sessao.exec(`show optic_module slot ${slot} pon ${pon} onu ${o.onu}`)));
+  for (const mapa of [rx, rxOlt])
+    for (const k of [...mapa.keys()]) if (k.startsWith(`${slot}/${pon}/`)) mapa.delete(k);
+  for (const [onu, v] of valores) {
+    if (v.rx !== null) rx.set(`${slot}/${pon}/${onu}`, v.rx);
+    if (v.rxOlt !== null) rxOlt.set(`${slot}/${pon}/${onu}`, v.rxOlt);
   }
-  for (const k of [...rx.keys()]) if (k.startsWith(`${slot}/${pon}/`)) rx.delete(k);
-  for (const [onu, v] of valores) rx.set(`${slot}/${pon}/${onu}`, v);
   sinalLidoEm.set(`${slot}/${pon}`, Date.now());
 }
 

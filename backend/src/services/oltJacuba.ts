@@ -7,10 +7,12 @@ import MkauthSource from "../database/MkauthSource";
  * OLT EPON de Jacuba (192.168.22.2, CLI com prompt `epon#`).
  *
  * Esta OLT é de outro fabricante que a OLT principal (Onu.ts): os comandos são
- * `show olt <pon> ...` e ela não guarda nome do cliente na ONU. O cliente é
- * descoberto pela tabela de MAC da PON: o MAC do roteador que passa pela ONU
- * é o mesmo `callingstationid` da sessão PPPoE aberta no `radacct` (dá o
- * usuário PPPoE = login do MK-Auth) e, se o cadastro tiver, o `sis_cliente.mac`.
+ * `show olt <pon> ...` e ela não guarda nome do cliente na ONU. A OLT dá dois
+ * MACs por ONU: o da própria ONU (`all-onu-info`) e o do roteador atrás dela
+ * (`mac-address-table` da PON). O cliente é procurado primeiro por esses dois
+ * no cadastro (`sis_cliente.mac`, `tags`, `mac_serial`, `onu_ont`); sem eles,
+ * o MAC do roteador é o `callingstationid` da sessão PPPoE aberta no `radacct`
+ * (dá o usuário PPPoE = login do MK-Auth).
  * ONU offline não aparece na tabela,
  * então guardamos o último cliente visto em cada ONU (storage/olt-jacuba-clientes.json).
  *
@@ -107,15 +109,17 @@ export type OnuJacuba = OnuInfo & {
   macs: string[];
   /** Usuário PPPoE com sessão aberta agora de um MAC que passa pela ONU. */
   pppoe: string | null;
+  /** MAC do roteador (aprendido na ONU) que achou o cliente no cadastro. */
+  macRoteador: string | null;
   cliente: ClienteOnu | null;
   /**
-   * "agora": achado pelo roteador que passa pela ONU nesta leitura (PPPoE ou
-   * MAC do roteador no cadastro); "cadastro": o MAC da própria ONU está no
-   * cadastro (vale até com a ONU desligada); "porta": cliente com porta_olt
-   * desta PON cuja sessão PPPoE aberta vem de um MAC que passa pela ONU;
-   * "historico": último visto.
+   * Na ordem em que são tentados: "cadastro": o MAC da própria ONU está no
+   * cadastro (vale até com a ONU desligada); "roteador": o MAC do roteador que
+   * passa pela ONU está no cadastro; "agora": sessão PPPoE aberta agora de um
+   * MAC que passa pela ONU; "porta": cliente com porta_olt desta PON cuja
+   * sessão PPPoE aberta vem de um MAC que passa pela ONU; "historico": último visto.
    */
-  clienteOrigem: "agora" | "cadastro" | "porta" | "historico" | null;
+  clienteOrigem: "cadastro" | "roteador" | "agora" | "porta" | "historico" | null;
   clienteVistoEm: string | null;
 };
 
@@ -517,7 +521,8 @@ function cadastroPorPon(): Promise<Map<number, ClienteDaPon[]>> {
  * Compara as ONUs com os clientes do cadastro desta OLT (Porta OLT "30" + PON):
  * o cliente da PON cuja sessão PPPoE aberta vem de um MAC aprendido na ONU é
  * dela. Vale só o cadastro: cliente cuja Porta OLT diz outra PON não fica numa
- * ONU desta (nem pelo PPPoE de agora nem pelo histórico); sem Porta OLT desta
+ * ONU desta (nem pelo PPPoE de agora nem pelo histórico), a não ser que tenha
+ * sido achado pelo MAC da ONU ou do roteador no cadastro; sem Porta OLT desta
  * OLT, fica como veio. Dá CTO/splitter a todo cliente achado e devolve, por
  * PON do cadastro, a lista com a ONU de cada um ("pon/onu"; null = comparar
  * pela caixa/splitter). Muda `onus` no lugar. Separado para teste.
@@ -534,7 +539,10 @@ export function casarPorPorta(
   for (const c of todos) for (const m of c.macsSessao) porMacSessao.set(`${c.pon}|${m}`, c);
 
   for (const o of onus) {
-    if (o.cliente) {
+    // Achado pelo MAC da ONU ou do roteador no cadastro fica, mesmo com a Porta
+    // OLT de outra PON: o MAC é mais firme que a porta digitada.
+    const peloMac = o.clienteOrigem === "cadastro" || o.clienteOrigem === "roteador";
+    if (o.cliente && !peloMac) {
       const ponCadastro = porLogin.get(o.cliente.login)?.pon ?? o.cliente.ponCadastro;
       if (ponCadastro != null && ponCadastro !== o.pon) {
         o.cliente = null;
@@ -611,14 +619,16 @@ export async function montarLeitura(
     // O próprio MAC da ONU também aparece na tabela: não é cliente.
     const aprendidos = (macsPorOnu.get(k) || []).filter((m) => m !== o.mac);
     const pppoe = pppoeDaOnu(aprendidos);
-    // A sessão PPPoE aberta vale mais que o MAC do cadastro, que fica velho
-    // quando o roteador é trocado.
-    const peloRoteador =
-      (pppoe ? porLoginPppoe.get(pppoe) : undefined) ||
-      aprendidos.map((m) => porMac.get(m)).find(Boolean) ||
-      null;
-    const pelaOnu = peloRoteador ? null : porMac.get(o.mac) || null;
-    const cliente = peloRoteador || pelaOnu;
+    // Os dois MACs que a OLT dá vêm primeiro no cadastro: o da própria ONU
+    // (vale até com ela desligada) e o do roteador atrás dela. Só sem nenhum
+    // dos dois no cadastro é que vale a sessão PPPoE aberta do roteador.
+    const pelaOnu = porMac.get(o.mac) || null;
+    const macRoteador = pelaOnu ? undefined : aprendidos.find((m) => porMac.has(m));
+    const peloMacRoteador = macRoteador ? porMac.get(macRoteador)! : null;
+    const peloPppoe =
+      pelaOnu || peloMacRoteador ? null : (pppoe ? porLoginPppoe.get(pppoe) : undefined) || null;
+    const peloRoteador = peloMacRoteador || peloPppoe;
+    const cliente = pelaOnu || peloRoteador;
     // A tela consulta a cada 8 s enquanto lê o sinal: só regrava o histórico
     // quando o cliente muda ou a última visita tem mais de 1 min.
     const h = historico[chaveHistorico(o)];
@@ -635,8 +645,9 @@ export async function montarLeitura(
       sinal: classificarSinal(op?.rx ?? null),
       macs: aprendidos,
       pppoe,
+      macRoteador: macRoteador || null,
       cliente,
-      clienteOrigem: peloRoteador ? "agora" : pelaOnu ? "cadastro" : null,
+      clienteOrigem: pelaOnu ? "cadastro" : peloMacRoteador ? "roteador" : peloPppoe ? "agora" : null,
       clienteVistoEm: peloRoteador ? agora : null,
     };
   });
