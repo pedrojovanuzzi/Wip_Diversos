@@ -114,6 +114,15 @@ definir("manutencao", [
   "BATERIA MOURA",
   "COMPRA BATERIA",
   "SERVICOS DE ELTRICA",
+  // Veículos e máquinas de trabalho da empresa: revisão, conserto e óleo ficam
+  // todos aqui, para não se dividirem entre Manutenção e Outras.
+  "REVISAO STRADA",
+  "REVISAO VEICULAR",
+  "CONSERTO CARRO",
+  "MANUTENCAO RETROESCAVADEIRA",
+  "REPARO MAQUINA",
+  "COMPRA DE OLEO MAQUINA",
+  "COMPRA DE OLEO MAQUINAS",
 ]);
 
 definir("aluguel", ["aluguel"]);
@@ -175,16 +184,15 @@ definir("outras", [
   "BALSA PASSAGEM",
   "FRETE DA COMPRA",
   "DOACAO",
-  "MANUTENCAO RETROESCAVADEIRA",
-  "CONSERTO CARRO",
-  "REVISAO STRADA",
-  "COMPRA DE OLEO MAQUINA",
-  "COMPRA DE OLEO MAQUINAS",
   "FACHADA",
   "FERRAGEM PARA PORTAO E OUTROS",
 ]);
 
 definir("capex", [
+  // Engate, GPS e afins instalados nos veículos de trabalho: bem durável que
+  // se incorpora ao veículo, então vira depreciação junto com ele.
+  "COMPRA DE ACESSORIOS VEICULO STRADA",
+  "COMPRA DE ACESSORIOS VEICULO",
   "equipamentos",
   "moveis",
   "COMPRA DE VEICULO STRADA",
