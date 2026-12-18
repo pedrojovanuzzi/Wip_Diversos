@@ -84,6 +84,11 @@ definir("pessoal", [
   // A folha é lançada pelo líquido, então o consignado completa o custo
   // bruto de pessoal. Fica num plano próprio porque não gera crédito.
   "CONSIGNADO FOLHA",
+  "PRO LABORE",
+  "UNIFORMES",
+  "CURSO NR35 PRESENCIAL",
+  "CONFRATERNIZACAO",
+  "PADARIA PAO PARA CAFE DA MANHA",
 ]);
 
 definir("link", [
@@ -123,6 +128,8 @@ definir("manutencao", [
   "REPARO MAQUINA",
   "COMPRA DE OLEO MAQUINA",
   "COMPRA DE OLEO MAQUINAS",
+  "TELA PARA MANUTENCAO",
+  "REPARO E MANUTENCAO",
 ]);
 
 definir("aluguel", ["aluguel"]);
@@ -141,6 +148,8 @@ definir("marketing", [
   "BRINDES DO ANO DE 2022",
   "BRINDES DE FINAL DE ANO",
   "BRINDES 10 ANOS",
+  "ADESIVACAO CARRO",
+  "BRINDE DE ESCOVA ROTATIVA PARA CAMINHADA ROSA",
 ]);
 
 definir("outras", [
@@ -184,6 +193,8 @@ definir("outras", [
   "BALSA PASSAGEM",
   "FRETE DA COMPRA",
   "DOACAO",
+  "DOACAO OUTUBRO ROSA",
+  "ALIMENTO E LIMPEZA",
   "FACHADA",
   "FERRAGEM PARA PORTAO E OUTROS",
 ]);
@@ -200,6 +211,9 @@ definir("capex", [
   "INSTALACAO DE POSTES",
   "COMPRA DE POSTE",
   "ATUALIZACAO SISTEMA SOLAR NA EMPRESA",
+  "COMPRA DE VEICULO TIGGO",
+  "VEICULO",
+  "COMPRA DE EUIPAMENTOS DE GRAVACAO",
 ]);
 
 definir("tributo_das", [
@@ -219,6 +233,7 @@ definir("tributo_outros", [
   "CFT ANUAL DA EMPRESA",
   "TAXA DE REFORMA TRIBUTARIA",
   "TAXA LOCALIZACAO WIP",
+  "TAXA LOCALIZACAO",
   "IRRF SOBRE NOTA CONVENIO",
 ]);
 
@@ -275,7 +290,9 @@ const definirCredito = (credito: CreditoIbsCbs | null, planos: string[]) => {
 // atividade mantêm o crédito (cursos e exames: confirmar com o contador).
 definirCredito("credito_cheio", [
   "PAES CAFE DA MANHA",
+  "PADARIA PAO PARA CAFE DA MANHA",
   "MARMITAS",
+  "CURSO NR35 PRESENCIAL",
   "PREVENTIVA EXAME",
   "EXAMES PREVENTIVA",
   "PREVENTIVA ASO ANUAL",
@@ -336,6 +353,8 @@ definirCredito("sem_credito", [
   "FENINFRA",
   "ABRINT CREDENCIAS",
   "DOACAO",
+  "DOACAO OUTUBRO ROSA",
+  "BRINDE DE ESCOVA ROTATIVA PARA CAMINHADA ROSA",
   "BRINDES DO ANO DE 2022",
   "BRINDES DE FINAL DE ANO",
   "BRINDES 10 ANOS",
