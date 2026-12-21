@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useMemo, useTransition } from "react";
+import React, { useMemo, useState, useTransition } from "react";
+import axios from "axios";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
+import { useNotification } from "@/lib/NotificationContext";
 
 export interface ChamadoFila {
   id: number;
@@ -36,12 +38,15 @@ export interface DadosFila {
   erro: string;
 }
 
-const PRIORIDADES: Record<string, { rotulo: string; classe: string }> = {
-  urgente: { rotulo: "Urgente", classe: "bg-red-100 text-red-800 border-red-200" },
-  alta: { rotulo: "Alta", classe: "bg-orange-100 text-orange-800 border-orange-200" },
-  normal: { rotulo: "Normal", classe: "bg-blue-50 text-blue-700 border-blue-200" },
-  baixa: { rotulo: "Baixa", classe: "bg-gray-100 text-gray-600 border-gray-200" },
-};
+/** As do MK-Auth, na ordem da fila; `valor` é como ele grava. */
+const PRIORIDADES: { valor: string; rotulo: string; classe: string }[] = [
+  { valor: "Critica", rotulo: "Crítica", classe: "bg-red-100 text-red-800 border-red-200" },
+  { valor: "alta", rotulo: "Alta", classe: "bg-orange-100 text-orange-800 border-orange-200" },
+  { valor: "normal", rotulo: "Normal", classe: "bg-blue-50 text-blue-700 border-blue-200" },
+  { valor: "baixa", rotulo: "Baixa", classe: "bg-gray-100 text-gray-600 border-gray-200" },
+];
+const prioridadeDe = (p: string | null) =>
+  PRIORIDADES.find((x) => x.valor.toLowerCase() === (p || "normal").toLowerCase());
 
 const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
@@ -79,6 +84,32 @@ export default function FilaChamadosClient({
   const pathname = usePathname();
   const params = useSearchParams();
   const [carregando, startTransition] = useTransition();
+  const { showError, showSuccess } = useNotification();
+  // id do chamado sendo salvo (trava os dois campos da linha)
+  const [salvando, setSalvando] = useState<number | null>(null);
+
+  const alterar = async (
+    c: ChamadoFila,
+    mudanca: { tecnico?: number; prioridade?: string },
+  ) => {
+    setSalvando(c.id);
+    try {
+      await axios.put(`${process.env.REACT_APP_URL}/chamados/fila/${c.id}`, mudanca, {
+        headers: { Authorization: `Bearer ${user.token}` },
+      });
+      showSuccess(
+        mudanca.tecnico !== undefined
+          ? `Técnico do chamado ${c.chamado} alterado.`
+          : `Prioridade do chamado ${c.chamado} alterada.`,
+      );
+      // A ordem e as contagens mudam: o servidor manda a lista nova.
+      startTransition(() => router.refresh());
+    } catch (e: any) {
+      showError(e?.response?.data?.message || "Erro ao alterar o chamado.");
+    } finally {
+      setSalvando(null);
+    }
+  };
 
   const marcados = useMemo(
     () =>
@@ -159,14 +190,14 @@ export default function FilaChamadosClient({
       <NavBar user={user} />
       <div className="max-w-[1500px] mx-auto px-3 sm:px-6 pt-5 pb-10">
         {/* pl: a seta do menu fica no canto de cima, à esquerda */}
-        <div className="mb-4 pl-10">
+        <div className="mb-4 pl-14">
           <h1 className="text-[22px] sm:text-[26px] font-bold text-gray-800 leading-tight">
             Fila de chamados
           </h1>
           <p className="text-[13px] text-gray-500 mt-0.5">
             {carregando
               ? "Carregando..."
-              : `${chamados.length} chamado(s) em aberto desde 2026${marcados.size ? " dos técnicos marcados" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura`}
+              : `${chamados.length} chamado(s) em aberto desde 2026${marcados.size ? " dos técnicos marcados" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico e prioridade mudam direto na lista`}
           </p>
         </div>
 
@@ -290,10 +321,8 @@ export default function FilaChamadosClient({
               </thead>
               <tbody>
                 {lista.map((c) => {
-                  const p = PRIORIDADES[(c.prioridade || "normal").toLowerCase()] || {
-                    rotulo: c.prioridade || "Normal",
-                    classe: PRIORIDADES.normal.classe,
-                  };
+                  const p = prioridadeDe(c.prioridade);
+                  const salvandoEste = salvando === c.id;
                   const dia = c.visita?.slice(0, 10) || "";
                   const atraso = dia && dia < hoje ? diasEntre(dia, hoje) : 0;
                   return (
@@ -305,11 +334,22 @@ export default function FilaChamadosClient({
                     >
                       <td className="px-3 py-2.5 font-bold text-gray-800">{ordem.get(c.id)}º</td>
                       <td className="px-3 py-2.5">
-                        <span
-                          className={`inline-block px-2 rounded-full border text-[11px] leading-[20px] font-bold ${p.classe}`}
+                        <select
+                          aria-label={`Prioridade do chamado ${c.chamado}`}
+                          value={p?.valor ?? c.prioridade ?? ""}
+                          disabled={salvandoEste}
+                          onChange={(e) => alterar(c, { prioridade: e.target.value })}
+                          className={`h-[26px] pl-2 pr-6 rounded-full border text-[12px] font-bold cursor-pointer disabled:opacity-50 ${
+                            p?.classe ?? "bg-white text-gray-700 border-gray-300"
+                          }`}
                         >
-                          {p.rotulo}
-                        </span>
+                          {!p && <option value={c.prioridade ?? ""}>{c.prioridade || "—"}</option>}
+                          {PRIORIDADES.map((x) => (
+                            <option key={x.valor} value={x.valor}>
+                              {x.rotulo}
+                            </option>
+                          ))}
+                        </select>
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <span className={atraso ? "text-red-700 font-semibold" : "text-gray-800"}>
@@ -344,10 +384,28 @@ export default function FilaChamadosClient({
                         <span className="block text-[11px] text-gray-400 font-mono">nº {c.chamado}</span>
                       </td>
                       <td className="px-3 py-2.5">
-                        {c.tecnico_nome ? (
-                          <span className="text-gray-800">{c.tecnico_nome}</span>
-                        ) : (
-                          <span className="text-gray-400 italic">sem técnico</span>
+                        <select
+                          aria-label={`Técnico do chamado ${c.chamado}`}
+                          value={c.tecnico}
+                          disabled={salvandoEste}
+                          onChange={(e) => alterar(c, { tecnico: Number(e.target.value) })}
+                          className={`h-[30px] max-w-[200px] px-2 rounded-md border border-gray-300 bg-white text-[13px] cursor-pointer disabled:opacity-50 ${
+                            c.tecnico ? "text-gray-800" : "text-gray-400 italic"
+                          }`}
+                        >
+                          <option value={0}>sem técnico</option>
+                          {/* técnico que não está mais na lista continua aparecendo */}
+                          {c.tecnico > 0 && !dados.tecnicos.some((t) => t.id === c.tecnico) && (
+                            <option value={c.tecnico}>{c.tecnico_nome || `#${c.tecnico}`}</option>
+                          )}
+                          {dados.tecnicos.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.nome}
+                            </option>
+                          ))}
+                        </select>
+                        {salvandoEste && (
+                          <span className="block text-[11px] text-gray-500 mt-0.5">salvando...</span>
                         )}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-gray-500 text-[13px]">

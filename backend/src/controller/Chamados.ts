@@ -5,6 +5,7 @@ import { ClientesEntities } from "../entities/ClientesEntities";
 import { FuncionariosEntities } from "../entities/FuncionariosEntities";
 import { SisMsg } from "../entities/SisMsg";
 import { SelectQueryBuilder } from "typeorm";
+import { ErroDeUso, registrarAtividade } from "../services/mkauthTitulos";
 
 type CategoryTotals = {
   instalacao: number;
@@ -106,6 +107,9 @@ const cancellationRate = (t: CategoryTotals): number | null =>
 
 /** A fila de chamados considera só os abertos a partir desta data. */
 const FILA_DESDE = "2026-01-01";
+
+/** Prioridades do chamado, escritas como o MK-Auth grava (suporte_alt). */
+const PRIORIDADES_MK = ["baixa", "normal", "alta", "Critica"];
 
 class Chamados {
   public async showMonth(req: Request, res: Response) {
@@ -1158,7 +1162,7 @@ class Chamados {
           WHERE ${where.join(" AND ")}
           ORDER BY s.visita IS NULL, s.visita ASC,
                    CASE LOWER(s.prioridade)
-                     WHEN 'urgente' THEN 0 WHEN 'alta' THEN 1
+                     WHEN 'critica' THEN 0 WHEN 'alta' THEN 1
                      WHEN 'normal' THEN 2 WHEN 'baixa' THEN 3 ELSE 2 END,
                    s.abertura ASC, s.id ASC
           LIMIT 2000`,
@@ -1185,6 +1189,87 @@ class Chamados {
     } catch (error) {
       console.error("Erro na fila de chamados:", error);
       res.status(500).json({ message: "Erro ao buscar os chamados." });
+    }
+  }
+
+  /**
+   * Muda o técnico e/ou a prioridade de um chamado em aberto, gravando direto
+   * no sis_suporte do MK-Auth e registrando a atividade no sis_ativ.
+   * Corpo: `{ tecnico?: number (0 = nenhum), prioridade?: "baixa" | "normal" | "alta" | "Critica" }`.
+   */
+  public async alterarFila(req: Request, res: Response) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ message: "Chamado inválido." });
+      return;
+    }
+    const b = req.body || {};
+    const querTecnico = b.tecnico !== undefined;
+    const quePrioridade = b.prioridade !== undefined;
+    if (!querTecnico && !quePrioridade) {
+      res.status(400).json({ message: "Nada para alterar." });
+      return;
+    }
+    const tecnico = querTecnico ? Number(b.tecnico) : 0;
+    if (querTecnico && (!Number.isInteger(tecnico) || tecnico < 0)) {
+      res.status(400).json({ message: "Técnico inválido." });
+      return;
+    }
+    const prioridade = quePrioridade
+      ? PRIORIDADES_MK.find((p) => p.toLowerCase() === String(b.prioridade).toLowerCase())
+      : undefined;
+    if (quePrioridade && !prioridade) {
+      res.status(400).json({ message: "Prioridade inválida." });
+      return;
+    }
+
+    try {
+      const resultado = await MkauthSource.transaction(async (m) => {
+        const [c] = await m.query(
+          `SELECT s.id, s.chamado, s.prioridade, COALESCE(s.tecnico, 0) AS tecnico,
+                  f.nome AS tecnico_nome
+             FROM sis_suporte s LEFT JOIN sis_func f ON f.id = s.tecnico
+            WHERE s.id = ? AND s.status = 'aberto' LIMIT 1 FOR UPDATE`,
+          [id],
+        );
+        if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
+
+        let nomeTecnico: string | null = null;
+        if (querTecnico && tecnico) {
+          const [f] = await m.query(`SELECT nome FROM sis_func WHERE id = ? LIMIT 1`, [tecnico]);
+          if (!f) throw new ErroDeUso("Técnico não encontrado.");
+          nomeTecnico = f.nome;
+        }
+
+        const sets: string[] = [];
+        const params: any[] = [];
+        const mudancas: string[] = [];
+        if (querTecnico && Number(c.tecnico) !== tecnico) {
+          sets.push("tecnico = ?");
+          params.push(tecnico);
+          mudancas.push(
+            `técnico de ${c.tecnico_nome || "nenhum"} para ${nomeTecnico || "nenhum"}`,
+          );
+        }
+        if (prioridade && String(c.prioridade || "") !== prioridade) {
+          sets.push("prioridade = ?");
+          params.push(prioridade);
+          mudancas.push(`prioridade de ${c.prioridade || "nenhuma"} para ${prioridade}`);
+        }
+        if (sets.length) {
+          await m.query(`UPDATE sis_suporte SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
+          await registrarAtividade(m, req, `alterou o chamado ${c.chamado}: ${mudancas.join(", ")}`);
+        }
+        return { alterado: sets.length > 0 };
+      });
+      res.status(200).json(resultado);
+    } catch (error) {
+      if (error instanceof ErroDeUso) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
+      console.error("Erro ao alterar chamado:", error);
+      res.status(500).json({ message: "Erro ao alterar o chamado." });
     }
   }
 }

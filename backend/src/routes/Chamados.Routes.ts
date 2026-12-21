@@ -8,6 +8,9 @@ const router: Router = Router();
 // Fila de chamados em aberto (prioridade, prazo de visita, PPPoE e técnico),
 // para a tela /chamados/fila. Nível 2: mostra login e nome dos clientes.
 router.get("/fila", protegido(2), Chamados.fila);
+// Muda o técnico e/ou a prioridade de um chamado em aberto (grava no MK-Auth
+// e registra no log de atividades dele).
+router.put("/fila/:id", protegido(2), Chamados.alterarFila);
 
 //Routes
 router.get("/", AuthGuard, Chamados.showMonth);
