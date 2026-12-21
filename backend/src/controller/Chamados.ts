@@ -1117,6 +1117,70 @@ class Chamados {
       res.status(500).json({ message: "Erro ao gerar diagnóstico." });
     }
   }
+
+  /**
+   * Fila de chamados em aberto do MK-Auth, na ordem de atendimento: data de
+   * visita (prazo) mais cedo primeiro, depois a prioridade mais alta, depois o
+   * aberto há mais tempo. `?tecnicos=3,7` filtra pelos técnicos marcados
+   * (0 = sem técnico). Devolve também a lista de técnicos para o filtro.
+   */
+  public async fila(req: Request, res: Response) {
+    try {
+      const tecnicos = String(req.query.tecnicos || "")
+        .split(",")
+        .map((t) => t.trim())
+        .filter((t) => /^\d+$/.test(t))
+        .map(Number)
+        .slice(0, 100);
+
+      const where = ["s.status = 'aberto'"];
+      const params: any[] = [];
+      if (tecnicos.length) {
+        where.push(
+          `COALESCE(s.tecnico, 0) IN (${tecnicos.map(() => "?").join(",")})`,
+        );
+        params.push(...tecnicos);
+      }
+
+      const chamados = await MkauthSource.query(
+        `SELECT s.id, s.chamado, s.assunto, s.login, s.nome, s.atendente,
+                s.prioridade, COALESCE(s.tecnico, 0) AS tecnico,
+                f.nome AS tecnico_nome,
+                DATE_FORMAT(s.abertura, '%Y-%m-%d %H:%i') AS abertura,
+                DATE_FORMAT(s.visita, '%Y-%m-%d %H:%i') AS visita
+           FROM sis_suporte s
+           LEFT JOIN sis_func f ON f.id = s.tecnico
+          WHERE ${where.join(" AND ")}
+          ORDER BY s.visita IS NULL, s.visita ASC,
+                   CASE LOWER(s.prioridade)
+                     WHEN 'urgente' THEN 0 WHEN 'alta' THEN 1
+                     WHEN 'normal' THEN 2 WHEN 'baixa' THEN 3 ELSE 2 END,
+                   s.abertura ASC, s.id ASC
+          LIMIT 2000`,
+        params,
+      );
+
+      const listaTecnicos = await MkauthSource.query(
+        `SELECT f.id, f.nome,
+                (SELECT COUNT(*) FROM sis_suporte s
+                  WHERE s.status = 'aberto' AND s.tecnico = f.id) AS abertos
+           FROM sis_func f
+          ORDER BY f.nome ASC`,
+      );
+
+      res.status(200).json({
+        chamados: chamados.map((c: any) => ({ ...c, tecnico: Number(c.tecnico) })),
+        tecnicos: listaTecnicos.map((t: any) => ({
+          id: Number(t.id),
+          nome: t.nome,
+          abertos: Number(t.abertos),
+        })),
+      });
+    } catch (error) {
+      console.error("Erro na fila de chamados:", error);
+      res.status(500).json({ message: "Erro ao buscar os chamados." });
+    }
+  }
 }
 
 export default new Chamados();

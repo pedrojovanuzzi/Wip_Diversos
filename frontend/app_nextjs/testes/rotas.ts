@@ -21,6 +21,8 @@ export const ROTAS: [string, Nivel][] = [
   ["/s/token-teste", "pub"],
   ["/chamados/ficha-tecnica", 0],
   ["/chamados/ficha-tecnica/nova", 0],
+  ["/chamados/fila", 2],
+  ["/chamados/fila?tecnicos=0&dia=atrasados", 2],
   ["/Whatsapp", 2],
   ["/Whatsapp/1", 2],
   ["/whatsapp/broadcast", 5],

@@ -147,6 +147,13 @@ const SECOES: SecaoMenu[] = [
         visivel: (p) => p >= 2,
       },
       {
+        to: "/chamados/fila",
+        icon: ico(FaClipboardList),
+        title: "Fila de Chamados",
+        description: "Chamados em aberto por prioridade, prazo, dia e técnico",
+        visivel: (p) => p >= 2,
+      },
+      {
         to: "/chamados/ficha-tecnica",
         icon: ico(FaToolbox),
         title: "Ficha Técnica",

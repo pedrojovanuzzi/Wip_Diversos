@@ -1,8 +1,13 @@
 import { Router } from "express";
 import Chamados from "../controller/Chamados";
 import AuthGuard from "../middleware/AuthGuard";
+import { protegido } from "../middleware/PermissionGuard";
 
 const router: Router = Router();
+
+// Fila de chamados em aberto (prioridade, prazo de visita, PPPoE e técnico),
+// para a tela /chamados/fila. Nível 2: mostra login e nome dos clientes.
+router.get("/fila", protegido(2), Chamados.fila);
 
 //Routes
 router.get("/", AuthGuard, Chamados.showMonth);

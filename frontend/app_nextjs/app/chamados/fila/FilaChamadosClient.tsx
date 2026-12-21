@@ -1,0 +1,372 @@
+"use client";
+
+import React, { useMemo, useTransition } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import NavBar from "@/components/NavBar";
+import type { User } from "@/lib/auth";
+
+export interface ChamadoFila {
+  id: number;
+  chamado: string;
+  assunto: string | null;
+  /** PPPoE do cliente. */
+  login: string | null;
+  nome: string | null;
+  atendente: string | null;
+  prioridade: string | null;
+  /** id do sis_func; 0 = sem técnico. */
+  tecnico: number;
+  tecnico_nome: string | null;
+  /** "aaaa-mm-dd hh:mm" */
+  abertura: string | null;
+  /** Data de visita (prazo para concluir), "aaaa-mm-dd hh:mm". */
+  visita: string | null;
+}
+
+export interface TecnicoFila {
+  id: number;
+  nome: string;
+  abertos: number;
+}
+
+export interface DadosFila {
+  chamados: ChamadoFila[];
+  tecnicos: TecnicoFila[];
+  erro: string;
+}
+
+const PRIORIDADES: Record<string, { rotulo: string; classe: string }> = {
+  urgente: { rotulo: "Urgente", classe: "bg-red-100 text-red-800 border-red-200" },
+  alta: { rotulo: "Alta", classe: "bg-orange-100 text-orange-800 border-orange-200" },
+  normal: { rotulo: "Normal", classe: "bg-blue-50 text-blue-700 border-blue-200" },
+  baixa: { rotulo: "Baixa", classe: "bg-gray-100 text-gray-600 border-gray-200" },
+};
+
+const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/** "aaaa-mm-dd" -> "dd/mm". */
+const diaBr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const diaSemana = (iso: string) =>
+  SEMANA[new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))).getDay()];
+const dataHoraBr = (s: string | null) =>
+  s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)} ${s.slice(11, 16)}` : "—";
+/** Dias entre duas datas "aaaa-mm-dd" (b - a). */
+const diasEntre = (a: string, b: string) =>
+  Math.round(
+    (Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) -
+      Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) /
+      86_400_000,
+  );
+
+/** Chave do grupo "por dia": atrasados, sem data ou o próprio dia. */
+const grupoDe = (c: ChamadoFila, hoje: string) => {
+  if (!c.visita) return "sem-data";
+  const dia = c.visita.slice(0, 10);
+  return dia < hoje ? "atrasados" : dia;
+};
+
+export default function FilaChamadosClient({
+  user,
+  dados,
+  hoje,
+}: {
+  user: User;
+  dados: DadosFila;
+  hoje: string;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const [carregando, startTransition] = useTransition();
+
+  const marcados = useMemo(
+    () =>
+      new Set(
+        (params.get("tecnicos") || "")
+          .split(",")
+          .filter((t) => /^\d+$/.test(t))
+          .map(Number),
+      ),
+    [params],
+  );
+  const diaFiltro = params.get("dia") || "";
+
+  const mudar = (novos: Record<string, string>) => {
+    const p = new URLSearchParams(params.toString());
+    Object.entries(novos).forEach(([k, v]) => (v ? p.set(k, v) : p.delete(k)));
+    const qs = p.toString();
+    startTransition(() => router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
+  };
+
+  const alternarTecnico = (id: number) => {
+    const n = new Set(marcados);
+    n.has(id) ? n.delete(id) : n.add(id);
+    mudar({ tecnicos: Array.from(n).sort((a, b) => a - b).join(","), dia: "" });
+  };
+
+  const { chamados, erro } = dados;
+  // Técnicos com chamado em aberto primeiro; os outros ficam escondidos atrás
+  // de "sem chamados", a não ser que estejam marcados.
+  const semTecnico = useMemo(
+    () => chamados.filter((c) => !c.tecnico).length,
+    [chamados],
+  );
+  const tecnicosVisiveis = dados.tecnicos.filter((t) => t.abertos > 0 || marcados.has(t.id));
+
+  // Quantos por dia (do filtro de técnicos atual).
+  const porDia = useMemo(() => {
+    const m = new Map<string, number>();
+    chamados.forEach((c) => {
+      const g = grupoDe(c, hoje);
+      m.set(g, (m.get(g) || 0) + 1);
+    });
+    const dias = Array.from(m.keys())
+      .filter((k) => k !== "atrasados" && k !== "sem-data")
+      .sort();
+    return [
+      ...(m.has("atrasados") ? ["atrasados"] : []),
+      ...dias,
+      ...(m.has("sem-data") ? ["sem-data"] : []),
+    ].map((k) => ({ chave: k, total: m.get(k) || 0 }));
+  }, [chamados, hoje]);
+
+  const lista = diaFiltro ? chamados.filter((c) => grupoDe(c, hoje) === diaFiltro) : chamados;
+  // A ordem é a posição na fila inteira (do filtro de técnicos), mesmo
+  // olhando um dia só.
+  const ordem = useMemo(() => new Map(chamados.map((c, i) => [c.id, i + 1])), [chamados]);
+
+  const rotuloGrupo = (k: string) =>
+    k === "atrasados"
+      ? "Atrasados"
+      : k === "sem-data"
+        ? "Sem data"
+        : k === hoje
+          ? "Hoje"
+          : diasEntre(hoje, k) === 1
+            ? "Amanhã"
+            : `${diaSemana(k)} ${diaBr(k)}`;
+
+  const chip = (ativo: boolean) =>
+    `inline-flex items-center gap-1.5 h-[30px] px-3 rounded-full border text-[13px] font-semibold transition-colors ${
+      ativo
+        ? "bg-blue-600 text-white border-blue-600 dark:bg-blue-500 dark:border-blue-500"
+        : "bg-white text-gray-700 border-gray-300 hover:border-blue-500 hover:text-blue-700"
+    }`;
+
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-800">
+      <NavBar user={user} />
+      <div className="max-w-[1500px] mx-auto px-3 sm:px-6 pt-5 pb-10">
+        {/* pl: a seta do menu fica no canto de cima, à esquerda */}
+        <div className="mb-4 pl-10">
+          <h1 className="text-[22px] sm:text-[26px] font-bold text-gray-800 leading-tight">
+            Fila de chamados
+          </h1>
+          <p className="text-[13px] text-gray-500 mt-0.5">
+            {carregando
+              ? "Carregando..."
+              : `${chamados.length} chamado(s) em aberto${marcados.size ? " dos técnicos marcados" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura`}
+          </p>
+        </div>
+
+        {/* Técnicos */}
+        <section className="bg-white rounded-lg border border-gray-200 shadow-sm p-3 sm:p-4 mb-4">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <h2 className="text-[13px] font-bold uppercase tracking-wide text-gray-500">Técnicos</h2>
+            {marcados.size > 0 && (
+              <button
+                type="button"
+                onClick={() => mudar({ tecnicos: "", dia: "" })}
+                className="text-[13px] text-blue-700 hover:underline"
+              >
+                mostrar todos
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={marcados.size === 0}
+              onClick={() => mudar({ tecnicos: "", dia: "" })}
+              className={chip(marcados.size === 0)}
+            >
+              Todos
+            </button>
+            {tecnicosVisiveis.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={marcados.has(t.id)}
+                onClick={() => alternarTecnico(t.id)}
+                className={chip(marcados.has(t.id))}
+              >
+                {t.nome}
+                <span className="text-[11px] opacity-80">{t.abertos}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={marcados.has(0)}
+              onClick={() => alternarTecnico(0)}
+              className={chip(marcados.has(0))}
+              title="Chamados sem técnico escolhido"
+            >
+              Sem técnico
+              {marcados.size === 0 && <span className="text-[11px] opacity-80">{semTecnico}</span>}
+            </button>
+          </div>
+        </section>
+
+        {/* Quantos por dia */}
+        <section className="bg-white rounded-lg border border-gray-200 shadow-sm p-3 sm:p-4 mb-4">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <h2 className="text-[13px] font-bold uppercase tracking-wide text-gray-500">
+              Chamados por dia (data de visita)
+            </h2>
+            {diaFiltro && (
+              <button
+                type="button"
+                onClick={() => mudar({ dia: "" })}
+                className="text-[13px] text-blue-700 hover:underline"
+              >
+                todos os dias
+              </button>
+            )}
+          </div>
+          {porDia.length === 0 ? (
+            <p className="text-[13px] text-gray-500">Nenhum chamado.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {porDia.map(({ chave, total }) => {
+                const ativo = diaFiltro === chave;
+                const atrasado = chave === "atrasados";
+                return (
+                  <button
+                    key={chave}
+                    type="button"
+                    aria-pressed={ativo}
+                    onClick={() => mudar({ dia: ativo ? "" : chave })}
+                    className={`min-w-[92px] px-3 py-2 rounded-lg border text-left transition-colors ${
+                      ativo
+                        ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500"
+                        : atrasado
+                          ? "border-red-200 bg-red-50 hover:border-red-400"
+                          : "border-gray-200 bg-white hover:border-blue-400"
+                    }`}
+                  >
+                    <span
+                      className={`block text-[12px] font-semibold ${atrasado ? "text-red-700" : "text-gray-500"}`}
+                    >
+                      {rotuloGrupo(chave)}
+                    </span>
+                    <span
+                      className={`block text-[22px] font-bold leading-tight ${atrasado ? "text-red-700" : "text-gray-800"}`}
+                    >
+                      {total}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Lista */}
+        <section className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-[14px]">
+              <thead>
+                <tr className="bg-gray-50 border-b border-gray-200 text-left text-[11px] uppercase tracking-wide text-gray-500">
+                  <th className="px-3 py-2.5 w-[56px]">Ordem</th>
+                  <th className="px-3 py-2.5">Prioridade</th>
+                  <th className="px-3 py-2.5">Concluir até</th>
+                  <th className="px-3 py-2.5">PPPoE</th>
+                  <th className="px-3 py-2.5">Cliente</th>
+                  <th className="px-3 py-2.5">Assunto</th>
+                  <th className="px-3 py-2.5">Técnico</th>
+                  <th className="px-3 py-2.5">Aberto em</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lista.map((c) => {
+                  const p = PRIORIDADES[(c.prioridade || "normal").toLowerCase()] || {
+                    rotulo: c.prioridade || "Normal",
+                    classe: PRIORIDADES.normal.classe,
+                  };
+                  const dia = c.visita?.slice(0, 10) || "";
+                  const atraso = dia && dia < hoje ? diasEntre(dia, hoje) : 0;
+                  return (
+                    <tr
+                      key={c.id}
+                      className={`border-b border-gray-100 last:border-b-0 align-top ${
+                        atraso ? "bg-red-50" : "hover:bg-gray-50"
+                      }`}
+                    >
+                      <td className="px-3 py-2.5 font-bold text-gray-800">{ordem.get(c.id)}º</td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={`inline-block px-2 rounded-full border text-[11px] leading-[20px] font-bold ${p.classe}`}
+                        >
+                          {p.rotulo}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className={atraso ? "text-red-700 font-semibold" : "text-gray-800"}>
+                          {dataHoraBr(c.visita)}
+                        </span>
+                        {atraso > 0 && (
+                          <span className="block text-[11px] font-bold text-red-700">
+                            atrasado há {atraso} dia{atraso > 1 ? "s" : ""}
+                          </span>
+                        )}
+                        {dia === hoje && (
+                          <span className="block text-[11px] font-bold text-blue-700">hoje</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-[13px]">
+                        {c.login ? (
+                          <Link
+                            prefetch={false}
+                            href={`/mensalidades/${encodeURIComponent(c.login)}`}
+                            className="text-blue-700 hover:underline"
+                            title="Abrir o cliente em Mensalidades"
+                          >
+                            {c.login}
+                          </Link>
+                        ) : (
+                          <span className="text-gray-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-gray-800">{c.nome || "—"}</td>
+                      <td className="px-3 py-2.5 text-gray-700">
+                        {c.assunto || "—"}
+                        <span className="block text-[11px] text-gray-400 font-mono">nº {c.chamado}</span>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {c.tecnico_nome ? (
+                          <span className="text-gray-800">{c.tecnico_nome}</span>
+                        ) : (
+                          <span className="text-gray-400 italic">sem técnico</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-gray-500 text-[13px]">
+                        {dataHoraBr(c.abertura)}
+                        {c.atendente && <span className="block text-[11px]">por {c.atendente}</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {!carregando && lista.length === 0 && (
+            <p className="text-center py-10 text-[15px] text-gray-500">
+              {erro || "Nenhum chamado em aberto."}
+            </p>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
