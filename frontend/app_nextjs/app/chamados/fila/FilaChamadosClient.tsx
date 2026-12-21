@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
 import { useNotification } from "@/lib/NotificationContext";
+import { NovoChamado } from "./NovoChamado";
 
 export interface ChamadoFila {
   id: number;
@@ -35,6 +36,8 @@ export interface TecnicoFila {
 export interface DadosFila {
   chamados: ChamadoFila[];
   tecnicos: TecnicoFila[];
+  /** Assuntos mais usados, para sugerir no novo chamado. */
+  assuntos: string[];
   erro: string;
 }
 
@@ -92,6 +95,7 @@ export default function FilaChamadosClient({
   // chamado com a janela de fechar aberta, e o motivo digitado
   const [fechando, setFechando] = useState<ChamadoFila | null>(null);
   const [motivo, setMotivo] = useState("");
+  const [criando, setCriando] = useState(false);
   const headers = { Authorization: `Bearer ${user.token}` };
 
   const alterar = async (
@@ -222,9 +226,19 @@ export default function FilaChamadosClient({
       <div className="max-w-[1500px] mx-auto px-3 sm:px-6 pt-5 pb-10">
         {/* pl: a seta do menu fica no canto de cima, à esquerda */}
         <div className="mb-4 pl-14">
-          <h1 className="text-[22px] sm:text-[26px] font-bold text-gray-800 leading-tight">
-            Fila de chamados
-          </h1>
+          {/* O botão fica junto do título: o canto direito é do tema e do sino. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="text-[22px] sm:text-[26px] font-bold text-gray-800 leading-tight">
+              Fila de chamados
+            </h1>
+            <button
+              type="button"
+              onClick={() => setCriando(true)}
+              className="h-[36px] px-4 rounded-md bg-blue-600 text-white text-[14px] font-semibold hover:bg-blue-700 dark:bg-blue-600 dark:text-white"
+            >
+              + Novo chamado
+            </button>
+          </div>
           <p className="text-[13px] text-gray-500 mt-0.5">
             {carregando
               ? "Carregando..."
@@ -527,6 +541,20 @@ export default function FilaChamadosClient({
           )}
         </section>
       </div>
+
+      {criando && (
+        <NovoChamado
+          token={user.token}
+          tecnicos={dados.tecnicos}
+          assuntos={dados.assuntos}
+          onFechar={() => setCriando(false)}
+          onCriado={(numero) => {
+            setCriando(false);
+            showSuccess(`Chamado ${numero} aberto.`);
+            startTransition(() => router.refresh());
+          }}
+        />
+      )}
 
       {/* Fechar chamado */}
       {fechando && (

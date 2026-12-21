@@ -20,10 +20,16 @@ export default async function FilaChamadosPage({ searchParams }: { searchParams:
   const dados: DadosFila = await apiFetch<Omit<DadosFila, "erro">>(
     `/chamados/fila${tecnicos ? `?tecnicos=${tecnicos}` : ""}`,
   )
-    .then((d) => ({ chamados: d.chamados ?? [], tecnicos: d.tecnicos ?? [], erro: "" }))
+    .then((d) => ({
+      chamados: d.chamados ?? [],
+      tecnicos: d.tecnicos ?? [],
+      assuntos: d.assuntos ?? [],
+      erro: "",
+    }))
     .catch((e) => ({
       chamados: [],
       tecnicos: [],
+      assuntos: [],
       erro:
         (e as { detail?: { message?: string } }).detail?.message ||
         "Erro ao carregar os chamados.",

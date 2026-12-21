@@ -128,6 +128,10 @@ export const RESPOSTAS = [
         abertura: "2026-10-30 15:03", visita: null },
     ],
     tecnicos: [{ id: 3, nome: "Técnico Teste", abertos: 1 }],
+    assuntos: ["SEM CONEXAO", "INSTALACAO"],
+  }],
+  ["GET", "/chamados/fila/clientes", {
+    clientes: [{ login: "cliente.teste", nome: "Cliente Teste", ativo: true }],
   }],
   ["GET", /^\/service-links\/publico\/[^/]+$/, {
     servico: { id: "instalacao", nome: "Instalação" }, etapa: "identificar", cliente: null,

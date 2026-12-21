@@ -5,7 +5,14 @@ import { ClientesEntities } from "../entities/ClientesEntities";
 import { FuncionariosEntities } from "../entities/FuncionariosEntities";
 import { SisMsg } from "../entities/SisMsg";
 import { SelectQueryBuilder } from "typeorm";
-import { agoraMk, ErroDeUso, registrarAtividade } from "../services/mkauthTitulos";
+import crypto from "crypto";
+import {
+  agoraMk,
+  dois,
+  ErroDeUso,
+  registrarAtividade,
+  usuarioDe,
+} from "../services/mkauthTitulos";
 
 type CategoryTotals = {
   instalacao: number;
@@ -1190,7 +1197,15 @@ class Chamados {
           ORDER BY f.nome ASC`,
       );
 
+      // Sugestões para o campo assunto do "novo chamado": os mais usados.
+      const assuntos = await MkauthSource.query(
+        `SELECT assunto FROM sis_suporte
+          WHERE assunto IS NOT NULL AND assunto <> ''
+          GROUP BY assunto ORDER BY COUNT(*) DESC LIMIT 40`,
+      );
+
       res.status(200).json({
+        assuntos: assuntos.map((a: any) => String(a.assunto)),
         chamados: chamados.map((c: any) => ({ ...c, tecnico: Number(c.tecnico) })),
         tecnicos: listaTecnicos.map((t: any) => ({
           id: Number(t.id),
@@ -1297,6 +1312,140 @@ class Chamados {
       }
       console.error("Erro ao alterar chamado:", error);
       res.status(500).json({ message: "Erro ao alterar o chamado." });
+    }
+  }
+
+  /**
+   * Busca clientes do MK-Auth por login (PPPoE) ou nome, para escolher o
+   * cliente do novo chamado. Até 15 resultados.
+   */
+  public async buscarClienteFila(req: Request, res: Response) {
+    const busca = String(req.query.busca || "").trim().slice(0, 100);
+    if (busca.length < 2) {
+      res.status(200).json({ clientes: [] });
+      return;
+    }
+    try {
+      const clientes = await MkauthSource.query(
+        `SELECT login, nome, cli_ativado FROM sis_cliente
+          WHERE login LIKE ? OR nome LIKE ?
+          ORDER BY (login = ?) DESC, cli_ativado = 's' DESC, nome ASC
+          LIMIT 15`,
+        [`%${busca}%`, `%${busca}%`, busca],
+      );
+      res.status(200).json({
+        clientes: clientes.map((c: any) => ({
+          login: c.login,
+          nome: c.nome,
+          ativo: c.cli_ativado === "s",
+        })),
+      });
+    } catch (error) {
+      console.error("Erro ao buscar cliente:", error);
+      res.status(500).json({ message: "Erro ao buscar clientes." });
+    }
+  }
+
+  /**
+   * Abre um chamado novo no MK-Auth, como o WhatsApp e os links de serviço já
+   * fazem (criarChamadoMkauth): linha no sis_suporte + primeira mensagem no
+   * sis_msg, e registro no sis_ativ. Corpo: `{ login, assunto, mensagem,
+   * prioridade?, tecnico?, visita? ("aaaa-mm-ddThh:mm"; sem ela, agora) }`.
+   */
+  public async criarFila(req: Request, res: Response) {
+    const b = req.body || {};
+    const login = String(b.login ?? "").trim();
+    const assunto = String(b.assunto ?? "").trim().toUpperCase();
+    const mensagem = String(b.mensagem ?? "").trim();
+    const prioridade = PRIORIDADES_MK.find(
+      (p) => p.toLowerCase() === String(b.prioridade ?? "normal").toLowerCase(),
+    );
+    const tecnico = b.tecnico === undefined || b.tecnico === "" ? 0 : Number(b.tecnico);
+    const visita = b.visita ? dataHoraMk(b.visita) : agoraMk();
+
+    const erro = !login
+      ? "Escolha o cliente."
+      : !assunto
+        ? "Escreva o assunto."
+        : assunto.length > 255
+          ? "Assunto muito longo."
+          : !mensagem
+            ? "Escreva a descrição do chamado."
+            : mensagem.length > 10000
+              ? "Descrição muito longa."
+              : !prioridade
+                ? "Prioridade inválida."
+                : !Number.isInteger(tecnico) || tecnico < 0
+                  ? "Técnico inválido."
+                  : !visita
+                    ? "Data de visita inválida."
+                    : "";
+    if (erro) {
+      res.status(400).json({ message: erro });
+      return;
+    }
+
+    try {
+      const chamado = await MkauthSource.transaction(async (m) => {
+        const [cli] = await m.query(
+          `SELECT login, nome, email, ramal FROM sis_cliente WHERE login = ? LIMIT 1`,
+          [login],
+        );
+        if (!cli) throw new ErroDeUso("Cliente não encontrado.");
+        if (tecnico) {
+          const [f] = await m.query(`SELECT id FROM sis_func WHERE id = ? LIMIT 1`, [tecnico]);
+          if (!f) throw new ErroDeUso("Técnico não encontrado.");
+        }
+
+        // Número no padrão do MK-Auth: DDMMAAHHmmss + 2 dígitos aleatórios.
+        const agora = new Date();
+        const base = `${dois(agora.getDate())}${dois(agora.getMonth() + 1)}${String(agora.getFullYear()).slice(2)}${dois(agora.getHours())}${dois(agora.getMinutes())}${dois(agora.getSeconds())}`;
+        let numero = "";
+        for (let i = 0; i < 20 && !numero; i++) {
+          const tentativa = base + dois(Math.floor(Math.random() * 100));
+          const [existe] = await m.query(`SELECT 1 FROM sis_suporte WHERE chamado = ? LIMIT 1`, [tentativa]);
+          if (!existe) numero = tentativa;
+        }
+        if (!numero) throw new Error("Não achei número livre para o chamado.");
+
+        const atendente = usuarioDe(req);
+        const abertura = agoraMk(agora);
+        await m.query(
+          `INSERT INTO sis_suporte
+             (uuid_suporte, assunto, abertura, visita, email, status, chamado, nome,
+              login, atendente, ramal, prioridade, tecnico)
+           VALUES (?, ?, ?, ?, ?, 'aberto', ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            crypto.randomUUID(),
+            assunto,
+            abertura,
+            visita,
+            cli.email || "",
+            numero,
+            cli.nome || "",
+            cli.login,
+            atendente,
+            cli.ramal || "",
+            prioridade,
+            tecnico,
+          ],
+        );
+        await m.query(
+          `INSERT INTO sis_msg (chamado, msg, tipo, login, atendente, msg_data)
+           VALUES (?, ?, 'provedor', ?, ?, ?)`,
+          [numero, mensagem, cli.login, atendente, abertura],
+        );
+        await registrarAtividade(m, req, `abriu o chamado ${numero} (${assunto}) para ${cli.login}`);
+        return numero;
+      });
+      res.status(201).json({ chamado });
+    } catch (error) {
+      if (error instanceof ErroDeUso) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
+      console.error("Erro ao abrir chamado:", error);
+      res.status(500).json({ message: "Erro ao abrir o chamado." });
     }
   }
 
