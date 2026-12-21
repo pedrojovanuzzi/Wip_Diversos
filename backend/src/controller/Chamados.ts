@@ -5,7 +5,7 @@ import { ClientesEntities } from "../entities/ClientesEntities";
 import { FuncionariosEntities } from "../entities/FuncionariosEntities";
 import { SisMsg } from "../entities/SisMsg";
 import { SelectQueryBuilder } from "typeorm";
-import { ErroDeUso, registrarAtividade } from "../services/mkauthTitulos";
+import { agoraMk, ErroDeUso, registrarAtividade } from "../services/mkauthTitulos";
 
 type CategoryTotals = {
   instalacao: number;
@@ -110,6 +110,18 @@ const FILA_DESDE = "2026-01-01";
 
 /** Prioridades do chamado, escritas como o MK-Auth grava (suporte_alt). */
 const PRIORIDADES_MK = ["baixa", "normal", "alta", "Critica"];
+
+/** "2026-12-21T14:30" (datetime-local) -> "2026-12-21 14:30:00"; null se inválida. */
+function dataHoraMk(v: unknown): string | null {
+  const m = String(v ?? "").match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?$/);
+  if (!m) return null;
+  const [a, me, d, h, mi] = m.slice(1, 6).map(Number);
+  const dt = new Date(a, me - 1, d);
+  // recusa 31/02, 25:00 etc.
+  if (dt.getMonth() !== me - 1 || dt.getDate() !== d || h > 23 || mi > 59) return null;
+  return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:00`;
+}
+const dataHoraBr = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)} ${s.slice(11, 16)}`;
 
 class Chamados {
   public async showMonth(req: Request, res: Response) {
@@ -1193,9 +1205,10 @@ class Chamados {
   }
 
   /**
-   * Muda o técnico e/ou a prioridade de um chamado em aberto, gravando direto
+   * Muda o técnico, a prioridade e/ou a data de visita de um chamado em aberto, gravando direto
    * no sis_suporte do MK-Auth e registrando a atividade no sis_ativ.
-   * Corpo: `{ tecnico?: number (0 = nenhum), prioridade?: "baixa" | "normal" | "alta" | "Critica" }`.
+   * Corpo: `{ tecnico?: number (0 = nenhum), prioridade?: "baixa" | "normal" | "alta" | "Critica",
+   * visita?: "aaaa-mm-ddThh:mm" }`.
    */
   public async alterarFila(req: Request, res: Response) {
     const id = Number(req.params.id);
@@ -1206,7 +1219,13 @@ class Chamados {
     const b = req.body || {};
     const querTecnico = b.tecnico !== undefined;
     const quePrioridade = b.prioridade !== undefined;
-    if (!querTecnico && !quePrioridade) {
+    const querVisita = b.visita !== undefined;
+    const visita = querVisita ? dataHoraMk(b.visita) : null;
+    if (querVisita && !visita) {
+      res.status(400).json({ message: "Data de visita inválida." });
+      return;
+    }
+    if (!querTecnico && !quePrioridade && !querVisita) {
       res.status(400).json({ message: "Nada para alterar." });
       return;
     }
@@ -1227,7 +1246,8 @@ class Chamados {
       const resultado = await MkauthSource.transaction(async (m) => {
         const [c] = await m.query(
           `SELECT s.id, s.chamado, s.prioridade, COALESCE(s.tecnico, 0) AS tecnico,
-                  f.nome AS tecnico_nome
+                  f.nome AS tecnico_nome,
+                  DATE_FORMAT(s.visita, '%Y-%m-%d %H:%i:%s') AS visita
              FROM sis_suporte s LEFT JOIN sis_func f ON f.id = s.tecnico
             WHERE s.id = ? AND s.status = 'aberto' LIMIT 1 FOR UPDATE`,
           [id],
@@ -1256,6 +1276,13 @@ class Chamados {
           params.push(prioridade);
           mudancas.push(`prioridade de ${c.prioridade || "nenhuma"} para ${prioridade}`);
         }
+        if (visita && c.visita !== visita) {
+          sets.push("visita = ?");
+          params.push(visita);
+          mudancas.push(
+            `visita de ${c.visita ? dataHoraBr(c.visita) : "sem data"} para ${dataHoraBr(visita)}`,
+          );
+        }
         if (sets.length) {
           await m.query(`UPDATE sis_suporte SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
           await registrarAtividade(m, req, `alterou o chamado ${c.chamado}: ${mudancas.join(", ")}`);
@@ -1270,6 +1297,53 @@ class Chamados {
       }
       console.error("Erro ao alterar chamado:", error);
       res.status(500).json({ message: "Erro ao alterar o chamado." });
+    }
+  }
+
+  /**
+   * Fecha um chamado em aberto: status "fechado", data de fechamento e o
+   * motivo (motivo_fechar), e registra no sis_ativ. Corpo: `{ motivo: string }`.
+   */
+  public async fecharFila(req: Request, res: Response) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ message: "Chamado inválido." });
+      return;
+    }
+    const motivo = String(req.body?.motivo ?? "").trim();
+    if (!motivo) {
+      res.status(400).json({ message: "Escreva o motivo do fechamento." });
+      return;
+    }
+    if (motivo.length > 5000) {
+      res.status(400).json({ message: "Motivo muito longo." });
+      return;
+    }
+
+    try {
+      await MkauthSource.transaction(async (m) => {
+        const [c] = await m.query(
+          `SELECT id, chamado FROM sis_suporte
+            WHERE id = ? AND status = 'aberto' LIMIT 1 FOR UPDATE`,
+          [id],
+        );
+        if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
+        await m.query(
+          `UPDATE sis_suporte
+              SET status = 'fechado', fechamento = ?, motivo_fechar = ?
+            WHERE id = ?`,
+          [agoraMk(), motivo, id],
+        );
+        await registrarAtividade(m, req, `fechou o chamado ${c.chamado}`);
+      });
+      res.status(200).json({ fechado: true });
+    } catch (error) {
+      if (error instanceof ErroDeUso) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
+      console.error("Erro ao fechar chamado:", error);
+      res.status(500).json({ message: "Erro ao fechar o chamado." });
     }
   }
 }

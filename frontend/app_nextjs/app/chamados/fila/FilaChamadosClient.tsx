@@ -85,27 +85,58 @@ export default function FilaChamadosClient({
   const params = useSearchParams();
   const [carregando, startTransition] = useTransition();
   const { showError, showSuccess } = useNotification();
-  // id do chamado sendo salvo (trava os dois campos da linha)
+  // id do chamado sendo salvo (trava os campos da linha)
   const [salvando, setSalvando] = useState<number | null>(null);
+  // data de visita em edição: id do chamado e valor do datetime-local
+  const [editandoVisita, setEditandoVisita] = useState<{ id: number; valor: string } | null>(null);
+  // chamado com a janela de fechar aberta, e o motivo digitado
+  const [fechando, setFechando] = useState<ChamadoFila | null>(null);
+  const [motivo, setMotivo] = useState("");
+  const headers = { Authorization: `Bearer ${user.token}` };
 
   const alterar = async (
     c: ChamadoFila,
-    mudanca: { tecnico?: number; prioridade?: string },
+    mudanca: { tecnico?: number; prioridade?: string; visita?: string },
   ) => {
     setSalvando(c.id);
     try {
-      await axios.put(`${process.env.REACT_APP_URL}/chamados/fila/${c.id}`, mudanca, {
-        headers: { Authorization: `Bearer ${user.token}` },
-      });
+      await axios.put(`${process.env.REACT_APP_URL}/chamados/fila/${c.id}`, mudanca, { headers });
       showSuccess(
         mudanca.tecnico !== undefined
           ? `Técnico do chamado ${c.chamado} alterado.`
-          : `Prioridade do chamado ${c.chamado} alterada.`,
+          : mudanca.visita !== undefined
+            ? `Data de visita do chamado ${c.chamado} alterada.`
+            : `Prioridade do chamado ${c.chamado} alterada.`,
       );
+      setEditandoVisita(null);
       // A ordem e as contagens mudam: o servidor manda a lista nova.
       startTransition(() => router.refresh());
     } catch (e: any) {
       showError(e?.response?.data?.message || "Erro ao alterar o chamado.");
+    } finally {
+      setSalvando(null);
+    }
+  };
+
+  const fechar = async () => {
+    if (!fechando) return;
+    if (!motivo.trim()) {
+      showError("Escreva o motivo do fechamento.");
+      return;
+    }
+    setSalvando(fechando.id);
+    try {
+      await axios.post(
+        `${process.env.REACT_APP_URL}/chamados/fila/${fechando.id}/fechar`,
+        { motivo: motivo.trim() },
+        { headers },
+      );
+      showSuccess(`Chamado ${fechando.chamado} fechado.`);
+      setFechando(null);
+      setMotivo("");
+      startTransition(() => router.refresh());
+    } catch (e: any) {
+      showError(e?.response?.data?.message || "Erro ao fechar o chamado.");
     } finally {
       setSalvando(null);
     }
@@ -197,7 +228,7 @@ export default function FilaChamadosClient({
           <p className="text-[13px] text-gray-500 mt-0.5">
             {carregando
               ? "Carregando..."
-              : `${chamados.length} chamado(s) em aberto desde 2026${marcados.size ? " dos técnicos marcados" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico e prioridade mudam direto na lista`}
+              : `${chamados.length} chamado(s) em aberto desde 2026${marcados.size ? " dos técnicos marcados" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico, prioridade e data de visita mudam direto na lista`}
           </p>
         </div>
 
@@ -317,6 +348,9 @@ export default function FilaChamadosClient({
                   <th className="px-3 py-2.5">Assunto</th>
                   <th className="px-3 py-2.5">Técnico</th>
                   <th className="px-3 py-2.5">Aberto em</th>
+                  <th className="px-3 py-2.5">
+                    <span className="sr-only">Ações</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -352,16 +386,71 @@ export default function FilaChamadosClient({
                         </select>
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
-                        <span className={atraso ? "text-red-700 font-semibold" : "text-gray-800"}>
-                          {dataHoraBr(c.visita)}
-                        </span>
-                        {atraso > 0 && (
-                          <span className="block text-[11px] font-bold text-red-700">
-                            atrasado há {atraso} dia{atraso > 1 ? "s" : ""}
-                          </span>
-                        )}
-                        {dia === hoje && (
-                          <span className="block text-[11px] font-bold text-blue-700">hoje</span>
+                        {editandoVisita?.id === c.id ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              alterar(c, { visita: editandoVisita.valor });
+                            }}
+                            className="flex flex-col gap-1"
+                          >
+                            <input
+                              type="datetime-local"
+                              required
+                              autoFocus
+                              aria-label={`Nova data de visita do chamado ${c.chamado}`}
+                              value={editandoVisita.valor}
+                              onChange={(e) => setEditandoVisita({ id: c.id, valor: e.target.value })}
+                              onKeyDown={(e) => e.key === "Escape" && setEditandoVisita(null)}
+                              disabled={salvandoEste}
+                              className="h-[30px] px-2 rounded-md border border-gray-300 bg-white text-gray-800 text-[13px]"
+                            />
+                            <span className="flex gap-2 text-[12px]">
+                              <button
+                                type="submit"
+                                disabled={salvandoEste || !editandoVisita.valor}
+                                className="font-bold text-blue-700 hover:underline disabled:opacity-50"
+                              >
+                                {salvandoEste ? "salvando..." : "salvar"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditandoVisita(null)}
+                                className="text-gray-500 hover:underline"
+                              >
+                                cancelar
+                              </button>
+                            </span>
+                          </form>
+                        ) : (
+                          <>
+                            <span className={atraso ? "text-red-700 font-semibold" : "text-gray-800"}>
+                              {dataHoraBr(c.visita)}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={salvandoEste}
+                              onClick={() =>
+                                setEditandoVisita({
+                                  id: c.id,
+                                  // "aaaa-mm-dd hh:mm" -> formato do datetime-local
+                                  valor: (c.visita || `${hoje} 08:00`).replace(" ", "T"),
+                                })
+                              }
+                              className="ml-2 text-[12px] text-blue-700 hover:underline disabled:opacity-50"
+                              title="Mudar a data de visita"
+                            >
+                              alterar
+                            </button>
+                            {atraso > 0 && (
+                              <span className="block text-[11px] font-bold text-red-700">
+                                atrasado há {atraso} dia{atraso > 1 ? "s" : ""}
+                              </span>
+                            )}
+                            {dia === hoje && (
+                              <span className="block text-[11px] font-bold text-blue-700">hoje</span>
+                            )}
+                          </>
                         )}
                       </td>
                       <td className="px-3 py-2.5 font-mono text-[13px]">
@@ -412,6 +501,19 @@ export default function FilaChamadosClient({
                         {dataHoraBr(c.abertura)}
                         {c.atendente && <span className="block text-[11px]">por {c.atendente}</span>}
                       </td>
+                      <td className="px-3 py-2.5 text-right">
+                        <button
+                          type="button"
+                          disabled={salvandoEste}
+                          onClick={() => {
+                            setMotivo("");
+                            setFechando(c);
+                          }}
+                          className="h-[30px] px-3 rounded-md border border-gray-300 bg-white text-gray-700 text-[13px] font-semibold hover:border-red-400 hover:text-red-700 disabled:opacity-50 whitespace-nowrap"
+                        >
+                          Fechar
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
@@ -425,6 +527,65 @@ export default function FilaChamadosClient({
           )}
         </section>
       </div>
+
+      {/* Fechar chamado */}
+      {fechando && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"
+          onClick={() => salvando === null && setFechando(null)}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="titulo-fechar"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              fechar();
+            }}
+            onKeyDown={(e) => e.key === "Escape" && salvando === null && setFechando(null)}
+            className="w-full max-w-[480px] bg-white rounded-lg border border-gray-200 shadow-xl p-4 text-[14px] text-gray-800"
+          >
+            <h2 id="titulo-fechar" className="text-[17px] font-bold mb-1">
+              Fechar chamado nº {fechando.chamado}
+            </h2>
+            <p className="text-[13px] text-gray-500 mb-3">
+              {fechando.assunto || "—"} · {fechando.nome || fechando.login || "—"}
+            </p>
+            <label className="block text-[13px] font-semibold mb-1" htmlFor="motivo-fechar">
+              Motivo do fechamento
+            </label>
+            <textarea
+              id="motivo-fechar"
+              autoFocus
+              required
+              rows={4}
+              maxLength={5000}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              placeholder="O que foi feito / por que está sendo fechado"
+              className="w-full px-3 py-2 rounded-md border border-gray-300 bg-white text-gray-800 text-[14px]"
+            />
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 mt-3">
+              <button
+                type="button"
+                disabled={salvando !== null}
+                onClick={() => setFechando(null)}
+                className="h-[36px] px-4 rounded-md border border-gray-300 bg-white text-gray-700 font-semibold hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={salvando !== null || !motivo.trim()}
+                className="h-[36px] px-4 rounded-md bg-red-600 text-white font-semibold hover:bg-red-700 disabled:opacity-50 dark:bg-red-600 dark:text-white"
+              >
+                {salvando !== null ? "Fechando..." : "Fechar chamado"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
