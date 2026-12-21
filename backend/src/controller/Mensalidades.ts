@@ -94,6 +94,13 @@ const FILTROS_TIPO: Record<string, string> = {
   bloqueados: "c.cli_ativado = 's' AND c.bloqueado = 'sim'",
   liberados: "c.cli_ativado = 's' AND c.bloqueado <> 'sim'",
   desativados: "c.cli_ativado = 'n'",
+  // Não vem do MK-Auth: ativos com algum título em aberto vencido há mais de
+  // 20 dias.
+  vencidos20: `c.cli_ativado = 's' AND EXISTS (
+      SELECT 1 FROM sis_lanc v
+       WHERE v.login = c.login AND v.deltitulo = 0
+         AND v.status IN ('aberto', 'vencido')
+         AND v.datavenc < CURDATE() - INTERVAL 20 DAY)`,
 };
 
 const POR_PAGINA = [50, 100];

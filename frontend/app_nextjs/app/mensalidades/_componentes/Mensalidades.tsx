@@ -56,6 +56,7 @@ const TIPOS = [
   { valor: "liberados", rotulo: "LIBERADOS" },
   { valor: "bloqueados", rotulo: "BLOQUEADOS" },
   { valor: "desativados", rotulo: "DESATIVADOS" },
+  { valor: "vencidos20", rotulo: "VENCIDO A MAIS DE 20 DIAS" },
 ];
 
 /** O que o page.tsx buscou no servidor para a URL atual. */
@@ -232,7 +233,7 @@ export function Mensalidades({ user, lista }: { user: User; lista: ListaClientes
                 role="tab"
                 aria-selected={tipo === t.valor}
                 onClick={() => mudar({ tipo: t.valor, pagina: 1 })}
-                className={`h-[30px] px-3 rounded-md text-[13px] font-semibold capitalize transition-colors ${
+                className={`h-[30px] px-3 rounded-md text-[13px] font-semibold first-letter:uppercase transition-colors ${
                   tipo === t.valor
                     ? "bg-white text-[#3273dc] shadow-[0_1px_2px_rgba(0,0,0,.08)]"
                     : "text-[#7a7a7a] hover:text-[#363636]"
