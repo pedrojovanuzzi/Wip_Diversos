@@ -31,6 +31,8 @@ export interface ClienteMk {
   /** Até quando fica em observação, "dd/mm/aaaa hh:mm". */
   rem_obs: string | null;
   abertos: number;
+  /** Dias desde o vencimento do título em aberto mais antigo (null = nenhum vencido). */
+  dias_vencido?: number | null;
   /** Boleto automático do Wip Diversos ligado para o cliente. */
   automatico: boolean;
 }
@@ -433,6 +435,14 @@ export function Mensalidades({ user, lista }: { user: User; lista: ListaClientes
                           className="min-w-[20px] px-1.5 rounded-full bg-[#48c774] text-white text-[10px] leading-[16px] text-center font-bold"
                         >
                           {c.abertos}
+                        </span>
+                      )}
+                      {tipo === "vencidos20" && !!c.dias_vencido && (
+                        <span
+                          title="Dias desde o vencimento do título em aberto mais antigo"
+                          className="px-1.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[10px] leading-[16px] font-bold whitespace-nowrap"
+                        >
+                          vencido há {c.dias_vencido} dias
                         </span>
                       )}
                     </span>

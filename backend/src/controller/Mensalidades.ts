@@ -242,16 +242,27 @@ class Mensalidades {
         params,
       );
 
+      // Na aba "vencido a mais de 20 dias", quem está vencido há mais tempo
+      // (título em aberto mais antigo) vem primeiro.
+      const ordem =
+        req.query.tipo === "vencidos20"
+          ? "dias_vencido DESC, c.nome ASC, c.id ASC"
+          : "c.nome ASC, c.id ASC";
+
       const clientes = await MkauthSource.query(
         `SELECT c.id, c.uuid_cliente AS uuid, c.login, c.nome, c.plano, c.ip,
                 c.ramal, c.bloqueado, c.cli_ativado, c.status_corte,
                 c.observacao, DATE_FORMAT(c.rem_obs, '%d/%m/%Y %H:%i') AS rem_obs,
                 (SELECT COUNT(*) FROM sis_lanc l
                   WHERE l.login = c.login AND l.deltitulo = 0
-                    AND l.status IN ('aberto', 'vencido')) AS abertos
+                    AND l.status IN ('aberto', 'vencido')) AS abertos,
+                (SELECT DATEDIFF(CURDATE(), MIN(l.datavenc)) FROM sis_lanc l
+                  WHERE l.login = c.login AND l.deltitulo = 0
+                    AND l.status IN ('aberto', 'vencido')
+                    AND l.datavenc < CURDATE()) AS dias_vencido
            FROM sis_cliente c
           WHERE ${whereSql}
-          ORDER BY c.nome ASC, c.id ASC
+          ORDER BY ${ordem}
           LIMIT ? OFFSET ?`,
         [...params, porPagina, (pagina - 1) * porPagina],
       );
@@ -266,6 +277,7 @@ class Mensalidades {
         clientes: clientes.map((c: any) => ({
           ...c,
           abertos: Number(c.abertos),
+          dias_vencido: c.dias_vencido == null ? null : Number(c.dias_vencido),
           automatico: ligados.has(String(c.login)),
         })),
       });
