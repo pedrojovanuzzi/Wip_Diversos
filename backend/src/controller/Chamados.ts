@@ -104,6 +104,9 @@ const cancellationRate = (t: CategoryTotals): number | null =>
     ? null
     : Number(((t.cancelamento / t.instalacao) * 100).toFixed(2));
 
+/** A fila de chamados considera só os abertos a partir desta data. */
+const FILA_DESDE = "2026-01-01";
+
 class Chamados {
   public async showMonth(req: Request, res: Response) {
     const MkRepository = MkauthSource.getRepository(ChamadosEntities);
@@ -1119,7 +1122,7 @@ class Chamados {
   }
 
   /**
-   * Fila de chamados em aberto do MK-Auth, na ordem de atendimento: data de
+   * Fila de chamados em aberto do MK-Auth (abertos de 2026 em diante), na ordem de atendimento: data de
    * visita (prazo) mais cedo primeiro, depois a prioridade mais alta, depois o
    * aberto há mais tempo. `?tecnicos=3,7` filtra pelos técnicos marcados
    * (0 = sem técnico). Devolve também a lista de técnicos para o filtro.
@@ -1133,7 +1136,9 @@ class Chamados {
         .map(Number)
         .slice(0, 100);
 
-      const where = ["s.status = 'aberto'"];
+      // Só chamados abertos de 2026 em diante: os mais antigos que ficaram
+      // "aberto" no MK-Auth são sobra e poluiriam a fila.
+      const where = ["s.status = 'aberto'", `s.abertura >= '${FILA_DESDE}'`];
       const params: any[] = [];
       if (tecnicos.length) {
         where.push(
@@ -1163,7 +1168,8 @@ class Chamados {
       const listaTecnicos = await MkauthSource.query(
         `SELECT f.id, f.nome,
                 (SELECT COUNT(*) FROM sis_suporte s
-                  WHERE s.status = 'aberto' AND s.tecnico = f.id) AS abertos
+                  WHERE s.status = 'aberto' AND s.tecnico = f.id
+                    AND s.abertura >= '${FILA_DESDE}') AS abertos
            FROM sis_func f
           ORDER BY f.nome ASC`,
       );

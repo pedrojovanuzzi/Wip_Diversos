@@ -166,7 +166,7 @@ export default function FilaChamadosClient({
           <p className="text-[13px] text-gray-500 mt-0.5">
             {carregando
               ? "Carregando..."
-              : `${chamados.length} chamado(s) em aberto${marcados.size ? " dos técnicos marcados" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura`}
+              : `${chamados.length} chamado(s) em aberto desde 2026${marcados.size ? " dos técnicos marcados" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura`}
           </p>
         </div>
 
