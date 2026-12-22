@@ -129,6 +129,10 @@ export const RESPOSTAS = [
     ],
     tecnicos: [{ id: 3, nome: "Técnico Teste", abertos: 1 }],
     assuntos: ["SEM CONEXAO", "INSTALACAO"],
+    fechados30: [{ assunto: "SEM CONEXAO", total: 5 }, { assunto: "LENTIDAO", total: 2 }],
+  }],
+  ["GET", "/solicitacao-servico/consultas-cpf", {
+    mes: "2026-12", total: 12, bot: 9, web: 3, manuais: 1, falhas: 1,
   }],
   ["GET", "/chamados/fila/clientes", {
     clientes: [{ login: "cliente.teste", nome: "Cliente Teste", ativo: true }],

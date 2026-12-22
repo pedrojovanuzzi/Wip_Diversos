@@ -9,6 +9,7 @@ import type { User } from "@/lib/auth";
 import { useNotification } from "@/lib/NotificationContext";
 import { NovoChamado } from "./NovoChamado";
 import { GraficoAssuntos } from "./GraficoAssuntos";
+import { ConsultasCpf, type TotalConsultasCpf } from "./ConsultasCpf";
 
 export interface ChamadoFila {
   id: number;
@@ -39,6 +40,8 @@ export interface DadosFila {
   tecnicos: TecnicoFila[];
   /** Assuntos mais usados, para sugerir no novo chamado. */
   assuntos: string[];
+  /** Fechados nos últimos 30 dias, por assunto (mesmo filtro de técnicos). */
+  fechados30: { assunto: string; total: number }[];
   erro: string;
 }
 
@@ -83,10 +86,13 @@ export default function FilaChamadosClient({
   user,
   dados,
   hoje,
+  consultasCpf,
 }: {
   user: User;
   dados: DadosFila;
   hoje: string;
+  /** Consultas de CPF do mês escolhido (linha embaixo dos gráficos). */
+  consultasCpf: { dados: TotalConsultasCpf | null; erro: string; mes: string; mesAtual: string };
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -404,8 +410,15 @@ export default function FilaChamadosClient({
           )}
         </section>
 
-        {/* Pizza dos assuntos: segue os filtros de técnico e de dia */}
-        <GraficoAssuntos base={chamados} lista={lista} />
+        {/* Pizzas dos assuntos: em aberto (segue os filtros de técnico e de
+            dia) e fechados nos últimos 30 dias (segue o filtro de técnico) */}
+        <GraficoAssuntos base={chamados} lista={lista} fechados30={dados.fechados30} />
+
+        {/* Consultas de CPF (Consult Center) no mês escolhido */}
+        <ConsultasCpf
+          {...consultasCpf}
+          aoMudarMes={(mes) => mudar({ consultas: mes === consultasCpf.mesAtual ? "" : mes })}
+        />
 
         {/* Lista */}
         <section className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">

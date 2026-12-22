@@ -21,6 +21,7 @@ import ConversationsUsers from "../entities/APIMK/Conversation_Users";
 import { ServiceLink } from "../entities/ServiceLink";
 import { listarServicos } from "./servicoWeb/catalogo";
 import { etapaAtual } from "./servicoWeb/ServiceLink";
+import { contarConsultasCpf, registrarConsultaCpf } from "../services/consultasCpf";
 
 /**
  * Solicitação vinda do site não tem conversa aberta no WhatsApp: o bot não
@@ -346,6 +347,25 @@ class SolicitacaoServicoController {
     }
   };
 
+  /**
+   * Quantas consultas de CPF (Consult Center) houve no mês: `?mes=AAAA-MM`,
+   * padrão o mês atual. Separa por origem (bot/web), manuais e falhas.
+   */
+  public totalConsultasCpf = async (req: Request, res: Response): Promise<void> => {
+    const pedido = String(req.query.mes || "");
+    const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(pedido)
+      ? pedido
+      : moment().tz("America/Sao_Paulo").format("YYYY-MM");
+    try {
+      res.status(200).json(await contarConsultasCpf(mes));
+    } catch (error) {
+      console.error("Erro ao contar consultas de CPF:", error);
+      res.status(500).json({
+        message: "Não foi possível contar as consultas de CPF (a migração da tabela já rodou?).",
+      });
+    }
+  };
+
   public consultarCpf = async (req: Request, res: Response): Promise<void> => {
     const { id } = req.params;
     try {
@@ -387,6 +407,13 @@ class SolicitacaoServicoController {
 
       const consultCenter = new ConsultCenterService();
       const consulta = await consultCenter.consultarDebitos(cpf);
+      // Conta toda chamada ao Consult Center, mesmo a que falhou (é cobrada).
+      await registrarConsultaCpf({
+        origem: veioDaWeb(solicitacao) ? "web" : "bot",
+        manual: false,
+        sucesso: !consulta.erroConsulta,
+        solicitacaoId: solicitacao.id ?? null,
+      });
 
       if (consulta.erroConsulta) {
         res.status(502).json({
@@ -564,6 +591,12 @@ class SolicitacaoServicoController {
 
       const consultCenter = new ConsultCenterService();
       const consulta = await consultCenter.consultarDebitos(cpf);
+      await registrarConsultaCpf({
+        origem: origemWeb ? "web" : "bot",
+        manual: true,
+        sucesso: !consulta.erroConsulta,
+        solicitacaoId: solicitacao.id ?? null,
+      });
 
       if (consulta.erroConsulta) {
         res.status(502).json({

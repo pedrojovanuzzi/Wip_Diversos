@@ -1152,7 +1152,8 @@ class Chamados {
    * Fila de chamados em aberto do MK-Auth (abertos de 2026 em diante), na ordem de atendimento: data de
    * visita (prazo) mais cedo primeiro, depois a prioridade mais alta, depois o
    * aberto há mais tempo. `?tecnicos=3,7` filtra pelos técnicos marcados
-   * (0 = sem técnico). Devolve também a lista de técnicos para o filtro.
+   * (0 = sem técnico). Devolve também a lista de técnicos para o filtro e a
+   * contagem por assunto dos chamados fechados nos últimos 30 dias.
    */
   public async fila(req: Request, res: Response) {
     try {
@@ -1208,8 +1209,36 @@ class Chamados {
           GROUP BY assunto ORDER BY COUNT(*) DESC LIMIT 40`,
       );
 
+      // Chamados fechados nos últimos 30 dias, por assunto (mesmo filtro de
+      // técnicos). Sem o filtro de cadastro ativo: quem cancelou depois de o
+      // chamado fechar também conta no que a equipe resolveu.
+      const whereFechados = [
+        "s.status = 'fechado'",
+        "s.fechamento >= CURDATE() - INTERVAL 30 DAY",
+      ];
+      const paramsFechados: any[] = [];
+      if (tecnicos.length) {
+        whereFechados.push(
+          `COALESCE(s.tecnico, 0) IN (${tecnicos.map(() => "?").join(",")})`,
+        );
+        paramsFechados.push(...tecnicos);
+      }
+      const fechados30 = await MkauthSource.query(
+        `SELECT COALESCE(NULLIF(TRIM(s.assunto), ''), 'SEM ASSUNTO') AS assunto,
+                COUNT(*) AS total
+           FROM sis_suporte s
+          WHERE ${whereFechados.join(" AND ")}
+          GROUP BY 1
+          ORDER BY 2 DESC, 1 ASC`,
+        paramsFechados,
+      );
+
       res.status(200).json({
         assuntos: assuntos.map((a: any) => String(a.assunto)),
+        fechados30: fechados30.map((f: any) => ({
+          assunto: String(f.assunto),
+          total: Number(f.total),
+        })),
         chamados: chamados.map((c: any) => ({ ...c, tecnico: Number(c.tecnico) })),
         tecnicos: listaTecnicos.map((t: any) => ({
           id: Number(t.id),

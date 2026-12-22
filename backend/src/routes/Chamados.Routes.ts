@@ -5,8 +5,9 @@ import { protegido } from "../middleware/PermissionGuard";
 
 const router: Router = Router();
 
-// Fila de chamados em aberto (prioridade, prazo de visita, PPPoE e técnico),
-// para a tela /chamados/fila. Nível 2: mostra login e nome dos clientes.
+// Fila de chamados em aberto (prioridade, prazo de visita, PPPoE e técnico) e
+// os fechados nos últimos 30 dias por assunto, para a tela /chamados/fila.
+// Nível 2: mostra login e nome dos clientes.
 router.get("/fila", protegido(2), Chamados.fila);
 // Busca cliente por login (PPPoE) ou nome, para abrir chamado novo na fila.
 router.get("/fila/clientes", protegido(2), Chamados.buscarClienteFila);

@@ -36,46 +36,105 @@ function fatia(a0: number, a1: number) {
   return `M100 100 L${x0} ${y0} A${R} ${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1} ${y1} Z`;
 }
 
+type Fatia = { nome: string; total: number; cor: (typeof CORES)[number] };
+
+const nomeDe = (a: string | null | undefined) => (a || "").trim() || "SEM ASSUNTO";
+
+/** Junta as contagens fora dos assuntos nomeados em "Outros", maior primeiro. */
+function montarFatias(contagem: Map<string, number>, nomeados: string[]): Fatia[] {
+  const m = new Map<string, number>();
+  contagem.forEach((n, a) => {
+    const chave = nomeados.includes(a) ? a : OUTROS;
+    m.set(chave, (m.get(chave) || 0) + n);
+  });
+  return Array.from(m.entries())
+    .sort((x, y) =>
+      x[0] === OUTROS ? 1 : y[0] === OUTROS ? -1 : y[1] - x[1] || x[0].localeCompare(y[0]),
+    )
+    .map(([nome, total]) => ({
+      nome,
+      total,
+      cor: nome === OUTROS ? COR_OUTROS : CORES[nomeados.indexOf(nome)],
+    }));
+}
+
 /**
- * Pizza dos assuntos dos chamados mostrados na lista. A cor de cada assunto
- * vem da posição dele em `base` (a fila inteira do filtro de técnicos), para
- * não trocar de cor quando se olha um dia só.
+ * Duas pizzas lado a lado: assuntos dos chamados em aberto mostrados na lista
+ * e assuntos dos fechados nos últimos 30 dias. As duas usam as mesmas cores:
+ * os 6 assuntos mais comuns somando a fila inteira (`base`, só o filtro de
+ * técnicos) e os fechados. Assim a cor não troca ao olhar um dia só, e o
+ * mesmo assunto tem a mesma cor nos dois gráficos. Passar o mouse num assunto
+ * destaca ele nos dois.
  */
-export function GraficoAssuntos({ base, lista }: { base: ChamadoFila[]; lista: ChamadoFila[] }) {
+export function GraficoAssuntos({
+  base,
+  lista,
+  fechados30,
+}: {
+  base: ChamadoFila[];
+  lista: ChamadoFila[];
+  fechados30: { assunto: string; total: number }[];
+}) {
   const [destaque, setDestaque] = useState<string | null>(null);
 
-  // Os 6 assuntos mais comuns da fila ganham cor fixa; o resto vira "Outros".
   const nomeados = useMemo(() => {
     const m = new Map<string, number>();
-    base.forEach((c) => {
-      const a = (c.assunto || "SEM ASSUNTO").trim();
-      m.set(a, (m.get(a) || 0) + 1);
-    });
-    const ordem = Array.from(m.entries()).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
-    return ordem.slice(0, MAX_FATIAS).map(([a]) => a);
-  }, [base]);
-
-  const fatias = useMemo(() => {
-    const m = new Map<string, number>();
-    lista.forEach((c) => {
-      const a = (c.assunto || "SEM ASSUNTO").trim();
-      const chave = nomeados.includes(a) ? a : OUTROS;
-      m.set(chave, (m.get(chave) || 0) + 1);
-    });
-    // Ordem das fatias: maior primeiro; "Outros" sempre no fim.
+    base.forEach((c) => m.set(nomeDe(c.assunto), (m.get(nomeDe(c.assunto)) || 0) + 1));
+    fechados30.forEach((f) => m.set(nomeDe(f.assunto), (m.get(nomeDe(f.assunto)) || 0) + f.total));
     return Array.from(m.entries())
-      .sort((x, y) =>
-        x[0] === OUTROS ? 1 : y[0] === OUTROS ? -1 : y[1] - x[1] || x[0].localeCompare(y[0]),
-      )
-      .map(([nome, total]) => ({
-        nome,
-        total,
-        cor: nome === OUTROS ? COR_OUTROS : CORES[nomeados.indexOf(nome)],
-      }));
+      .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
+      .slice(0, MAX_FATIAS)
+      .map(([a]) => a);
+  }, [base, fechados30]);
+
+  const abertas = useMemo(() => {
+    const m = new Map<string, number>();
+    lista.forEach((c) => m.set(nomeDe(c.assunto), (m.get(nomeDe(c.assunto)) || 0) + 1));
+    return montarFatias(m, nomeados);
   }, [lista, nomeados]);
 
+  const fechadas = useMemo(() => {
+    const m = new Map<string, number>();
+    fechados30.forEach((f) => m.set(nomeDe(f.assunto), (m.get(nomeDe(f.assunto)) || 0) + f.total));
+    return montarFatias(m, nomeados);
+  }, [fechados30, nomeados]);
+
+  if (!abertas.length && !fechadas.length) return null;
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-4">
+      <Pizza
+        titulo="Em aberto por assunto"
+        vazio="Nenhum chamado em aberto neste filtro."
+        fatias={abertas}
+        destaque={destaque}
+        setDestaque={setDestaque}
+      />
+      <Pizza
+        titulo="Fechados nos últimos 30 dias, por assunto"
+        vazio="Nenhum chamado fechado nos últimos 30 dias."
+        fatias={fechadas}
+        destaque={destaque}
+        setDestaque={setDestaque}
+      />
+    </div>
+  );
+}
+
+function Pizza({
+  titulo,
+  vazio,
+  fatias,
+  destaque,
+  setDestaque,
+}: {
+  titulo: string;
+  vazio: string;
+  fatias: Fatia[];
+  destaque: string | null;
+  setDestaque: (a: string | null) => void;
+}) {
   const total = fatias.reduce((s, f) => s + f.total, 0);
-  if (!total) return null;
 
   let angulo = 0;
   const desenho = fatias.map((f) => {
@@ -84,19 +143,25 @@ export function GraficoAssuntos({ base, lista }: { base: ChamadoFila[]; lista: C
     return { ...f, a0, a1: angulo };
   });
   const atual = desenho.find((f) => f.nome === destaque);
+  // Só apaga as outras fatias se o assunto destacado existe neste gráfico.
+  const apagar = (nome: string) => !!atual && atual.nome !== nome;
 
   return (
-    <section className="bg-white rounded-lg border border-gray-200 shadow-sm p-3 sm:p-4 mb-4">
+    <section className="bg-white rounded-lg border border-gray-200 shadow-sm p-3 sm:p-4 min-w-0">
       <h2 className="text-[13px] font-bold uppercase tracking-wide text-gray-500 mb-3">
-        Chamados por assunto
+        {titulo}
+        {total > 0 && <span className="ml-2 font-semibold normal-case tracking-normal">({total})</span>}
       </h2>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-8">
+      {!total ? (
+        <p className="text-[13px] text-gray-500 py-6 text-center">{vazio}</p>
+      ) : (
+      <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">
         <div className="relative w-[200px] h-[200px] shrink-0 self-center">
           <svg
             viewBox="0 0 200 200"
             className="w-full h-full"
             role="img"
-            aria-label={`Chamados por assunto: ${fatias.map((f) => `${f.nome} ${f.total}`).join(", ")}`}
+            aria-label={`${titulo}: ${fatias.map((f) => `${f.nome} ${f.total}`).join(", ")}`}
           >
             {desenho.length === 1 ? (
               <circle
@@ -114,7 +179,7 @@ export function GraficoAssuntos({ base, lista }: { base: ChamadoFila[]; lista: C
                   d={fatia(f.a0, f.a1)}
                   // 2px da cor do cartão entre as fatias
                   className={`${f.cor.fatia} stroke-white dark:stroke-[#1f2630] transition-opacity ${
-                    destaque && destaque !== f.nome ? "opacity-35" : ""
+                    apagar(f.nome) ? "opacity-35" : ""
                   }`}
                   strokeWidth={2}
                   strokeLinejoin="round"
@@ -136,14 +201,14 @@ export function GraficoAssuntos({ base, lista }: { base: ChamadoFila[]; lista: C
         </div>
 
         {/* Legenda, que também é a tabela: nome, quantidade e % */}
-        <ul className="flex-1 min-w-0 max-w-[560px] text-[13px] divide-y divide-gray-100">
+        <ul className="flex-1 min-w-0 text-[13px] divide-y divide-gray-100">
           {desenho.map((f) => (
             <li
               key={f.nome}
               onMouseEnter={() => setDestaque(f.nome)}
               onMouseLeave={() => setDestaque(null)}
               className={`flex items-center gap-2 py-1.5 transition-opacity ${
-                destaque && destaque !== f.nome ? "opacity-50" : ""
+                apagar(f.nome) ? "opacity-50" : ""
               }`}
             >
               <span aria-hidden className={`w-3 h-3 rounded-sm shrink-0 ${f.cor.marca}`} />
@@ -156,6 +221,7 @@ export function GraficoAssuntos({ base, lista }: { base: ChamadoFila[]; lista: C
           ))}
         </ul>
       </div>
+      )}
     </section>
   );
 }
