@@ -61,15 +61,10 @@ type EquipamentoLinha = {
   testado: boolean;
 };
 
-const TECNICOS = [
-  "NENHUM",
-  "ARNALDO",
-  "BRUNO",
-  "RAFAEL",
-  "MARCELO",
-  "MARCIO",
-  "FERNANDO",
-];
+/** Colaborador do ponto: `valor` é o que a ficha grava, `nome` o que aparece. */
+export type TecnicoFicha = { valor: string; nome: string };
+
+const NENHUM: TecnicoFicha = { valor: "NENHUM", nome: "NENHUM" };
 
 const SERVICOS = [
   "TV NH",
@@ -479,11 +474,15 @@ const SectionCard: React.FC<{
 export default function CriarFichaTecnicaClient({
   user,
   abertoEm,
+  tecnicos,
 }: {
   user: User;
   abertoEm: string;
+  /** Colaboradores ativos do ponto; null = a busca falhou. */
+  tecnicos: TecnicoFicha[] | null;
 }) {
   const router = useRouter();
+  const opcoesTecnico = [NENHUM, ...(tecnicos ?? [])];
   const navigate = (rota: string) => router.push(rota);
 
   const [chamadoNumber, setChamadoNumber] = useState("");
@@ -1462,6 +1461,13 @@ export default function CriarFichaTecnicaClient({
                 required
               />
             </Grid>
+            {tecnicos === null && (
+              <Grid item xs={12}>
+                <p className="text-[14px] text-red-600">
+                  Não foi possível carregar os colaboradores do ponto. Recarregue a página para escolher os técnicos.
+                </p>
+              </Grid>
+            )}
             <Grid item xs={12} md={3}>
               <FormControl fullWidth>
                 <InputLabel>Técnico externo</InputLabel>
@@ -1470,9 +1476,9 @@ export default function CriarFichaTecnicaClient({
                   value={tecExterno}
                   onChange={(e) => setTecExterno(e.target.value as string)}
                 >
-                  {TECNICOS.map((t) => (
-                    <MenuItem key={t} value={t}>
-                      {t}
+                  {opcoesTecnico.map((t) => (
+                    <MenuItem key={t.valor} value={t.valor}>
+                      {t.nome}
                     </MenuItem>
                   ))}
                 </Select>
@@ -1486,9 +1492,9 @@ export default function CriarFichaTecnicaClient({
                   value={tecInterno}
                   onChange={(e) => setTecInterno(e.target.value as string)}
                 >
-                  {TECNICOS.map((t) => (
-                    <MenuItem key={t} value={t}>
-                      {t}
+                  {opcoesTecnico.map((t) => (
+                    <MenuItem key={t.valor} value={t.valor}>
+                      {t.nome}
                     </MenuItem>
                   ))}
                 </Select>
@@ -1502,9 +1508,9 @@ export default function CriarFichaTecnicaClient({
                   value={tecCarro}
                   onChange={(e) => setTecCarro(e.target.value as string)}
                 >
-                  {TECNICOS.map((t) => (
-                    <MenuItem key={t} value={t}>
-                      {t}
+                  {opcoesTecnico.map((t) => (
+                    <MenuItem key={t.valor} value={t.valor}>
+                      {t.nome}
                     </MenuItem>
                   ))}
                 </Select>
