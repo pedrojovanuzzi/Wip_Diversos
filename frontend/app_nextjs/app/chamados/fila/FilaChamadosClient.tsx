@@ -8,6 +8,7 @@ import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
 import { useNotification } from "@/lib/NotificationContext";
 import { NovoChamado } from "./NovoChamado";
+import { GraficoAssuntos } from "./GraficoAssuntos";
 
 export interface ChamadoFila {
   id: number;
@@ -402,6 +403,9 @@ export default function FilaChamadosClient({
             </div>
           )}
         </section>
+
+        {/* Pizza dos assuntos: segue os filtros de técnico e de dia */}
+        <GraficoAssuntos base={chamados} lista={lista} />
 
         {/* Lista */}
         <section className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
