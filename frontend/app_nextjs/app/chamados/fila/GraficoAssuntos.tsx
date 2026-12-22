@@ -36,17 +36,26 @@ function fatia(a0: number, a1: number) {
   return `M100 100 L${x0} ${y0} A${R} ${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1} ${y1} Z`;
 }
 
-type Fatia = { nome: string; total: number; cor: (typeof CORES)[number] };
+type Fatia = {
+  nome: string;
+  total: number;
+  cor: (typeof CORES)[number];
+  /** Só em "Outros": os assuntos que ele junta, maior primeiro. */
+  itens?: { nome: string; total: number }[];
+};
 
 const nomeDe = (a: string | null | undefined) => (a || "").trim() || "SEM ASSUNTO";
 
 /** Junta as contagens fora dos assuntos nomeados em "Outros", maior primeiro. */
 function montarFatias(contagem: Map<string, number>, nomeados: string[]): Fatia[] {
   const m = new Map<string, number>();
+  const outros: { nome: string; total: number }[] = [];
   contagem.forEach((n, a) => {
     const chave = nomeados.includes(a) ? a : OUTROS;
     m.set(chave, (m.get(chave) || 0) + n);
+    if (chave === OUTROS) outros.push({ nome: a, total: n });
   });
+  outros.sort((x, y) => y.total - x.total || x.nome.localeCompare(y.nome));
   return Array.from(m.entries())
     .sort((x, y) =>
       x[0] === OUTROS ? 1 : y[0] === OUTROS ? -1 : y[1] - x[1] || x[0].localeCompare(y[0]),
@@ -55,6 +64,7 @@ function montarFatias(contagem: Map<string, number>, nomeados: string[]): Fatia[
       nome,
       total,
       cor: nome === OUTROS ? COR_OUTROS : CORES[nomeados.indexOf(nome)],
+      ...(nome === OUTROS ? { itens: outros } : {}),
     }));
 }
 
@@ -134,6 +144,8 @@ function Pizza({
   destaque: string | null;
   setDestaque: (a: string | null) => void;
 }) {
+  // Lista aberta dos assuntos que o "Outros" junta.
+  const [verOutros, setVerOutros] = useState(false);
   const total = fatias.reduce((s, f) => s + f.total, 0);
 
   let angulo = 0;
@@ -178,13 +190,14 @@ function Pizza({
                   key={f.nome}
                   d={fatia(f.a0, f.a1)}
                   // 2px da cor do cartão entre as fatias
-                  className={`${f.cor.fatia} stroke-white dark:stroke-[#1f2630] transition-opacity ${
+                  className={`${f.cor.fatia} stroke-white dark:stroke-[#1f2630] transition-opacity ${f.itens ? "cursor-pointer" : ""} ${
                     apagar(f.nome) ? "opacity-35" : ""
                   }`}
                   strokeWidth={2}
                   strokeLinejoin="round"
                   onMouseEnter={() => setDestaque(f.nome)}
                   onMouseLeave={() => setDestaque(null)}
+                  onClick={f.itens ? () => setVerOutros((v) => !v) : undefined}
                 />
               ))
             )}
@@ -196,6 +209,11 @@ function Pizza({
               <span className="block text-[12px] text-gray-600">
                 {atual.total} · {pct(atual.total, total)}
               </span>
+              {atual.itens && (
+                <span className="block text-[11px] text-gray-500">
+                  {atual.itens.length} {atual.itens.length === 1 ? "assunto" : "assuntos"} · clique para ver
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -207,16 +225,49 @@ function Pizza({
               key={f.nome}
               onMouseEnter={() => setDestaque(f.nome)}
               onMouseLeave={() => setDestaque(null)}
-              className={`flex items-center gap-2 py-1.5 transition-opacity ${
-                apagar(f.nome) ? "opacity-50" : ""
-              }`}
+              className={`transition-opacity ${apagar(f.nome) ? "opacity-50" : ""}`}
             >
-              <span aria-hidden className={`w-3 h-3 rounded-sm shrink-0 ${f.cor.marca}`} />
-              <span className="flex-1 min-w-0 truncate text-gray-800" title={f.nome}>
-                {f.nome}
-              </span>
-              <span className="tabular-nums font-semibold text-gray-800">{f.total}</span>
-              <span className="tabular-nums w-[52px] text-right text-gray-500">{pct(f.total, total)}</span>
+              <div className="flex items-center gap-2 py-1.5">
+                <span aria-hidden className={`w-3 h-3 rounded-sm shrink-0 ${f.cor.marca}`} />
+                {f.itens ? (
+                  <button
+                    type="button"
+                    onClick={() => setVerOutros((v) => !v)}
+                    aria-expanded={verOutros}
+                    className="flex-1 min-w-0 flex items-center gap-1 text-left text-gray-800 hover:underline"
+                  >
+                    <span aria-hidden className={`text-[10px] transition-transform ${verOutros ? "rotate-90" : ""}`}>
+                      ▶
+                    </span>
+                    <span className="truncate">
+                      {f.nome}{" "}
+                      <span className="text-gray-500">
+                        ({f.itens.length} {f.itens.length === 1 ? "assunto" : "assuntos"})
+                      </span>
+                    </span>
+                  </button>
+                ) : (
+                  <span className="flex-1 min-w-0 truncate text-gray-800" title={f.nome}>
+                    {f.nome}
+                  </span>
+                )}
+                <span className="tabular-nums font-semibold text-gray-800">{f.total}</span>
+                <span className="tabular-nums w-[52px] text-right text-gray-500">{pct(f.total, total)}</span>
+              </div>
+              {/* Assuntos que o "Outros" junta, com a quantidade de cada um */}
+              {f.itens && verOutros && (
+                <ul className="ml-5 mb-1.5 max-h-56 overflow-y-auto border-l-2 border-gray-200 pl-2">
+                  {f.itens.map((i) => (
+                    <li key={i.nome} className="flex items-center gap-2 py-0.5 text-[12px]">
+                      <span className="flex-1 min-w-0 truncate text-gray-700" title={i.nome}>
+                        {i.nome}
+                      </span>
+                      <span className="tabular-nums text-gray-700">{i.total}</span>
+                      <span className="tabular-nums w-[52px] text-right text-gray-500">{pct(i.total, total)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>
