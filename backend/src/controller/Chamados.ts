@@ -115,6 +115,10 @@ const cancellationRate = (t: CategoryTotals): number | null =>
 /** A fila de chamados considera só os abertos a partir desta data. */
 const FILA_DESDE = "2026-01-01";
 
+/** A fila só mostra chamados de clientes com cadastro ativo no MK-Auth. */
+const CLIENTE_ATIVO = `EXISTS (SELECT 1 FROM sis_cliente ca
+                         WHERE ca.login = s.login AND ca.cli_ativado = 's')`;
+
 /** Prioridades do chamado, escritas como o MK-Auth grava (suporte_alt). */
 const PRIORIDADES_MK = ["baixa", "normal", "alta", "Critica"];
 
@@ -1159,9 +1163,9 @@ class Chamados {
         .map(Number)
         .slice(0, 100);
 
-      // Só chamados abertos de 2026 em diante: os mais antigos que ficaram
-      // "aberto" no MK-Auth são sobra e poluiriam a fila.
-      const where = ["s.status = 'aberto'", `s.abertura >= '${FILA_DESDE}'`];
+      // Só chamados abertos de 2026 em diante (os mais antigos que ficaram
+      // "aberto" no MK-Auth são sobra) e de clientes com cadastro ativo.
+      const where = ["s.status = 'aberto'", `s.abertura >= '${FILA_DESDE}'`, CLIENTE_ATIVO];
       const params: any[] = [];
       if (tecnicos.length) {
         where.push(
@@ -1192,7 +1196,7 @@ class Chamados {
         `SELECT f.id, f.nome,
                 (SELECT COUNT(*) FROM sis_suporte s
                   WHERE s.status = 'aberto' AND s.tecnico = f.id
-                    AND s.abertura >= '${FILA_DESDE}') AS abertos
+                    AND s.abertura >= '${FILA_DESDE}' AND ${CLIENTE_ATIVO}) AS abertos
            FROM sis_func f
           ORDER BY f.nome ASC`,
       );
@@ -1316,8 +1320,9 @@ class Chamados {
   }
 
   /**
-   * Busca clientes do MK-Auth por login (PPPoE) ou nome, para escolher o
-   * cliente do novo chamado. Até 15 resultados.
+   * Busca clientes ativos do MK-Auth por login (PPPoE) ou nome, para escolher
+   * o cliente do novo chamado (chamado de cadastro desativado não aparece na
+   * fila). Até 15 resultados.
    */
   public async buscarClienteFila(req: Request, res: Response) {
     const busca = String(req.query.busca || "").trim().slice(0, 100);
@@ -1328,8 +1333,8 @@ class Chamados {
     try {
       const clientes = await MkauthSource.query(
         `SELECT login, nome, cli_ativado FROM sis_cliente
-          WHERE login LIKE ? OR nome LIKE ?
-          ORDER BY (login = ?) DESC, cli_ativado = 's' DESC, nome ASC
+          WHERE cli_ativado = 's' AND (login LIKE ? OR nome LIKE ?)
+          ORDER BY (login = ?) DESC, nome ASC
           LIMIT 15`,
         [`%${busca}%`, `%${busca}%`, busca],
       );
@@ -1388,10 +1393,11 @@ class Chamados {
     try {
       const chamado = await MkauthSource.transaction(async (m) => {
         const [cli] = await m.query(
-          `SELECT login, nome, email, ramal FROM sis_cliente WHERE login = ? LIMIT 1`,
+          `SELECT login, nome, email, ramal, cli_ativado FROM sis_cliente WHERE login = ? LIMIT 1`,
           [login],
         );
         if (!cli) throw new ErroDeUso("Cliente não encontrado.");
+        if (cli.cli_ativado !== "s") throw new ErroDeUso("O cadastro deste cliente está desativado.");
         if (tecnico) {
           const [f] = await m.query(`SELECT id FROM sis_func WHERE id = ? LIMIT 1`, [tecnico]);
           if (!f) throw new ErroDeUso("Técnico não encontrado.");

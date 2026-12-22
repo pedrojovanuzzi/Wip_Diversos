@@ -41,6 +41,10 @@ export interface DadosFila {
   erro: string;
 }
 
+/** Colunas que o cabeçalho ordena ("" = ordem de atendimento). */
+const ORDENACOES = ["", "assunto", "visita", "abertura"] as const;
+type Ordenacao = (typeof ORDENACOES)[number];
+
 /** As do MK-Auth, na ordem da fila; `valor` é como ele grava. */
 const PRIORIDADES: { valor: string; rotulo: string; classe: string }[] = [
   { valor: "Critica", rotulo: "Crítica", classe: "bg-red-100 text-red-800 border-red-200" },
@@ -197,10 +201,61 @@ export default function FilaChamadosClient({
     ].map((k) => ({ chave: k, total: m.get(k) || 0 }));
   }, [chamados, hoje]);
 
-  const lista = diaFiltro ? chamados.filter((c) => grupoDe(c, hoje) === diaFiltro) : chamados;
-  // A ordem é a posição na fila inteira (do filtro de técnicos), mesmo
-  // olhando um dia só.
+  // Ordenação escolhida no cabeçalho (fica na URL). Sem ela, a ordem de
+  // atendimento que vem do servidor.
+  const ordenar = (ORDENACOES as readonly string[]).includes(params.get("ordenar") || "")
+    ? (params.get("ordenar") as Ordenacao)
+    : "";
+  const decrescente = params.get("sentido") === "desc";
+  const lista = useMemo(() => {
+    const filtrada = diaFiltro
+      ? chamados.filter((c) => grupoDe(c, hoje) === diaFiltro)
+      : chamados;
+    if (!ordenar) return filtrada;
+    return [...filtrada].sort((a, b) => {
+      const va = a[ordenar] || "";
+      const vb = b[ordenar] || "";
+      // vazio (sem data / sem assunto) sempre no fim
+      if (!va || !vb) return va ? -1 : vb ? 1 : 0;
+      const r = va.localeCompare(vb, "pt-BR");
+      return decrescente ? -r : r;
+    });
+  }, [chamados, diaFiltro, hoje, ordenar, decrescente]);
+  // A ordem é a posição na fila de atendimento inteira (do filtro de
+  // técnicos), mesmo olhando um dia só ou ordenando por outra coluna.
   const ordem = useMemo(() => new Map(chamados.map((c, i) => [c.id, i + 1])), [chamados]);
+
+  /** Clicar na mesma coluna inverte; em outra, começa crescente. */
+  const ordenarPor = (coluna: Ordenacao) =>
+    mudar(
+      coluna === ""
+        ? { ordenar: "", sentido: "" }
+        : { ordenar: coluna, sentido: ordenar === coluna && !decrescente ? "desc" : "" },
+    );
+
+  const cabecalho = (coluna: Ordenacao, children: React.ReactNode) => {
+    const ativo = ordenar === coluna;
+    return (
+      <th
+        className="px-3 py-2.5"
+        aria-sort={ativo ? (coluna && decrescente ? "descending" : "ascending") : undefined}
+      >
+        <button
+          type="button"
+          onClick={() => ordenarPor(coluna)}
+          title={coluna ? "Ordenar por esta coluna (clique de novo para inverter)" : "Voltar à ordem de atendimento"}
+          className={`inline-flex items-center gap-1 uppercase tracking-wide hover:text-blue-700 ${
+            ativo ? "text-blue-700 font-bold" : ""
+          }`}
+        >
+          {children}
+          <span aria-hidden className="text-[10px]">
+            {ativo ? (coluna && decrescente ? "▼" : "▲") : "↕"}
+          </span>
+        </button>
+      </th>
+    );
+  };
 
   const rotuloGrupo = (k: string) =>
     k === "atrasados"
@@ -242,7 +297,7 @@ export default function FilaChamadosClient({
           <p className="text-[13px] text-gray-500 mt-0.5">
             {carregando
               ? "Carregando..."
-              : `${chamados.length} chamado(s) em aberto desde 2026${marcados.size ? " dos técnicos marcados" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico, prioridade e data de visita mudam direto na lista`}
+              : `${chamados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico, prioridade e data de visita mudam direto na lista · clique em Concluir até, Assunto ou Aberto em para ordenar`}
           </p>
         </div>
 
@@ -354,14 +409,14 @@ export default function FilaChamadosClient({
             <table className="w-full text-[14px]">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-200 text-left text-[11px] uppercase tracking-wide text-gray-500">
-                  <th className="px-3 py-2.5 w-[56px]">Ordem</th>
+                  {cabecalho("", "Ordem")}
                   <th className="px-3 py-2.5">Prioridade</th>
-                  <th className="px-3 py-2.5">Concluir até</th>
+                  {cabecalho("visita", "Concluir até")}
                   <th className="px-3 py-2.5">PPPoE</th>
                   <th className="px-3 py-2.5">Cliente</th>
-                  <th className="px-3 py-2.5">Assunto</th>
+                  {cabecalho("assunto", "Assunto")}
                   <th className="px-3 py-2.5">Técnico</th>
-                  <th className="px-3 py-2.5">Aberto em</th>
+                  {cabecalho("abertura", "Aberto em")}
                   <th className="px-3 py-2.5">
                     <span className="sr-only">Ações</span>
                   </th>
