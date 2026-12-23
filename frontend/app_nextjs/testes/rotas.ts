@@ -14,6 +14,7 @@ export const ROTAS: [string, Nivel][] = [
   ["/feedback/Opnion", "pub"],
   ["/feedback/joao/abc-123", "pub"],
   ["/assistente-ia", 2],
+  ["/xadrez", 0],
 
   // Atendimento
   ["/solicitacoes-servico", 2],

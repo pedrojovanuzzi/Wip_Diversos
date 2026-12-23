@@ -39,6 +39,7 @@ import {
   FaHistory,
   FaHeartbeat,
   FaRobot,
+  FaChess,
 } from "react-icons/fa";
 import { IoMdAnalytics } from "react-icons/io";
 
@@ -126,6 +127,13 @@ const SECOES: SecaoMenu[] = [
         title: "Assistente de IA",
         description: "Perguntas sobre clientes, faturas, notas e chamados, respondidas lendo os bancos",
         visivel: (p) => p >= 2,
+      },
+      {
+        to: "/xadrez",
+        icon: ico(FaChess),
+        title: "Xadrez",
+        description: "Partida contra o computador ou com outra pessoa",
+        visivel: () => true,
       },
     ],
   },

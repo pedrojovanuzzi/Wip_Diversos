@@ -421,6 +421,7 @@ const NEXT_SCREENS = [
   ["arquivos", "Arquivos", "/arquivos:2", "c_files", 1],
   ["doc", "Visualizar PDF", "/doc/[fileName]:pub", "", 0],
   ["assistente-ia", "Assistente de IA", "/assistente-ia:2", "c_assistente", 1],
+  ["xadrez", "Xadrez", "/xadrez:0", "", 0],
 ];
 NEXT_SCREENS.forEach(([dir, name, paths, apis, srv], i) => {
   const ps = paths.split(" ").map(p => { const j = p.lastIndexOf(":"); return [p.slice(0, j), p.slice(j + 1)]; });
@@ -589,7 +590,7 @@ add("pdns", { k: "db", x: 2730, y: 1400, tag: "createDns.ts", name: "Banco do Po
 ].forEach(([id, tag, name, desc, files, links], i) => add(id, { k: "tool", x: 1110 + (i % 2) * 240, y: 1300 + Math.floor(i / 2) * 120, tag, name, desc, files, links }));
 
 const PLATES = [
-  [40, 80, 760, 1400, "Frontend Next.js", "frontend/app_nextjs · 50 pastas, 82 páginas"],
+  [40, 80, 760, 1400, "Frontend Next.js", "frontend/app_nextjs · 51 pastas, 84 páginas"],
   [40, 1500, 760, 200, "Outros clientes e entradas", "app de celular e webhooks"],
   [970, 540, 520, 560, "Portaria", "backend/src/app.ts + middleware/"],
   [970, 1200, 520, 660, "Ferramentas", "fora do caminho das requisições"],
