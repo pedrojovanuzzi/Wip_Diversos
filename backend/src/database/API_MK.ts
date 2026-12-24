@@ -4,6 +4,7 @@ import { DataSource } from "typeorm";
 import dotenv from "dotenv";
 import path from "path";
 
+import { iniciarComRetentativa } from "./iniciarComRetentativa";
 import ConverSation_Users from "../entities/APIMK/Conversation_Users";
 import Conversations from "../entities/APIMK/Conversations";
 import Messages from "../entities/APIMK/Mensagens";
@@ -31,12 +32,12 @@ const AppDataSource = new DataSource({
   migrations: [path.join(__dirname, "../migration/*.ts")],
 });
 
-AppDataSource.initialize()
+iniciarComRetentativa(AppDataSource, "API_MK Source")
   .then(() => {
-    console.log("Data Source has been initialized!");
+    console.log("API_MK Source (WhatsApp) has been initialized!");
   })
   .catch((err) => {
-    console.error("Error during Data Source initialization", err);
+    console.error("Error during API_MK Source initialization", err);
   });
 
 export default AppDataSource;
