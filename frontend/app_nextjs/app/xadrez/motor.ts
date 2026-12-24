@@ -1,6 +1,6 @@
 /**
  * Regras do xadrez e um adversário simples (minimax com poda alfa-beta).
- * Tudo roda no navegador; nada vai ao backend.
+ * Tudo roda no navegador; o backend só guarda a lista de lances.
  *
  * Casa = índice 0..63, 0 = a8 (topo à esquerda do lado branco), 63 = h1.
  * Peça = "wP", "bK"... (cor + tipo: P peão, N cavalo, B bispo, R torre, Q dama, K rei).
@@ -280,6 +280,31 @@ export function notacao(e: Estado, m: Lance): string {
   const depois = jogar(e, m);
   if (emXeque(depois)) s += lancesLegais(depois).length === 0 ? "#" : "+";
   return s;
+}
+
+// ---------- Partida salva ----------
+
+export interface Jogada {
+  antes: Estado;
+  lance: Lance;
+  san: string;
+}
+
+/** Lance como vai para o banco: "e2e4", ou "e7e8q" na promoção. */
+export const codificar = (m: Lance) =>
+  nomeCasa(m.de) + nomeCasa(m.para) + (m.promocao?.toLowerCase() ?? "");
+
+/** Refaz a partida a partir dos lances salvos ("e2e4 e7e5"). Para no primeiro inválido. */
+export function reproduzir(lances: string): { jogadas: Jogada[]; estado: Estado } {
+  const jogadas: Jogada[] = [];
+  let estado = inicial();
+  for (const texto of lances ? lances.split(" ") : []) {
+    const lance = lancesLegais(estado).find((m) => codificar(m) === texto);
+    if (!lance) break;
+    jogadas.push({ antes: estado, lance, san: notacao(estado, lance) });
+    estado = jogar(estado, lance);
+  }
+  return { jogadas, estado };
 }
 
 // ---------- Adversário ----------
