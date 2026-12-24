@@ -342,7 +342,7 @@ export default function FilaChamadosClient({
     const ativo = ordenar === coluna;
     return (
       <th
-        className="px-3 py-2.5"
+        className="px-2 py-1"
         aria-sort={ativo ? (coluna && decrescente ? "descending" : "ascending") : undefined}
       >
         <button
@@ -375,19 +375,23 @@ export default function FilaChamadosClient({
               ? "Amanhã"
               : `${diaSemana(k)} ${diaBr(k)}`;
 
-  const chip = (ativo: boolean) =>
-    `inline-flex items-center gap-1.5 h-[30px] px-3 rounded-full border text-[13px] font-semibold transition-colors ${
+  const tituloFiltro = "text-[11px] font-bold uppercase tracking-wide text-gray-500 mr-0.5";
+  const chip = (
+    ativo: boolean,
+    inativo = "bg-white text-gray-700 border-gray-300 hover:border-blue-500 hover:text-blue-700",
+  ) =>
+    `inline-flex items-center gap-1 h-[24px] px-2.5 rounded-full border text-[12px] font-semibold transition-colors ${
       ativo
         ? "bg-blue-600 text-white border-blue-600 dark:bg-blue-500 dark:border-blue-500"
-        : "bg-white text-gray-700 border-gray-300 hover:border-blue-500 hover:text-blue-700"
+        : inativo
     }`;
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-800">
       <NavBar user={user} />
-      <div className="max-w-[1500px] mx-auto px-3 sm:px-6 pt-5 pb-10">
+      <div className="max-w-[1500px] mx-auto px-3 sm:px-6 pt-3 pb-10">
         {/* pl: a seta do menu fica no canto de cima, à esquerda */}
-        <div className="mb-4 pl-14">
+        <div className="mb-2 pl-14">
           {/* O botão fica junto do título: o canto direito é do tema e do sino. */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="text-[22px] sm:text-[26px] font-bold text-gray-800 leading-tight">
@@ -423,28 +427,20 @@ export default function FilaChamadosClient({
               )}
             </span>
           </div>
-          <p className="text-[13px] text-gray-500 mt-0.5">
+          <p
+            className="text-[12px] text-gray-500"
+            title="Técnico, prioridade, data de visita e assunto mudam direto na lista. Clique em Prioridade, Concluir até, Assunto ou Aberto em para ordenar."
+          >
             {carregando
               ? "Carregando..."
-              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem de atendimento: prioridade, depois prazo, depois abertura; concluídos no fim · técnico, prioridade, data de visita e assunto mudam direto na lista · clique em Prioridade, Concluir até, Assunto ou Aberto em para ordenar`}
+              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem de atendimento: prioridade, depois prazo, depois abertura; concluídos no fim`}
           </p>
         </div>
 
-        {/* Técnicos */}
-        <section className="bg-white rounded-lg border border-gray-200 shadow-sm p-3 sm:p-4 mb-4">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h2 className="text-[13px] font-bold uppercase tracking-wide text-gray-500">Técnicos</h2>
-            {marcados.size > 0 && (
-              <button
-                type="button"
-                onClick={() => mudar({ tecnicos: "", dia: "" })}
-                className="text-[13px] text-blue-700 hover:underline"
-              >
-                mostrar todos
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
+        {/* Filtros: técnicos, prioridade e dia num bloco só */}
+        <section className="bg-white rounded-lg border border-gray-200 shadow-sm px-3 py-2 mb-3 flex flex-wrap items-start gap-x-6 gap-y-1.5">
+          <div role="group" aria-label="Técnicos" className="flex flex-wrap items-center gap-1.5">
+            <h2 className={tituloFiltro}>Técnicos</h2>
             <button
               type="button"
               aria-pressed={marcados.size === 0}
@@ -476,12 +472,9 @@ export default function FilaChamadosClient({
               {marcados.size === 0 && <span className="text-[11px] opacity-80">{semTecnico}</span>}
             </button>
           </div>
-        </section>
 
-        {/* Prioridades */}
-        <section className="bg-white rounded-lg border border-gray-200 shadow-sm p-3 sm:p-4 mb-4">
-          <h2 className="text-[13px] font-bold uppercase tracking-wide text-gray-500 mb-2">Prioridade</h2>
-          <div className="flex flex-wrap gap-2">
+          <div role="group" aria-label="Prioridade" className="flex flex-wrap items-center gap-1.5">
+            <h2 className={tituloFiltro}>Prioridade</h2>
             <button
               type="button"
               aria-pressed={prioridades.size === 0}
@@ -505,64 +498,46 @@ export default function FilaChamadosClient({
               </button>
             ))}
           </div>
-        </section>
 
-        {/* Quantos por dia */}
-        <section className="bg-white rounded-lg border border-gray-200 shadow-sm p-3 sm:p-4 mb-4">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h2 className="text-[13px] font-bold uppercase tracking-wide text-gray-500">
-              Chamados por dia (data de visita)
+          <div
+            role="group"
+            aria-label="Chamados por dia (data de visita)"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <h2 className={tituloFiltro} title="Chamados por dia (data de visita)">
+              Visita
             </h2>
-            {diaFiltro && (
-              <button
-                type="button"
-                onClick={() => mudar({ dia: "" })}
-                className="text-[13px] text-blue-700 hover:underline"
-              >
-                todos os dias
-              </button>
-            )}
+            <button
+              type="button"
+              aria-pressed={!diaFiltro}
+              onClick={() => mudar({ dia: "" })}
+              className={chip(!diaFiltro)}
+            >
+              Todos os dias
+            </button>
+            {porDia.map(({ chave, total }) => {
+              const ativo = diaFiltro === chave;
+              return (
+                <button
+                  key={chave}
+                  type="button"
+                  aria-pressed={ativo}
+                  onClick={() => mudar({ dia: ativo ? "" : chave })}
+                  className={chip(
+                    ativo,
+                    chave === "atrasados"
+                      ? "bg-red-50 text-red-700 border-red-200 hover:border-red-400"
+                      : chave === "concluidos"
+                        ? "bg-green-50 text-green-700 border-green-200 hover:border-green-400"
+                        : undefined,
+                  )}
+                >
+                  {rotuloGrupo(chave)}
+                  <span className="text-[13px] font-bold">{total}</span>
+                </button>
+              );
+            })}
           </div>
-          {porDia.length === 0 ? (
-            <p className="text-[13px] text-gray-500">Nenhum chamado.</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {porDia.map(({ chave, total }) => {
-                const ativo = diaFiltro === chave;
-                const atrasado = chave === "atrasados";
-                const concluidos = chave === "concluidos";
-                const corTexto = atrasado ? "text-red-700" : concluidos ? "text-green-700" : "";
-                return (
-                  <button
-                    key={chave}
-                    type="button"
-                    aria-pressed={ativo}
-                    onClick={() => mudar({ dia: ativo ? "" : chave })}
-                    className={`min-w-[92px] px-3 py-2 rounded-lg border text-left transition-colors ${
-                      ativo
-                        ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500"
-                        : atrasado
-                          ? "border-red-200 bg-red-50 hover:border-red-400"
-                          : concluidos
-                            ? "border-green-200 bg-green-50 hover:border-green-400"
-                            : "border-gray-200 bg-white hover:border-blue-400"
-                    }`}
-                  >
-                    <span
-                      className={`block text-[12px] font-semibold ${corTexto || "text-gray-500"}`}
-                    >
-                      {rotuloGrupo(chave)}
-                    </span>
-                    <span
-                      className={`block text-[22px] font-bold leading-tight ${corTexto || "text-gray-800"}`}
-                    >
-                      {total}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </section>
 
         {/* Lista */}
