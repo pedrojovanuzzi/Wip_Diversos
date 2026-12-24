@@ -1273,7 +1273,7 @@ class Chamados {
         })),
         chamados: chamados.map((c: any) => ({
           ...c,
-          tecnico: Number(c.tecnico),
+          tecnico: Number(c.tecnico) || 0,
           urgente_desde: ehUrgente(c.prioridade) ? (desde.get(Number(c.id)) ?? c.abertura) : null,
           concluido_em: concluidoEm(c).slice(0, 16) || null,
           concluido_por: concluidos.get(Number(c.id))?.por ?? null,
@@ -1293,7 +1293,7 @@ class Chamados {
   /**
    * Muda o técnico, a prioridade, a data de visita e/ou o assunto de um chamado em aberto, gravando direto
    * no sis_suporte do MK-Auth e registrando a atividade no sis_ativ.
-   * Corpo: `{ tecnico?: number (0 = nenhum), prioridade?: "baixa" | "normal" | "alta" | "Critica",
+   * Corpo: `{ tecnico?: number (não dá para tirar o técnico), prioridade?: "baixa" | "normal" | "alta" | "Critica",
    * visita?: "aaaa-mm-ddThh:mm", assunto?: string }`.
    */
   public async alterarFila(req: Request, res: Response) {
@@ -1322,8 +1322,8 @@ class Chamados {
       return;
     }
     const tecnico = querTecnico ? Number(b.tecnico) : 0;
-    if (querTecnico && (!Number.isInteger(tecnico) || tecnico < 0)) {
-      res.status(400).json({ message: "Técnico inválido." });
+    if (querTecnico && (!Number.isInteger(tecnico) || tecnico <= 0)) {
+      res.status(400).json({ message: "Escolha o técnico." });
       return;
     }
     const prioridade = quePrioridade
@@ -1347,7 +1347,7 @@ class Chamados {
         if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
 
         let nomeTecnico: string | null = null;
-        if (querTecnico && tecnico) {
+        if (querTecnico) {
           const [f] = await m.query(`SELECT nome FROM sis_func WHERE id = ? LIMIT 1`, [tecnico]);
           if (!f) throw new ErroDeUso("Técnico não encontrado.");
           nomeTecnico = f.nome;
@@ -1545,7 +1545,7 @@ class Chamados {
   /**
    * Marca um chamado em aberto como concluído (vai para o fim da fila, à espera
    * de ser fechado) ou desfaz a marca. No MK-Auth ele continua aberto; só o log
-   * de atividades de lá registra. Corpo: `{ concluido: boolean }`.
+   * de atividades de lá registra. Para concluir, precisa ter técnico. Corpo: `{ concluido: boolean }`.
    */
   public async concluirFila(req: Request, res: Response) {
     const id = Number(req.params.id);
@@ -1562,11 +1562,14 @@ class Chamados {
     try {
       await MkauthSource.transaction(async (m) => {
         const [c] = await m.query(
-          `SELECT id, chamado FROM sis_suporte
+          `SELECT id, chamado, tecnico FROM sis_suporte
             WHERE id = ? AND status = 'aberto' LIMIT 1 FOR UPDATE`,
           [id],
         );
         if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
+        if (concluido && !(Number(c.tecnico) > 0)) {
+          throw new ErroDeUso("Escolha o técnico antes de concluir o chamado.");
+        }
         // Já marcado por outro PC: fica a primeira marca.
         const r = concluido
           ? await AppDataSource.query(
@@ -1673,7 +1676,7 @@ class Chamados {
 
   /**
    * Fecha um chamado em aberto: status "fechado", data de fechamento e o
-   * motivo (motivo_fechar), e registra no sis_ativ. Corpo: `{ motivo: string }`.
+   * motivo (motivo_fechar), e registra no sis_ativ. Precisa ter técnico. Corpo: `{ motivo: string }`.
    */
   public async fecharFila(req: Request, res: Response) {
     const id = Number(req.params.id);
@@ -1694,11 +1697,14 @@ class Chamados {
     try {
       await MkauthSource.transaction(async (m) => {
         const [c] = await m.query(
-          `SELECT id, chamado FROM sis_suporte
+          `SELECT id, chamado, tecnico FROM sis_suporte
             WHERE id = ? AND status = 'aberto' LIMIT 1 FOR UPDATE`,
           [id],
         );
         if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
+        if (!(Number(c.tecnico) > 0)) {
+          throw new ErroDeUso("Escolha o técnico antes de fechar o chamado.");
+        }
         await m.query(
           `UPDATE sis_suporte
               SET status = 'fechado', fechamento = ?, motivo_fechar = ?

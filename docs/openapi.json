@@ -1161,7 +1161,7 @@
         ],
         "summary": "Chamados.showMonth",
         "operationId": "get_api_chamados",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:33` → `Chamados.showMonth`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:34` → `Chamados.showMonth`",
         "security": [
           {
             "bearerAuth": []
@@ -1396,7 +1396,7 @@
         ],
         "summary": "Chamados.showAll",
         "operationId": "get_api_chamados_all",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:35` → `Chamados.showAll`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:36` → `Chamados.showAll`",
         "security": [
           {
             "bearerAuth": []
@@ -1421,7 +1421,7 @@
         ],
         "summary": "Chamados.getAgentStats",
         "operationId": "get_api_chamados_analytics_agents",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:49` → `Chamados.getAgentStats`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:50` → `Chamados.getAgentStats`",
         "security": [
           {
             "bearerAuth": []
@@ -1446,7 +1446,7 @@
         ],
         "summary": "Chamados.getClientesAtivadosComparison",
         "operationId": "get_api_chamados_analytics_clientes_ativados",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:50` → `Chamados.getClientesAtivadosComparison`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:51` → `Chamados.getClientesAtivadosComparison`",
         "security": [
           {
             "bearerAuth": []
@@ -1471,7 +1471,7 @@
         ],
         "summary": "Chamados.getClientesAtivadosMensal",
         "operationId": "get_api_chamados_analytics_clientes_mensal",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:65` → `Chamados.getClientesAtivadosMensal`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:66` → `Chamados.getClientesAtivadosMensal`",
         "security": [
           {
             "bearerAuth": []
@@ -1496,7 +1496,7 @@
         ],
         "summary": "Chamados.getInstallationStats",
         "operationId": "get_api_chamados_analytics_instalacoes",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:38` → `Chamados.getInstallationStats`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:39` → `Chamados.getInstallationStats`",
         "security": [
           {
             "bearerAuth": []
@@ -1521,7 +1521,7 @@
         ],
         "summary": "Chamados.getInstallationYearlyComparison",
         "operationId": "get_api_chamados_analytics_instalacoes_anos",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:44` → `Chamados.getInstallationYearlyComparison`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:45` → `Chamados.getInstallationYearlyComparison`",
         "security": [
           {
             "bearerAuth": []
@@ -1546,7 +1546,7 @@
         ],
         "summary": "Chamados.getInstallationAssuntosBreakdown",
         "operationId": "get_api_chamados_analytics_instalacoes_diagnostico",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:55` → `Chamados.getInstallationAssuntosBreakdown`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:56` → `Chamados.getInstallationAssuntosBreakdown`",
         "security": [
           {
             "bearerAuth": []
@@ -1571,7 +1571,7 @@
         ],
         "summary": "Chamados.getInstallationMonthlyHistory",
         "operationId": "get_api_chamados_analytics_instalacoes_historico_mensal",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:60` → `Chamados.getInstallationMonthlyHistory`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:61` → `Chamados.getInstallationMonthlyHistory`",
         "security": [
           {
             "bearerAuth": []
@@ -1596,7 +1596,7 @@
         ],
         "summary": "Chamados.getInstallationMonthlyTrend",
         "operationId": "get_api_chamados_analytics_instalacoes_trend",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:39` → `Chamados.getInstallationMonthlyTrend`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:40` → `Chamados.getInstallationMonthlyTrend`",
         "security": [
           {
             "bearerAuth": []
@@ -1735,7 +1735,7 @@
         ],
         "summary": "Chamados.concluirFila",
         "operationId": "put_api_chamados_fila_id_concluido",
-        "description": "Marca um chamado em aberto como concluído (fim da fila, aguardando ser\nfechado) ou desfaz a marca. No MK-Auth ele continua aberto.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:23` → `Chamados.concluirFila`",
+        "description": "Marca um chamado em aberto como concluído (fim da fila, aguardando ser\nfechado) ou desfaz a marca. No MK-Auth ele continua aberto. Para concluir,\no chamado precisa ter técnico.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:24` → `Chamados.concluirFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1784,7 +1784,7 @@
         ],
         "summary": "Chamados.fecharFila",
         "operationId": "post_api_chamados_fila_id_fechar",
-        "description": "Fecha um chamado em aberto com o motivo (grava no MK-Auth e registra no log\nde atividades dele).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:30` → `Chamados.fecharFila`",
+        "description": "Fecha um chamado em aberto, que já tenha técnico, com o motivo (grava no MK-Auth e registra no log\nde atividades dele).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:31` → `Chamados.fecharFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1833,7 +1833,7 @@
         ],
         "summary": "Chamados.mensagensFila",
         "operationId": "get_api_chamados_fila_id_mensagens",
-        "description": "Mensagens (respostas) de um chamado, da mais antiga para a mais nova.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:25` → `Chamados.mensagensFila`",
+        "description": "Mensagens (respostas) de um chamado, da mais antiga para a mais nova.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:26` → `Chamados.mensagensFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1869,7 +1869,7 @@
         ],
         "summary": "Chamados.responderFila",
         "operationId": "post_api_chamados_fila_id_mensagens",
-        "description": "Responde um chamado em aberto (grava no sis_msg do MK-Auth como provedor).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:27` → `Chamados.responderFila`",
+        "description": "Responde um chamado em aberto (grava no sis_msg do MK-Auth como provedor).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:28` → `Chamados.responderFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1946,7 +1946,7 @@
         ],
         "summary": "Chamados.returnMonth",
         "operationId": "get_api_chamados_returns_month",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:36` → `Chamados.returnMonth`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:37` → `Chamados.returnMonth`",
         "security": [
           {
             "bearerAuth": []
@@ -1971,7 +1971,7 @@
         ],
         "summary": "Chamados.returnYear",
         "operationId": "get_api_chamados_returns_year",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:37` → `Chamados.returnYear`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:38` → `Chamados.returnYear`",
         "security": [
           {
             "bearerAuth": []
@@ -1996,7 +1996,7 @@
         ],
         "summary": "Chamados.showYear",
         "operationId": "get_api_chamados_year",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:34` → `Chamados.showYear`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:35` → `Chamados.showYear`",
         "security": [
           {
             "bearerAuth": []

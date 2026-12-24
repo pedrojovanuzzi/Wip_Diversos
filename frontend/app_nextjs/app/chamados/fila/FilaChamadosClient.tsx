@@ -170,7 +170,15 @@ export default function FilaChamadosClient({
     }
   };
 
+  /** O técnico é obrigatório para concluir e para fechar (o servidor confere também). */
+  const temTecnico = (c: ChamadoFila) => {
+    if (c.tecnico) return true;
+    showError(`Escolha o técnico do chamado ${c.chamado} primeiro.`);
+    return false;
+  };
+
   const concluir = async (c: ChamadoFila, concluido: boolean) => {
+    if (concluido && !temTecnico(c)) return;
     setSalvando(c.id);
     try {
       await axios.put(
@@ -752,14 +760,20 @@ export default function FilaChamadosClient({
                       <td className="px-3 py-2.5">
                         <select
                           aria-label={`Técnico do chamado ${c.chamado}`}
-                          value={c.tecnico}
+                          required
+                          aria-invalid={!c.tecnico}
+                          value={c.tecnico || ""}
                           disabled={salvandoEste}
                           onChange={(e) => alterar(c, { tecnico: Number(e.target.value) })}
-                          className={`h-[30px] max-w-[200px] px-2 rounded-md border border-gray-300 bg-white text-[13px] cursor-pointer disabled:opacity-50 ${
-                            c.tecnico ? "text-gray-800" : "text-gray-400 italic"
+                          className={`h-[30px] max-w-[200px] px-2 rounded-md border bg-white text-[13px] cursor-pointer disabled:opacity-50 ${
+                            c.tecnico ? "border-gray-300 text-gray-800" : "border-red-500 text-red-700 font-semibold"
                           }`}
                         >
-                          <option value={0}>sem técnico</option>
+                          {!c.tecnico && (
+                            <option value="" disabled>
+                              Escolha o técnico *
+                            </option>
+                          )}
                           {/* técnico que não está mais na lista continua aparecendo */}
                           {c.tecnico > 0 && !dados.tecnicos.some((t) => t.id === c.tecnico) && (
                             <option value={c.tecnico}>{c.tecnico_nome || `#${c.tecnico}`}</option>
@@ -800,6 +814,7 @@ export default function FilaChamadosClient({
                           type="button"
                           disabled={salvandoEste}
                           onClick={() => {
+                            if (!temTecnico(c)) return;
                             setMotivo("");
                             setFechando(c);
                           }}
