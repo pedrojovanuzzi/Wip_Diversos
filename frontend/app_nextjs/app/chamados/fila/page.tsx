@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { apiFetch } from "@/lib/api";
+import { agoraLocal } from "@/lib/hora";
 import FilaChamadosClient, { type DadosFila } from "./FilaChamadosClient";
 import type { TotalConsultasCpf } from "./ConsultasCpf";
 
@@ -10,7 +11,7 @@ export const metadata = {
 
 type Sp = Record<string, string | string[] | undefined>;
 
-/** Chamados em aberto do MK-Auth. Técnicos marcados e dia vêm da URL. */
+/** Chamados em aberto do MK-Auth. Técnicos, prioridades e dia vêm da URL. */
 export default async function FilaChamadosPage({ searchParams }: { searchParams: Promise<Sp> }) {
   const user = await requireUser(2);
   if (!user) redirect("/auth/login");
@@ -65,6 +66,7 @@ export default async function FilaChamadosPage({ searchParams }: { searchParams:
       user={user}
       dados={dados}
       hoje={hoje}
+      agora={agoraLocal()}
       consultasCpf={{ ...(await consultasCpf), mes: mesConsultas, mesAtual }}
     />
   );

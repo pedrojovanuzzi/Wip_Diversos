@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import React, { useEffect, useMemo, useState, useTransition } from "react";
 import axios from "axios";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
 import { useNotification } from "@/lib/NotificationContext";
+import { agoraLocal } from "@/lib/hora";
 import { NovoChamado } from "./NovoChamado";
 import { GraficoAssuntos } from "./GraficoAssuntos";
 import { ConsultasCpf, type TotalConsultasCpf } from "./ConsultasCpf";
@@ -27,6 +28,8 @@ export interface ChamadoFila {
   abertura: string | null;
   /** Data de visita (prazo para concluir), "aaaa-mm-dd hh:mm". */
   visita: string | null;
+  /** Só alta/crítica: desde quando o cliente espera, "aaaa-mm-dd hh:mm". */
+  urgente_desde: string | null;
 }
 
 export interface TecnicoFila {
@@ -75,6 +78,15 @@ const diasEntre = (a: string, b: string) =>
       86_400_000,
   );
 
+/** Tempo entre duas datas-hora: "12min", "3h 05min", "2d 4h". */
+const espera = (desde: string, agora: string) => {
+  const ms = (s: string) => Date.parse(`${s.slice(0, 16).replace(" ", "T")}Z`);
+  const min = Math.max(0, Math.floor((ms(agora) - ms(desde)) / 60_000));
+  const h = Math.floor(min / 60);
+  if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
+  return h ? `${h}h ${String(min % 60).padStart(2, "0")}min` : `${min}min`;
+};
+
 /** Chave do grupo "por dia": atrasados, sem data ou o próprio dia. */
 const grupoDe = (c: ChamadoFila, hoje: string) => {
   if (!c.visita) return "sem-data";
@@ -86,11 +98,14 @@ export default function FilaChamadosClient({
   user,
   dados,
   hoje,
+  agora: agoraInicial,
   consultasCpf,
 }: {
   user: User;
   dados: DadosFila;
   hoje: string;
+  /** Hora de Brasília em que o servidor montou a tela (depois o relógio anda aqui). */
+  agora: string;
   /** Consultas de CPF do mês escolhido (linha embaixo dos gráficos). */
   consultasCpf: { dados: TotalConsultasCpf | null; erro: string; mes: string; mesAtual: string };
 }) {
@@ -107,6 +122,12 @@ export default function FilaChamadosClient({
   const [fechando, setFechando] = useState<ChamadoFila | null>(null);
   const [motivo, setMotivo] = useState("");
   const [criando, setCriando] = useState(false);
+  // relógio do tempo de espera dos chamados altos e críticos
+  const [agora, setAgora] = useState(agoraInicial);
+  useEffect(() => {
+    const t = setInterval(() => setAgora(agoraLocal()), 15_000);
+    return () => clearInterval(t);
+  }, []);
   const headers = { Authorization: `Bearer ${user.token}` };
 
   const alterar = async (
@@ -183,6 +204,22 @@ export default function FilaChamadosClient({
   };
 
   const { chamados, erro } = dados;
+  const prioridades = useMemo(
+    () => new Set((params.get("prioridades") || "").split(",").filter((v) => PRIORIDADES.some((p) => p.valor === v))),
+    [params],
+  );
+  const alternarPrioridade = (valor: string) => {
+    const n = new Set(prioridades);
+    n.has(valor) ? n.delete(valor) : n.add(valor);
+    mudar({ prioridades: Array.from(n).join(","), dia: "" });
+  };
+  const filtrados = useMemo(
+    () =>
+      prioridades.size
+        ? chamados.filter((c) => prioridades.has(prioridadeDe(c.prioridade)?.valor ?? ""))
+        : chamados,
+    [chamados, prioridades],
+  );
   // Técnicos com chamado em aberto primeiro; os outros ficam escondidos atrás
   // de "sem chamados", a não ser que estejam marcados.
   const semTecnico = useMemo(
@@ -191,10 +228,10 @@ export default function FilaChamadosClient({
   );
   const tecnicosVisiveis = dados.tecnicos.filter((t) => t.abertos > 0 || marcados.has(t.id));
 
-  // Quantos por dia (do filtro de técnicos atual).
+  // Quantos por dia (dos filtros de técnicos e prioridade atuais).
   const porDia = useMemo(() => {
     const m = new Map<string, number>();
-    chamados.forEach((c) => {
+    filtrados.forEach((c) => {
       const g = grupoDe(c, hoje);
       m.set(g, (m.get(g) || 0) + 1);
     });
@@ -206,7 +243,7 @@ export default function FilaChamadosClient({
       ...dias,
       ...(m.has("sem-data") ? ["sem-data"] : []),
     ].map((k) => ({ chave: k, total: m.get(k) || 0 }));
-  }, [chamados, hoje]);
+  }, [filtrados, hoje]);
 
   // Ordenação escolhida no cabeçalho (fica na URL). Sem ela, a ordem de
   // atendimento que vem do servidor.
@@ -216,8 +253,8 @@ export default function FilaChamadosClient({
   const decrescente = params.get("sentido") === "desc";
   const lista = useMemo(() => {
     const filtrada = diaFiltro
-      ? chamados.filter((c) => grupoDe(c, hoje) === diaFiltro)
-      : chamados;
+      ? filtrados.filter((c) => grupoDe(c, hoje) === diaFiltro)
+      : filtrados;
     if (!ordenar) return filtrada;
     return [...filtrada].sort((a, b) => {
       const va = a[ordenar] || "";
@@ -227,7 +264,7 @@ export default function FilaChamadosClient({
       const r = va.localeCompare(vb, "pt-BR");
       return decrescente ? -r : r;
     });
-  }, [chamados, diaFiltro, hoje, ordenar, decrescente]);
+  }, [filtrados, diaFiltro, hoje, ordenar, decrescente]);
   // A ordem é a posição na fila de atendimento inteira (do filtro de
   // técnicos), mesmo olhando um dia só ou ordenando por outra coluna.
   const ordem = useMemo(() => new Map(chamados.map((c, i) => [c.id, i + 1])), [chamados]);
@@ -304,7 +341,7 @@ export default function FilaChamadosClient({
           <p className="text-[13px] text-gray-500 mt-0.5">
             {carregando
               ? "Carregando..."
-              : `${chamados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico, prioridade e data de visita mudam direto na lista · clique em Concluir até, Assunto ou Aberto em para ordenar`}
+              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico, prioridade e data de visita mudam direto na lista · clique em Concluir até, Assunto ou Aberto em para ordenar`}
           </p>
         </div>
 
@@ -353,6 +390,35 @@ export default function FilaChamadosClient({
               Sem técnico
               {marcados.size === 0 && <span className="text-[11px] opacity-80">{semTecnico}</span>}
             </button>
+          </div>
+        </section>
+
+        {/* Prioridades */}
+        <section className="bg-white rounded-lg border border-gray-200 shadow-sm p-3 sm:p-4 mb-4">
+          <h2 className="text-[13px] font-bold uppercase tracking-wide text-gray-500 mb-2">Prioridade</h2>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={prioridades.size === 0}
+              onClick={() => mudar({ prioridades: "", dia: "" })}
+              className={chip(prioridades.size === 0)}
+            >
+              Todas
+            </button>
+            {PRIORIDADES.map((p) => (
+              <button
+                key={p.valor}
+                type="button"
+                aria-pressed={prioridades.has(p.valor)}
+                onClick={() => alternarPrioridade(p.valor)}
+                className={chip(prioridades.has(p.valor))}
+              >
+                {p.rotulo}
+                <span className="text-[11px] opacity-80">
+                  {chamados.filter((c) => prioridadeDe(c.prioridade)?.valor === p.valor).length}
+                </span>
+              </button>
+            ))}
           </div>
         </section>
 
@@ -410,8 +476,8 @@ export default function FilaChamadosClient({
           )}
         </section>
 
-        {/* Pizzas dos assuntos: em aberto (segue os filtros de técnico e de
-            dia) e fechados nos últimos 30 dias (segue o filtro de técnico) */}
+        {/* Pizzas dos assuntos: em aberto (segue os filtros de técnico,
+            prioridade e dia) e fechados nos últimos 30 dias (segue o filtro de técnico) */}
         <GraficoAssuntos base={chamados} lista={lista} fechados30={dados.fechados30} />
 
         {/* Consultas de CPF (Consult Center) no mês escolhido */}
@@ -470,6 +536,14 @@ export default function FilaChamadosClient({
                             </option>
                           ))}
                         </select>
+                        {c.urgente_desde && (
+                          <span
+                            className="block mt-1 whitespace-nowrap text-[11px] font-bold text-red-700"
+                            title={`Desde ${dataHoraBr(c.urgente_desde)}`}
+                          >
+                            aguardando há {espera(c.urgente_desde, agora)}
+                          </span>
+                        )}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         {editandoVisita?.id === c.id ? (

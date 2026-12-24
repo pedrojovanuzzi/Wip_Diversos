@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import AppDataSource from "../database/DataSource";
 import MkauthSource from "../database/MkauthSource";
 import { ChamadosEntities } from "../entities/ChamadosEntities";
 import { ClientesEntities } from "../entities/ClientesEntities";
@@ -121,6 +122,8 @@ const CLIENTE_ATIVO = `EXISTS (SELECT 1 FROM sis_cliente ca
 
 /** Prioridades do chamado, escritas como o MK-Auth grava (suporte_alt). */
 const PRIORIDADES_MK = ["baixa", "normal", "alta", "Critica"];
+/** Alta ou crítica: a fila conta há quanto tempo o cliente espera. */
+const ehUrgente = (p: unknown) => ["alta", "critica"].includes(String(p ?? "").toLowerCase());
 
 /** "2026-12-21T14:30" (datetime-local) -> "2026-12-21 14:30:00"; null se inválida. */
 function dataHoraMk(v: unknown): string | null {
@@ -1154,6 +1157,8 @@ class Chamados {
    * aberto há mais tempo. `?tecnicos=3,7` filtra pelos técnicos marcados
    * (0 = sem técnico). Devolve também a lista de técnicos para o filtro e a
    * contagem por assunto dos chamados fechados nos últimos 30 dias.
+   * `urgente_desde` (só prioridade alta/crítica): quando ela foi colocada pela
+   * fila (chamados_prioridade) ou, sem esse registro, a abertura do chamado.
    */
   public async fila(req: Request, res: Response) {
     try {
@@ -1192,6 +1197,16 @@ class Chamados {
           LIMIT 2000`,
         params,
       );
+
+      const urgentes = chamados.filter((c: any) => ehUrgente(c.prioridade)).map((c: any) => c.id);
+      const registros: { chamado_id: number; desde: string }[] = urgentes.length
+        ? await AppDataSource.query(
+            `SELECT chamado_id, DATE_FORMAT(desde, '%Y-%m-%d %H:%i') AS desde
+               FROM chamados_prioridade WHERE chamado_id IN (?)`,
+            [urgentes],
+          )
+        : [];
+      const desde = new Map(registros.map((x) => [Number(x.chamado_id), x.desde]));
 
       const listaTecnicos = await MkauthSource.query(
         `SELECT f.id, f.nome,
@@ -1239,7 +1254,11 @@ class Chamados {
           assunto: String(f.assunto),
           total: Number(f.total),
         })),
-        chamados: chamados.map((c: any) => ({ ...c, tecnico: Number(c.tecnico) })),
+        chamados: chamados.map((c: any) => ({
+          ...c,
+          tecnico: Number(c.tecnico),
+          urgente_desde: ehUrgente(c.prioridade) ? (desde.get(Number(c.id)) ?? c.abertura) : null,
+        })),
         tecnicos: listaTecnicos.map((t: any) => ({
           id: Number(t.id),
           nome: t.nome,
@@ -1323,6 +1342,15 @@ class Chamados {
           sets.push("prioridade = ?");
           params.push(prioridade);
           mudancas.push(`prioridade de ${c.prioridade || "nenhuma"} para ${prioridade}`);
+          // Entre alta e crítica a espera continua a mesma: só conta de novo se
+          // o chamado tinha deixado de ser urgente.
+          if (ehUrgente(prioridade) && !ehUrgente(c.prioridade)) {
+            await AppDataSource.query(
+              `INSERT INTO chamados_prioridade (chamado_id, desde) VALUES (?, ?)
+               ON DUPLICATE KEY UPDATE desde = VALUES(desde)`,
+              [id, agoraMk()],
+            );
+          }
         }
         if (visita && c.visita !== visita) {
           sets.push("visita = ?");

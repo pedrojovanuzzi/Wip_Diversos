@@ -6,7 +6,8 @@ import { protegido } from "../middleware/PermissionGuard";
 const router: Router = Router();
 
 // Fila de chamados em aberto (prioridade, prazo de visita, PPPoE e técnico) e
-// os fechados nos últimos 30 dias por assunto, para a tela /chamados/fila.
+// os fechados nos últimos 30 dias por assunto, para a tela /chamados/fila. Nos
+// de prioridade alta/crítica, `urgente_desde` diz desde quando o cliente espera.
 // Nível 2: mostra login e nome dos clientes.
 router.get("/fila", protegido(2), Chamados.fila);
 // Busca cliente por login (PPPoE) ou nome, para abrir chamado novo na fila.
