@@ -54,7 +54,7 @@ import { MensalidadeTituloCriado } from "../entities/MensalidadeTituloCriado";
 import { MonitorRedeHost } from "../entities/MonitorRedeHost";
 import { MonitorRedeEvento } from "../entities/MonitorRedeEvento";
 import { MonitorRedeConfig } from "../entities/MonitorRedeConfig";
-import { XadrezPartida } from "../entities/XadrezPartida";
+import { Xadrez } from "../entities/Xadrez";
 
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
@@ -119,7 +119,7 @@ const AppDataSource = new DataSource({
     MonitorRedeHost,
     MonitorRedeEvento,
     MonitorRedeConfig,
-    XadrezPartida,
+    Xadrez,
   ],
   migrations: [
     path.join(__dirname, "../migration/*.{ts,js}").replace(/\\/g, "/"),

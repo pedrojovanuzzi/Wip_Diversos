@@ -15171,9 +15171,9 @@
         "tags": [
           "Xadrez"
         ],
-        "summary": "Xadrez.listar",
+        "summary": "Xadrez.buscar",
         "operationId": "get_api_xadrez",
-        "description": "Partidas do usuário (a mais recente primeiro) e as abertas esperando adversário.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Xadrez.routes.ts:13` → `Xadrez.listar`",
+        "description": "O tabuleiro salvo. Com ?versao=n responde 204 se nada mudou: é o que as telas\nabertas consultam a cada segundo e meio.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Xadrez.routes.ts:12` → `Xadrez.buscar`",
         "security": [
           {
             "bearerAuth": []
@@ -15190,222 +15190,13 @@
           }
         }
       },
-      "post": {
-        "tags": [
-          "Xadrez"
-        ],
-        "summary": "Xadrez.criar",
-        "operationId": "post_api_xadrez",
-        "description": "Partida nova. Contra o computador e \"2 jogadores aqui\" recomeçam a que estava salva.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Xadrez.routes.ts:18` → `Xadrez.criar`",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-portaria": "login, qualquer nível",
-        "x-nivel-minimo": 1,
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Sem credencial válida"
-          }
-        },
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/xadrez/{id}": {
-      "get": {
-        "tags": [
-          "Xadrez"
-        ],
-        "summary": "Xadrez.buscar",
-        "operationId": "get_api_xadrez_id",
-        "description": "Uma partida do usuário. Com ?versao=n responde 204 se nada mudou: é o que as\ntelas abertas consultam a cada segundo e meio.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Xadrez.routes.ts:16` → `Xadrez.buscar`",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-portaria": "login, qualquer nível",
-        "x-nivel-minimo": 1,
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Sem credencial válida"
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
-      }
-    },
-    "/api/xadrez/{id}/desistir": {
-      "post": {
-        "tags": [
-          "Xadrez"
-        ],
-        "summary": "Xadrez.desistir",
-        "operationId": "post_api_xadrez_id_desistir",
-        "description": "Desiste da partida online, ou cancela se ninguém entrou ainda.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Xadrez.routes.ts:28` → `Xadrez.desistir`",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-portaria": "login, qualquer nível",
-        "x-nivel-minimo": 1,
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Sem credencial válida"
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/xadrez/{id}/entrar": {
-      "post": {
-        "tags": [
-          "Xadrez"
-        ],
-        "summary": "Xadrez.entrar",
-        "operationId": "post_api_xadrez_id_entrar",
-        "description": "Entra no lugar vazio de uma partida aberta por outra pessoa.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Xadrez.routes.ts:20` → `Xadrez.entrar`",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-portaria": "login, qualquer nível",
-        "x-nivel-minimo": 1,
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Sem credencial válida"
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/xadrez/{id}/lances": {
-      "post": {
-        "tags": [
-          "Xadrez"
-        ],
-        "summary": "Xadrez.lance",
-        "operationId": "post_api_xadrez_id_lances",
-        "description": "Faz um lance (\"e2e4\"); 409 se a partida mudou em outro computador.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Xadrez.routes.ts:22` → `Xadrez.lance`",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-portaria": "login, qualquer nível",
-        "x-nivel-minimo": 1,
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Sem credencial válida"
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/xadrez/{id}/nivel": {
       "put": {
         "tags": [
           "Xadrez"
         ],
-        "summary": "Xadrez.nivel",
-        "operationId": "put_api_xadrez_id_nivel",
-        "description": "Troca a dificuldade do computador no meio da partida.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Xadrez.routes.ts:26` → `Xadrez.nivel`",
+        "summary": "Xadrez.salvar",
+        "operationId": "put_api_xadrez",
+        "description": "Salva o tabuleiro inteiro; 409 se ele mudou em outro computador.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Xadrez.routes.ts:14` → `Xadrez.salvar`",
         "security": [
           {
             "bearerAuth": []
@@ -15421,62 +15212,6 @@
             "description": "Sem credencial válida"
           }
         },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/xadrez/{id}/voltar": {
-      "post": {
-        "tags": [
-          "Xadrez"
-        ],
-        "summary": "Xadrez.voltar",
-        "operationId": "post_api_xadrez_id_voltar",
-        "description": "Volta 1 ou 2 lances (não vale contra outra pessoa).\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Xadrez.routes.ts:24` → `Xadrez.voltar`",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-portaria": "login, qualquer nível",
-        "x-nivel-minimo": 1,
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Sem credencial válida"
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "required": false,
           "content": {

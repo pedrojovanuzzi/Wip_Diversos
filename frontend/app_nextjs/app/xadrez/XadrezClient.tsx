@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import axios from "axios";
 import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
-import { HiArrowPath, HiArrowUturnLeft, HiArrowsUpDown, HiFlag } from "react-icons/hi2";
+import { HiArrowPath, HiArrowUturnLeft, HiArrowsUpDown } from "react-icons/hi2";
 import {
   chave,
   codificar,
@@ -24,31 +24,25 @@ const GLIFO: Record<Tipo, string> = { K: "♚", Q: "♛", R: "♜", B: "♝", N:
 const NOME_COR: Record<Cor, string> = { w: "Brancas", b: "Pretas" };
 const VALOR: Record<Tipo, number> = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
 
-type Modo = "computador" | "local" | "online";
+type Modo = "humano" | "computador";
 
-/** Partida como o backend devolve (GET /api/xadrez/:id). */
+/** O tabuleiro salvo (GET /api/xadrez): um só para todos. */
 interface Partida {
-  id: number;
   modo: Modo;
-  minha_cor: Cor | null;
-  brancas: string | null;
-  pretas: string | null;
+  /** Lado das pessoas no modo computador. */
+  cor: Cor;
   nivel: 1 | 2 | 3;
   lances: string;
   versao: number;
-  resultado: Cor | "empate" | null;
 }
 
 /** De quanto em quanto tempo a tela procura lances feitos em outro computador. */
 const ATUALIZAR_MS = 1_500;
-const ATUALIZAR_LISTA_MS = 5_000;
 
 const api = `${process.env.REACT_APP_URL}/xadrez`;
 
 const mensagemDe = (e: unknown) =>
   (axios.isAxiosError(e) && e.response?.data?.message) || "Sem conexão com o servidor. Tentando de novo…";
-
-const vezDe = (p: Partida): Cor => (p.lances && p.lances.split(" ").length % 2 === 1 ? "b" : "w");
 
 /** Peça desenhada: glifo cheio, branco com contorno escuro ou preto. */
 function PecaSvg({ p, tamanho = "text-4xl sm:text-5xl" }: { p: Peca; tamanho?: string }) {
@@ -69,178 +63,70 @@ function PecaSvg({ p, tamanho = "text-4xl sm:text-5xl" }: { p: Peca; tamanho?: s
 export default function XadrezClient({ user }: { user: User }) {
   const auth = useMemo(() => ({ headers: { Authorization: `Bearer ${user.token}` } }), [user.token]);
   const [partida, setPartida] = useState<Partida | null>(null);
-  const [minhas, setMinhas] = useState<Partida[]>([]);
-  const [abertas, setAbertas] = useState<Partida[]>([]);
-  const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [selecionada, setSelecionada] = useState<number | null>(null);
   const [promocao, setPromocao] = useState<Lance[] | null>(null);
-  const [modo, setModo] = useState<Modo>("computador");
-  const [corNova, setCorNova] = useState<Cor>("w");
   const [virado, setVirado] = useState(false);
   const [pensando, setPensando] = useState(false);
 
-  // A partida na tela, para as respostas que chegam depois não usarem uma velha.
+  // O que está na tela, para as respostas que chegam depois não usarem um velho.
   const atual = useRef<Partida | null>(null);
   // Pedidos ao servidor em ordem: o lance do computador só vai depois do meu.
   const fila = useRef<Promise<unknown>>(Promise.resolve());
   // O último lance veio de outro computador (que é quem calcula a resposta).
   const veioDeFora = useRef(false);
 
-  const mostrar = useCallback((p: Partida | null) => {
+  const mostrar = useCallback((p: Partida) => {
     atual.current = p;
     setPartida(p);
   }, []);
 
-  /** Troca a partida da tela (outra partida, ou recomeçar). */
-  const abrir = useCallback(
-    (p: Partida) => {
-      veioDeFora.current = false;
-      mostrar(p);
-      setModo(p.modo);
-      setVirado(p.minha_cor === "b");
-      if (p.minha_cor) setCorNova(p.minha_cor);
-      setSelecionada(null);
-      setPromocao(null);
-    },
-    [mostrar],
-  );
-
-  /** Busca a partida da tela. `forcar` descarta o que a tela mostrava. */
+  /** Busca o tabuleiro salvo. `forcar` descarta o que a tela mostrava. */
   const atualizar = useCallback(
     async (forcar = false) => {
-      const antes = atual.current;
-      if (!antes) return;
       try {
-        const r = await axios.get<Partida>(`${api}/${antes.id}`, {
-          ...auth,
-          params: forcar ? undefined : { versao: antes.versao },
-        });
+        const versao = forcar ? undefined : atual.current?.versao;
+        const r = await axios.get<Partida>(api, { ...auth, params: { versao } });
         setErro("");
         const agora = atual.current;
-        if (r.status === 204 || agora?.id !== antes.id) return;
         // Sem forçar, só o que é mais novo: meu lance pode ainda estar indo.
-        if (!forcar && r.data.versao <= agora.versao) return;
-        veioDeFora.current = true;
-        if (r.data.minha_cor !== agora.minha_cor) setVirado(r.data.minha_cor === "b");
+        if (r.status === 204 || (!forcar && agora && r.data.versao <= agora.versao)) return;
+        veioDeFora.current = !!agora;
+        if (!agora) setVirado(r.data.modo === "computador" && r.data.cor === "b");
         mostrar(r.data);
       } catch (e) {
-        if (axios.isAxiosError(e) && e.response?.status === 404 && atual.current?.id === antes.id) mostrar(null);
         setErro(mensagemDe(e));
       }
     },
     [auth, mostrar],
   );
 
-  const carregarLista = useCallback(async () => {
-    const r = await axios.get<{ minhas: Partida[]; abertas: Partida[] }>(api, auth);
-    setMinhas(r.data.minhas);
-    setAbertas(r.data.abertas);
-    return r.data;
-  }, [auth]);
-
-  const enfileirar = (tarefa: () => Promise<void>) => {
-    fila.current = fila.current.then(tarefa).catch(async (e) => {
-      // Outro computador mudou antes (409) ou a rede falhou: vale o servidor.
-      await atualizar(true);
-      if (!axios.isAxiosError(e) || e.response?.status !== 409) setErro(mensagemDe(e));
-    });
-    return fila.current;
-  };
-
-  /** Mostra a mudança na hora e manda para o servidor. */
-  const mudar = (metodo: "post" | "put", caminho: string, corpo: object, mudanca: Partial<Partida>) => {
+  /** Mostra a mudança na hora e salva. */
+  const mudar = (mudanca: Partial<Partida>) => {
     const p = atual.current;
     if (!p) return;
+    const novo = { ...p, ...mudanca };
     veioDeFora.current = false;
-    mostrar({ ...p, ...mudanca, versao: p.versao + 1 });
-    enfileirar(async () => {
-      await axios[metodo](`${api}/${p.id}/${caminho}`, { ...corpo, versao: p.versao }, auth);
-    });
+    mostrar({ ...novo, versao: p.versao + 1 });
+    fila.current = fila.current
+      .then(() => axios.put(api, novo, auth))
+      // Outro computador mudou antes (409) ou a rede falhou: vale o servidor.
+      .catch(() => atualizar(true));
   };
-
-  const criar = (m: Modo, cor: Cor) =>
-    enfileirar(async () => {
-      const nivel = atual.current?.nivel ?? 2;
-      const r = await axios.post<Partida>(api, { modo: m, cor, nivel }, auth);
-      setErro("");
-      abrir(r.data);
-      await carregarLista();
-    });
-
-  const entrar = (id: number) =>
-    enfileirar(async () => {
-      const r = await axios.post<Partida>(`${api}/${id}/entrar`, {}, auth);
-      setErro("");
-      abrir(r.data);
-      await carregarLista();
-    });
-
-  const desistir = () =>
-    enfileirar(async () => {
-      const p = atual.current;
-      if (!p) return;
-      const r = await axios.post<Partida>(`${api}/${p.id}/desistir`, {}, auth);
-      mostrar(r.status === 204 ? null : r.data);
-      await carregarLista();
-    });
-
-  /** Troca de modo sem perder nada: volta para a partida salva daquele modo. */
-  const trocarModo = (m: Modo) => {
-    if (m === modo && (partida || m === "online")) return;
-    enfileirar(async () => {
-      const salva = (await carregarLista()).minhas.find((p) => p.modo === m && (m !== "online" || !p.resultado));
-      setErro("");
-      if (salva) abrir(salva);
-      else if (m === "online") {
-        mostrar(null);
-        setModo(m);
-        setVirado(false);
-      } else {
-        const r = await axios.post<Partida>(api, { modo: m, cor: "w", nivel: 2 }, auth);
-        abrir(r.data);
-      }
-    });
-  };
-
-  // Ao entrar na tela: continua a última partida mexida, em qualquer computador.
-  useEffect(() => {
-    let ativo = true;
-    (async () => {
-      try {
-        const { minhas: salvas } = await carregarLista();
-        if (!ativo) return;
-        if (salvas[0]) abrir(salvas[0]);
-        else {
-          const r = await axios.post<Partida>(api, { modo: "computador", cor: "w", nivel: 2 }, auth);
-          if (ativo) abrir(r.data);
-        }
-      } catch (e) {
-        if (ativo) setErro(mensagemDe(e));
-      } finally {
-        if (ativo) setCarregando(false);
-      }
-    })();
-    return () => {
-      ativo = false;
-    };
-  }, [abrir, auth, carregarLista]);
 
   // Procura novidades enquanto a aba está visível, e na hora em que volta a ficar.
   useEffect(() => {
-    const seVisivel = (f: () => unknown) => () => {
-      if (!document.hidden) f();
+    atualizar();
+    const seVisivel = () => {
+      if (!document.hidden) atualizar();
     };
-    const partidaVisivel = seVisivel(() => atualizar());
-    const t1 = setInterval(partidaVisivel, ATUALIZAR_MS);
-    const t2 = setInterval(seVisivel(() => carregarLista().catch(() => {})), ATUALIZAR_LISTA_MS);
-    document.addEventListener("visibilitychange", partidaVisivel);
+    const t = setInterval(seVisivel, ATUALIZAR_MS);
+    document.addEventListener("visibilitychange", seVisivel);
     return () => {
-      clearInterval(t1);
-      clearInterval(t2);
-      document.removeEventListener("visibilitychange", partidaVisivel);
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", seVisivel);
     };
-  }, [atualizar, carregarLista]);
+  }, [atualizar]);
 
   const lances = partida?.lances ?? "";
   const { jogadas, estado } = useMemo(() => reproduzir(lances), [lances]);
@@ -250,29 +136,20 @@ export default function XadrezClient({ user }: { user: User }) {
     setPromocao(null);
   }, [lances]);
 
-  const minhaCor = partida?.minha_cor ?? corNova;
+  const minhaCor = partida?.cor ?? "w";
+  const modo = partida?.modo ?? "humano";
   const nivel = partida?.nivel ?? 2;
   const historico = useMemo(
     () => [...jogadas.map((j) => chave(j.antes)), chave(estado)],
     [jogadas, estado],
   );
   const legais = useMemo(() => lancesLegais(estado), [estado]);
-  const fimNoTabuleiro = useMemo(() => fimDeJogo(estado, historico), [estado, historico]);
-  const fim = !!fimNoTabuleiro || !!partida?.resultado;
+  const fim = useMemo(() => fimDeJogo(estado, historico), [estado, historico]);
   const xeque = emXeque(estado);
   const ultimo = jogadas.at(-1)?.lance;
-  const vezDoComputador = partida?.modo === "computador" && estado.vez !== minhaCor && !fim;
-  const aguardando = partida?.modo === "online" && (!partida.brancas || !partida.pretas);
-  const possoJogar =
-    !!partida && !fim && !aguardando && (partida.modo === "local" || estado.vez === minhaCor);
+  const vezDoComputador = modo === "computador" && estado.vez !== minhaCor && !fim;
 
-  const executar = (m: Lance) => {
-    const depois = jogar(estado, m);
-    const f = fimDeJogo(depois, [...historico, chave(depois)]);
-    const resultado = f ? (f.tipo === "xequemate" ? f.vencedor : "empate") : null;
-    const lance = codificar(m);
-    mudar("post", "lances", { lance, resultado }, { lances: lances ? `${lances} ${lance}` : lance, resultado });
-  };
+  const executar = (m: Lance) => mudar({ lances: lances ? `${lances} ${codificar(m)}` : codificar(m) });
 
   // Vez do computador: calcula fora do clique, para a tela desenhar antes. Com
   // a partida aberta em dois PCs, responde o que fez o lance; o outro só entra
@@ -301,7 +178,7 @@ export default function XadrezClient({ user }: { user: User }) {
   );
 
   const clicar = (i: number) => {
-    if (!possoJogar || promocao) return;
+    if (!partida || fim || vezDoComputador || promocao) return;
     const p = estado.casas[i];
     if (selecionada !== null && destinos.has(i)) {
       const opcoes = legais.filter((m) => m.de === selecionada && m.para === i);
@@ -321,12 +198,7 @@ export default function XadrezClient({ user }: { user: User }) {
       n = jogadas.at(-1)!.antes.vez === minhaCor ? 1 : 2;
       if (n > jogadas.length) n = jogadas.length;
     }
-    mudar(
-      "post",
-      "voltar",
-      { quantos: n },
-      { lances: lances.split(" ").slice(0, -n).join(" "), resultado: null },
-    );
+    mudar({ lances: lances.split(" ").slice(0, -n).join(" ") });
   };
 
   const capturadas = useMemo(() => {
@@ -345,36 +217,21 @@ export default function XadrezClient({ user }: { user: User }) {
   // Vantagem de material: quem capturou mais.
   const vantagem = pontos(capturadas.b) - pontos(capturadas.w);
 
-  const nomeDe = (cor: Cor) => {
-    const login = cor === "w" ? partida?.brancas : partida?.pretas;
-    return partida?.modo === "online" && login ? `${NOME_COR[cor]} (${login})` : NOME_COR[cor];
-  };
-
-  const status = carregando
+  const status = !partida
     ? "Carregando…"
-    : !partida
-      ? "Crie uma partida ou entre em uma aberta."
-      : fimNoTabuleiro
-        ? fimNoTabuleiro.tipo === "xequemate"
-          ? `Xeque-mate! ${nomeDe(fimNoTabuleiro.vencedor)} vencem.`
-          : fimNoTabuleiro.tipo === "afogamento"
-            ? "Empate por afogamento."
-            : fimNoTabuleiro.tipo === "material"
-              ? "Empate: material insuficiente."
-              : fimNoTabuleiro.tipo === "cinquenta"
-                ? "Empate pela regra dos 50 lances."
-                : "Empate por repetição tripla."
-        : partida.resultado
-          ? partida.resultado === "empate"
-            ? "Empate."
-            : `${nomeDe(partida.resultado)} vencem por desistência.`
-          : aguardando
-            ? "Aguardando o adversário entrar…"
-            : pensando
-              ? "Computador pensando…"
-              : partida.modo === "online"
-                ? `${estado.vez === minhaCor ? "Sua vez" : `Vez de ${estado.vez === "w" ? partida.brancas : partida.pretas}`}${xeque ? " — xeque!" : ""}`
-                : `Vez das ${NOME_COR[estado.vez].toLowerCase()}${xeque ? " — xeque!" : ""}`;
+    : fim
+      ? fim.tipo === "xequemate"
+        ? `Xeque-mate! ${NOME_COR[fim.vencedor]} vencem.`
+        : fim.tipo === "afogamento"
+          ? "Empate por afogamento."
+          : fim.tipo === "material"
+            ? "Empate: material insuficiente."
+            : fim.tipo === "cinquenta"
+              ? "Empate pela regra dos 50 lances."
+              : "Empate por repetição tripla."
+      : pensando
+        ? "Computador pensando…"
+        : `Vez das ${NOME_COR[estado.vez].toLowerCase()}${xeque ? " — xeque!" : ""}`;
 
   const ordem = virado ? [...Array(64).keys()].reverse() : [...Array(64).keys()];
   const reiEmXeque = xeque ? estado.casas.indexOf(`${estado.vez}K`) : -1;
@@ -387,8 +244,8 @@ export default function XadrezClient({ user }: { user: User }) {
 
   const BotaoModo = ({ v, rotulo }: { v: Modo; rotulo: string }) => (
     <button
-      onClick={() => trocarModo(v)}
-      className={`flex-1 rounded px-2 py-1.5 text-sm font-medium ${
+      onClick={() => mudar({ modo: v })}
+      className={`flex-1 rounded px-3 py-1.5 text-sm font-medium ${
         modo === v ? "bg-indigo-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
       }`}
     >
@@ -402,7 +259,7 @@ export default function XadrezClient({ user }: { user: User }) {
     const extra = cor === "w" ? vantagem : -vantagem;
     return (
       <div className="flex h-7 items-center gap-0.5 rounded bg-gray-200 px-2">
-        <span className="mr-2 text-xs font-semibold text-gray-600">{nomeDe(cor)}</span>
+        <span className="mr-2 text-xs font-semibold text-gray-600">{NOME_COR[cor]}</span>
         {lista.map((p, k) => (
           <PecaSvg key={k} p={p} tamanho="text-lg" />
         ))}
@@ -411,7 +268,6 @@ export default function XadrezClient({ user }: { user: User }) {
     );
   };
 
-  const minhasOnline = minhas.filter((p) => p.modo === "online");
   const corCima: Cor = virado ? "w" : "b";
   const corBaixo: Cor = virado ? "b" : "w";
 
@@ -421,8 +277,7 @@ export default function XadrezClient({ user }: { user: User }) {
       <div className="mx-auto max-w-5xl px-4 py-6">
         <h1 className="text-2xl font-bold text-gray-800">Xadrez</h1>
         <p className="mb-4 text-sm text-gray-500">
-          A partida fica salva: entre com a sua conta em outro computador e continue de onde parou. Para jogar com outra
-          pessoa, cada uma no seu computador, use &quot;Online&quot;.
+          O tabuleiro é um só e fica salvo: qualquer pessoa, em qualquer computador, pode mexer nos dois lados.
         </p>
         {erro && (
           <p role="alert" className="mb-4 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -536,21 +391,20 @@ export default function XadrezClient({ user }: { user: User }) {
 
             <div className="space-y-3 rounded-lg border border-gray-200 bg-white p-4">
               <div className="flex gap-2">
-                <BotaoModo v="computador" rotulo="Computador" />
-                <BotaoModo v="local" rotulo="2 jogadores" />
-                <BotaoModo v="online" rotulo="Online" />
+                <BotaoModo v="humano" rotulo="2 jogadores" />
+                <BotaoModo v="computador" rotulo="Contra o computador" />
               </div>
 
-              {modo !== "local" && (
+              {modo === "computador" && (
                 <>
                   <label className="block text-xs font-semibold uppercase tracking-wide text-gray-600">
-                    {modo === "online" ? "Nova partida: jogar com" : "Jogar com"}
+                    Jogar com
                     <select
-                      value={modo === "online" ? corNova : minhaCor}
+                      value={minhaCor}
                       onChange={(ev) => {
                         const c = ev.target.value as Cor;
-                        setCorNova(c);
-                        if (modo === "computador") criar("computador", c);
+                        mudar({ cor: c });
+                        setVirado(c === "b");
                       }}
                       className="mt-1 block w-full rounded border border-gray-300 bg-white p-2 text-sm normal-case text-gray-800"
                     >
@@ -558,17 +412,11 @@ export default function XadrezClient({ user }: { user: User }) {
                       <option value="b">Pretas</option>
                     </select>
                   </label>
-                </>
-              )}
-              {modo === "computador" && (
                   <label className="block text-xs font-semibold uppercase tracking-wide text-gray-600">
                     Dificuldade
                     <select
                       value={nivel}
-                      onChange={(ev) => {
-                        const n = Number(ev.target.value) as 1 | 2 | 3;
-                        mudar("put", "nivel", { nivel: n }, { nivel: n });
-                      }}
+                      onChange={(ev) => mudar({ nivel: Number(ev.target.value) as 1 | 2 | 3 })}
                       className="mt-1 block w-full rounded border border-gray-300 bg-white p-2 text-sm normal-case text-gray-800"
                     >
                       <option value={1}>Fácil</option>
@@ -576,33 +424,24 @@ export default function XadrezClient({ user }: { user: User }) {
                       <option value={3}>Difícil</option>
                     </select>
                   </label>
+                </>
               )}
 
               <div className="flex gap-2">
                 <button
-                  onClick={() => criar(modo, modo === "online" ? corNova : minhaCor)}
-                  disabled={carregando}
+                  onClick={() => mudar({ lances: "" })}
+                  disabled={!partida}
                   className="flex flex-1 items-center justify-center gap-1 rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
                 >
-                  <HiArrowPath /> {modo === "online" ? "Criar" : "Nova"}
+                  <HiArrowPath /> Nova
                 </button>
-                {modo === "online" ? (
-                  <button
-                    onClick={desistir}
-                    disabled={!partida || fim}
-                    className="flex flex-1 items-center justify-center gap-1 rounded bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50"
-                  >
-                    <HiFlag /> {aguardando ? "Cancelar" : "Desistir"}
-                  </button>
-                ) : (
-                  <button
-                    onClick={voltar}
-                    disabled={!jogadas.length || pensando}
-                    className="flex flex-1 items-center justify-center gap-1 rounded bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50"
-                  >
-                    <HiArrowUturnLeft /> Voltar
-                  </button>
-                )}
+                <button
+                  onClick={voltar}
+                  disabled={!jogadas.length || pensando}
+                  className="flex flex-1 items-center justify-center gap-1 rounded bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50"
+                >
+                  <HiArrowUturnLeft /> Voltar
+                </button>
                 <button
                   onClick={() => setVirado((v) => !v)}
                   title="Virar tabuleiro"
@@ -612,51 +451,6 @@ export default function XadrezClient({ user }: { user: User }) {
                 </button>
               </div>
             </div>
-
-            {modo === "online" && (
-              <div className="space-y-3 rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-800">
-                <div>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-600">Partidas abertas</p>
-                  {abertas.length === 0 && <p className="text-gray-400">Ninguém esperando adversário.</p>}
-                  {abertas.map((p) => (
-                    <div key={p.id} className="flex items-center justify-between gap-2 py-1">
-                      <span className="truncate">
-                        {p.brancas ?? p.pretas} <span className="text-gray-500">({p.brancas ? "brancas" : "pretas"})</span>
-                      </span>
-                      <button
-                        onClick={() => entrar(p.id)}
-                        className="rounded bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700"
-                      >
-                        Entrar
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                {minhasOnline.length > 0 && (
-                  <div>
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-600">Minhas partidas</p>
-                    {minhasOnline.map((p) => {
-                      const rival = p.minha_cor === "w" ? p.pretas : p.brancas;
-                      const situacao = p.resultado
-                        ? p.resultado === "empate" ? "empate" : p.resultado === p.minha_cor ? "venceu" : "perdeu"
-                        : !rival ? "aguardando" : vezDe(p) === p.minha_cor ? "sua vez" : "vez do outro";
-                      return (
-                        <button
-                          key={p.id}
-                          onClick={() => abrir(p)}
-                          className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left hover:bg-gray-100 ${
-                            p.id === partida?.id ? "bg-gray-100 font-semibold" : ""
-                          }`}
-                        >
-                          <span className="truncate">{rival ?? "Sem adversário"}</span>
-                          <span className="shrink-0 text-xs text-gray-500">{situacao}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
 
             <div className="rounded-lg border border-gray-200 bg-white p-4">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-600">Lances</p>

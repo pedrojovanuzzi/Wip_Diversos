@@ -82,11 +82,6 @@ const linhaCodef = (mes, nome) => ({
   fechado: true, observacao: null,
 });
 
-const partidaXadrez = {
-  id: 7, modo: "online", minha_cor: "w", brancas: "teste.n1", pretas: "teste.n2",
-  nivel: 2, lances: "e2e4 e7e5", versao: 3, resultado: null,
-};
-
 export const RESPOSTAS = [
   // ---------- login / layout ----------
   ["POST", "/auth/validate", (req) => {
@@ -116,8 +111,7 @@ export const RESPOSTAS = [
   ["GET", "/files/list", []],
 
   // ---------- xadrez ----------
-  ["GET", "/xadrez", { minhas: [partidaXadrez], abertas: [{ ...partidaXadrez, id: 8, minha_cor: null, pretas: null, lances: "" }] }],
-  ["GET", /^\/xadrez\/\d+$/, partidaXadrez],
+  ["GET", "/xadrez", { id: 1, modo: "humano", cor: "w", nivel: 2, lances: "e2e4 e7e5", versao: 3 }],
 
   // ---------- atendimento ----------
   ["GET", "/solicitacao-servico", { data: [], links_abertos: [], totalPages: 0, page: 1 }],
