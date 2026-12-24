@@ -49,7 +49,7 @@ export interface DadosFila {
 }
 
 /** Colunas que o cabeçalho ordena ("" = ordem de atendimento). */
-const ORDENACOES = ["", "assunto", "visita", "abertura"] as const;
+const ORDENACOES = ["", "prioridade", "assunto", "visita", "abertura"] as const;
 type Ordenacao = (typeof ORDENACOES)[number];
 
 /** As do MK-Auth, na ordem da fila; `valor` é como ele grava. */
@@ -61,6 +61,9 @@ const PRIORIDADES: { valor: string; rotulo: string; classe: string }[] = [
 ];
 const prioridadeDe = (p: string | null) =>
   PRIORIDADES.find((x) => x.valor.toLowerCase() === (p || "normal").toLowerCase());
+
+/** Posição na ordem de urgência (0 = crítica); desconhecida vale como normal. */
+const urgencia = (p: string | null) => PRIORIDADES.indexOf(prioridadeDe(p) ?? PRIORIDADES[2]);
 
 const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
@@ -257,6 +260,11 @@ export default function FilaChamadosClient({
       : filtrados;
     if (!ordenar) return filtrada;
     return [...filtrada].sort((a, b) => {
+      // Empate mantém a ordem de atendimento.
+      if (ordenar === "prioridade") {
+        const r = urgencia(a.prioridade) - urgencia(b.prioridade);
+        return decrescente ? -r : r;
+      }
       const va = a[ordenar] || "";
       const vb = b[ordenar] || "";
       // vazio (sem data / sem assunto) sempre no fim
@@ -341,7 +349,7 @@ export default function FilaChamadosClient({
           <p className="text-[13px] text-gray-500 mt-0.5">
             {carregando
               ? "Carregando..."
-              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico, prioridade e data de visita mudam direto na lista · clique em Concluir até, Assunto ou Aberto em para ordenar`}
+              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico, prioridade e data de visita mudam direto na lista · clique em Prioridade, Concluir até, Assunto ou Aberto em para ordenar`}
           </p>
         </div>
 
@@ -493,7 +501,7 @@ export default function FilaChamadosClient({
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-200 text-left text-[11px] uppercase tracking-wide text-gray-500">
                   {cabecalho("", "Ordem")}
-                  <th className="px-3 py-2.5">Prioridade</th>
+                  {cabecalho("prioridade", "Prioridade")}
                   {cabecalho("visita", "Concluir até")}
                   <th className="px-3 py-2.5">PPPoE</th>
                   <th className="px-3 py-2.5">Cliente</th>
