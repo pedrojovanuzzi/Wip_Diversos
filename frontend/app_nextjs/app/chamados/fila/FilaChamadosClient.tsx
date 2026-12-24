@@ -565,31 +565,21 @@ export default function FilaChamadosClient({
           )}
         </section>
 
-        {/* Pizzas dos assuntos: em aberto (segue os filtros de técnico,
-            prioridade e dia) e fechados nos últimos 30 dias (segue o filtro de técnico) */}
-        <GraficoAssuntos base={chamados} lista={lista} fechados30={dados.fechados30} />
-
-        {/* Consultas de CPF (Consult Center) no mês escolhido */}
-        <ConsultasCpf
-          {...consultasCpf}
-          aoMudarMes={(mes) => mudar({ consultas: mes === consultasCpf.mesAtual ? "" : mes })}
-        />
-
         {/* Lista */}
-        <section className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+        <section className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden mb-4">
           <div className="overflow-x-auto">
-            <table className="w-full text-[14px]">
+            <table className="w-full text-[12px]">
               <thead>
-                <tr className="bg-gray-50 border-b border-gray-200 text-left text-[11px] uppercase tracking-wide text-gray-500">
+                <tr className="bg-gray-50 border-b border-gray-200 text-left text-[10.5px] uppercase tracking-wide text-gray-500">
                   {cabecalho("", "Ordem")}
                   {cabecalho("prioridade", "Prioridade")}
                   {cabecalho("visita", "Concluir até")}
-                  <th className="px-3 py-2.5">PPPoE</th>
-                  <th className="px-3 py-2.5">Cliente</th>
+                  <th className="px-2 py-1">PPPoE</th>
+                  <th className="px-2 py-1">Cliente</th>
                   {cabecalho("assunto", "Assunto")}
-                  <th className="px-3 py-2.5">Técnico</th>
+                  <th className="px-2 py-1">Técnico</th>
                   {cabecalho("abertura", "Aberto em")}
-                  <th className="px-3 py-2.5">
+                  <th className="px-2 py-1">
                     <span className="sr-only">Ações</span>
                   </th>
                 </tr>
@@ -608,25 +598,25 @@ export default function FilaChamadosClient({
                         concluido ? "bg-green-100" : atraso ? "bg-red-50" : "hover:bg-gray-50"
                       }`}
                     >
-                      <td className="px-3 py-2.5 font-bold text-gray-800 whitespace-nowrap">
+                      <td className="px-2 py-1 font-bold text-gray-800 whitespace-nowrap">
                         {ordem.get(c.id)}º
                         <button
                           type="button"
                           onClick={() => setVendo(c)}
                           aria-label={`Ver e responder as mensagens do chamado ${c.chamado}`}
                           title="Ver e responder as mensagens"
-                          className="ml-2 inline-flex items-center justify-center w-[22px] h-[22px] rounded-full border border-blue-500 text-blue-700 font-serif italic text-[13px] leading-none align-middle hover:bg-blue-100"
+                          className="ml-1.5 inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border border-blue-500 text-blue-700 font-serif italic text-[10.5px] leading-none align-middle hover:bg-blue-100"
                         >
                           i
                         </button>
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-2 py-1">
                         <select
                           aria-label={`Prioridade do chamado ${c.chamado}`}
                           value={p?.valor ?? c.prioridade ?? ""}
                           disabled={salvandoEste}
                           onChange={(e) => alterar(c, { prioridade: e.target.value })}
-                          className={`h-[26px] pl-2 pr-6 rounded-full border text-[12px] font-bold cursor-pointer disabled:opacity-50 ${
+                          className={`h-[22px] pl-2 pr-6 py-0 rounded-full border text-[10.5px] font-bold cursor-pointer disabled:opacity-50 ${
                             p?.classe ?? "bg-white text-gray-700 border-gray-300"
                           }`}
                         >
@@ -639,14 +629,14 @@ export default function FilaChamadosClient({
                         </select>
                         {c.urgente_desde && !concluido && (
                           <span
-                            className="block mt-1 whitespace-nowrap text-[11px] font-bold text-red-700"
+                            className="block whitespace-nowrap text-[10.5px] font-bold text-red-700"
                             title={`Desde ${dataHoraBr(c.urgente_desde)}`}
                           >
                             aguardando há {espera(c.urgente_desde, agora)}
                           </span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
+                      <td className="px-2 py-1 whitespace-nowrap">
                         {editandoVisita?.id === c.id ? (
                           <form
                             onSubmit={(e) => {
@@ -698,29 +688,29 @@ export default function FilaChamadosClient({
                                   valor: (c.visita || `${hoje} 08:00`).replace(" ", "T"),
                                 })
                               }
-                              className="ml-2 text-[12px] text-blue-700 hover:underline disabled:opacity-50"
+                              className="ml-1.5 text-[10.5px] text-blue-700 hover:underline disabled:opacity-50"
                               title="Mudar a data de visita"
                             >
                               alterar
                             </button>
                             {atraso > 0 && (
-                              <span className="block text-[11px] font-bold text-red-700">
+                              <span className="block text-[10.5px] font-bold text-red-700">
                                 atrasado há {atraso} dia{atraso > 1 ? "s" : ""}
                               </span>
                             )}
                             {concluido && (
-                              <span className="block text-[11px] font-bold text-green-800">
+                              <span className="block text-[10.5px] font-bold text-green-800">
                                 concluído em {dataHoraBr(c.concluido_em ?? null)}
                                 {c.concluido_por && <span className="block">por {c.concluido_por}</span>}
                               </span>
                             )}
                             {!concluido && dia === hoje && (
-                              <span className="block text-[11px] font-bold text-blue-700">hoje</span>
+                              <span className="block text-[10.5px] font-bold text-blue-700">hoje</span>
                             )}
                           </>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 font-mono text-[13px]">
+                      <td className="px-2 py-1 font-mono text-[12px]">
                         {c.login ? (
                           <Link
                             prefetch={false}
@@ -734,8 +724,8 @@ export default function FilaChamadosClient({
                           <span className="text-gray-400">—</span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 text-gray-800">{c.nome || "—"}</td>
-                      <td className="px-3 py-2.5 text-gray-700">
+                      <td className="px-2 py-1 text-gray-800">{c.nome || "—"}</td>
+                      <td className="px-2 py-1 text-gray-700">
                         {editandoAssunto?.id === c.id ? (
                           <form
                             onSubmit={(e) => {
@@ -778,16 +768,16 @@ export default function FilaChamadosClient({
                               type="button"
                               disabled={salvandoEste}
                               onClick={() => setEditandoAssunto({ id: c.id, valor: (c.assunto || "").trim().toUpperCase() })}
-                              className="ml-2 text-[12px] text-blue-700 hover:underline disabled:opacity-50"
+                              className="ml-1.5 text-[10.5px] text-blue-700 hover:underline disabled:opacity-50"
                               title="Mudar o assunto"
                             >
                               alterar
                             </button>
                           </>
                         )}
-                        <span className="block text-[11px] text-gray-400 font-mono">nº {c.chamado}</span>
+                        <span className="block text-[10.5px] text-gray-400 font-mono">nº {c.chamado}</span>
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-2 py-1">
                         <select
                           aria-label={`Técnico do chamado ${c.chamado}`}
                           required
@@ -795,7 +785,7 @@ export default function FilaChamadosClient({
                           value={c.tecnico || ""}
                           disabled={salvandoEste}
                           onChange={(e) => alterar(c, { tecnico: Number(e.target.value) })}
-                          className={`h-[30px] max-w-[200px] px-2 rounded-md border bg-white text-[13px] cursor-pointer disabled:opacity-50 ${
+                          className={`h-[24px] max-w-[180px] pl-2 py-0 rounded-md border bg-white text-[12px] cursor-pointer disabled:opacity-50 ${
                             c.tecnico ? "border-gray-300 text-gray-800" : "border-red-500 text-red-700 font-semibold"
                           }`}
                         >
@@ -815,14 +805,14 @@ export default function FilaChamadosClient({
                           ))}
                         </select>
                         {salvandoEste && (
-                          <span className="block text-[11px] text-gray-500 mt-0.5">salvando...</span>
+                          <span className="block text-[10.5px] text-gray-500 mt-0.5">salvando...</span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap text-gray-500 text-[13px]">
+                      <td className="px-2 py-1 whitespace-nowrap text-gray-500 text-[12px]">
                         {dataHoraBr(c.abertura)}
-                        {c.atendente && <span className="block text-[11px]">por {c.atendente}</span>}
+                        {c.atendente && <span className="block text-[10.5px]">por {c.atendente}</span>}
                       </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                      <td className="px-2 py-1 text-right whitespace-nowrap">
                         <button
                           type="button"
                           disabled={salvandoEste}
@@ -832,7 +822,7 @@ export default function FilaChamadosClient({
                               ? "Voltar o chamado para a fila"
                               : "Marcar como concluído: vai para o fim da fila, aguardando ser fechado"
                           }
-                          className={`h-[30px] px-3 mr-2 rounded-md border text-[13px] font-semibold disabled:opacity-50 ${
+                          className={`h-[24px] px-2 mr-1.5 rounded-md border text-[12px] font-semibold disabled:opacity-50 ${
                             concluido
                               ? "border-gray-300 bg-white text-gray-700 hover:border-blue-500 hover:text-blue-700"
                               : "border-green-600 bg-green-600 text-white hover:bg-green-700 dark:bg-green-700 dark:border-green-700 dark:text-white"
@@ -848,7 +838,7 @@ export default function FilaChamadosClient({
                             setMotivo("");
                             setFechando(c);
                           }}
-                          className="h-[30px] px-3 rounded-md border border-gray-300 bg-white text-gray-700 text-[13px] font-semibold hover:border-red-400 hover:text-red-700 disabled:opacity-50 whitespace-nowrap"
+                          className="h-[24px] px-2 rounded-md border border-gray-300 bg-white text-gray-700 text-[12px] font-semibold hover:border-red-400 hover:text-red-700 disabled:opacity-50 whitespace-nowrap"
                         >
                           Fechar
                         </button>
@@ -865,6 +855,16 @@ export default function FilaChamadosClient({
             </p>
           )}
         </section>
+
+        {/* Pizzas dos assuntos: em aberto (segue os filtros de técnico,
+            prioridade e dia) e fechados nos últimos 30 dias (segue o filtro de técnico) */}
+        <GraficoAssuntos base={chamados} lista={lista} fechados30={dados.fechados30} />
+
+        {/* Consultas de CPF (Consult Center) no mês escolhido */}
+        <ConsultasCpf
+          {...consultasCpf}
+          aoMudarMes={(mes) => mudar({ consultas: mes === consultasCpf.mesAtual ? "" : mes })}
+        />
       </div>
 
       {vendo && (
