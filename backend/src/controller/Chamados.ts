@@ -1159,6 +1159,8 @@ class Chamados {
    * contagem por assunto dos chamados fechados nos últimos 30 dias.
    * `urgente_desde` (só prioridade alta/crítica): quando ela foi colocada pela
    * fila (chamados_prioridade) ou, sem esse registro, a abertura do chamado.
+   * Os marcados como concluídos (chamados_concluidos) vão para o fim, na ordem
+   * em que foram concluídos, com `concluido_em` e `concluido_por`.
    */
   public async fila(req: Request, res: Response) {
     try {
@@ -1207,6 +1209,18 @@ class Chamados {
           )
         : [];
       const desde = new Map(registros.map((x) => [Number(x.chamado_id), x.desde]));
+
+      const marcas: { chamado_id: number; em: string; por: string }[] = chamados.length
+        ? await AppDataSource.query(
+            `SELECT chamado_id, DATE_FORMAT(em, '%Y-%m-%d %H:%i:%s') AS em, por
+               FROM chamados_concluidos WHERE chamado_id IN (?)`,
+            [chamados.map((c: any) => c.id)],
+          )
+        : [];
+      const concluidos = new Map(marcas.map((x) => [Number(x.chamado_id), x]));
+      // "" (não concluído) vem antes de qualquer data; empate mantém a ordem.
+      const concluidoEm = (c: any) => concluidos.get(Number(c.id))?.em ?? "";
+      chamados.sort((a: any, b: any) => concluidoEm(a).localeCompare(concluidoEm(b)));
 
       const listaTecnicos = await MkauthSource.query(
         `SELECT f.id, f.nome,
@@ -1258,6 +1272,8 @@ class Chamados {
           ...c,
           tecnico: Number(c.tecnico),
           urgente_desde: ehUrgente(c.prioridade) ? (desde.get(Number(c.id)) ?? c.abertura) : null,
+          concluido_em: concluidoEm(c).slice(0, 16) || null,
+          concluido_por: concluidos.get(Number(c.id))?.por ?? null,
         })),
         tecnicos: listaTecnicos.map((t: any) => ({
           id: Number(t.id),
@@ -1272,10 +1288,10 @@ class Chamados {
   }
 
   /**
-   * Muda o técnico, a prioridade e/ou a data de visita de um chamado em aberto, gravando direto
+   * Muda o técnico, a prioridade, a data de visita e/ou o assunto de um chamado em aberto, gravando direto
    * no sis_suporte do MK-Auth e registrando a atividade no sis_ativ.
    * Corpo: `{ tecnico?: number (0 = nenhum), prioridade?: "baixa" | "normal" | "alta" | "Critica",
-   * visita?: "aaaa-mm-ddThh:mm" }`.
+   * visita?: "aaaa-mm-ddThh:mm", assunto?: string }`.
    */
   public async alterarFila(req: Request, res: Response) {
     const id = Number(req.params.id);
@@ -1292,7 +1308,13 @@ class Chamados {
       res.status(400).json({ message: "Data de visita inválida." });
       return;
     }
-    if (!querTecnico && !quePrioridade && !querVisita) {
+    const querAssunto = b.assunto !== undefined;
+    const assunto = querAssunto ? String(b.assunto ?? "").trim().toUpperCase() : "";
+    if (querAssunto && (!assunto || assunto.length > 255)) {
+      res.status(400).json({ message: assunto ? "Assunto muito longo." : "Escreva o assunto." });
+      return;
+    }
+    if (!querTecnico && !quePrioridade && !querVisita && !querAssunto) {
       res.status(400).json({ message: "Nada para alterar." });
       return;
     }
@@ -1312,7 +1334,7 @@ class Chamados {
     try {
       const resultado = await MkauthSource.transaction(async (m) => {
         const [c] = await m.query(
-          `SELECT s.id, s.chamado, s.prioridade, COALESCE(s.tecnico, 0) AS tecnico,
+          `SELECT s.id, s.chamado, s.assunto, s.prioridade, COALESCE(s.tecnico, 0) AS tecnico,
                   f.nome AS tecnico_nome,
                   DATE_FORMAT(s.visita, '%Y-%m-%d %H:%i:%s') AS visita
              FROM sis_suporte s LEFT JOIN sis_func f ON f.id = s.tecnico
@@ -1358,6 +1380,11 @@ class Chamados {
           mudancas.push(
             `visita de ${c.visita ? dataHoraBr(c.visita) : "sem data"} para ${dataHoraBr(visita)}`,
           );
+        }
+        if (querAssunto && String(c.assunto || "") !== assunto) {
+          sets.push("assunto = ?");
+          params.push(assunto);
+          mudancas.push(`assunto de ${c.assunto || "nenhum"} para ${assunto}`);
         }
         if (sets.length) {
           await m.query(`UPDATE sis_suporte SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
@@ -1513,6 +1540,58 @@ class Chamados {
   }
 
   /**
+   * Marca um chamado em aberto como concluído (vai para o fim da fila, à espera
+   * de ser fechado) ou desfaz a marca. No MK-Auth ele continua aberto; só o log
+   * de atividades de lá registra. Corpo: `{ concluido: boolean }`.
+   */
+  public async concluirFila(req: Request, res: Response) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ message: "Chamado inválido." });
+      return;
+    }
+    const concluido = req.body?.concluido;
+    if (typeof concluido !== "boolean") {
+      res.status(400).json({ message: "Informe se o chamado está concluído." });
+      return;
+    }
+
+    try {
+      await MkauthSource.transaction(async (m) => {
+        const [c] = await m.query(
+          `SELECT id, chamado FROM sis_suporte
+            WHERE id = ? AND status = 'aberto' LIMIT 1 FOR UPDATE`,
+          [id],
+        );
+        if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
+        // Já marcado por outro PC: fica a primeira marca.
+        const r = concluido
+          ? await AppDataSource.query(
+              `INSERT IGNORE INTO chamados_concluidos (chamado_id, em, por) VALUES (?, ?, ?)`,
+              [id, agoraMk(), usuarioDe(req)],
+            )
+          : await AppDataSource.query(`DELETE FROM chamados_concluidos WHERE chamado_id = ?`, [id]);
+        if (!r.affectedRows) return;
+        await registrarAtividade(
+          m,
+          req,
+          concluido
+            ? `marcou o chamado ${c.chamado} como concluído`
+            : `desfez a conclusão do chamado ${c.chamado}`,
+        );
+      });
+      res.status(200).json({ concluido });
+    } catch (error) {
+      if (error instanceof ErroDeUso) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
+      console.error("Erro ao concluir chamado:", error);
+      res.status(500).json({ message: "Erro ao marcar o chamado." });
+    }
+  }
+
+  /**
    * Fecha um chamado em aberto: status "fechado", data de fechamento e o
    * motivo (motivo_fechar), e registra no sis_ativ. Corpo: `{ motivo: string }`.
    */
@@ -1547,6 +1626,8 @@ class Chamados {
           [agoraMk(), motivo, id],
         );
         await registrarAtividade(m, req, `fechou o chamado ${c.chamado}`);
+        // Se reabrirem no MK-Auth, ele volta para a fila sem a marca.
+        await AppDataSource.query(`DELETE FROM chamados_concluidos WHERE chamado_id = ?`, [id]);
       });
       res.status(200).json({ fechado: true });
     } catch (error) {

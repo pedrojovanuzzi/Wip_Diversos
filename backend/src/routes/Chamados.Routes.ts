@@ -8,15 +8,19 @@ const router: Router = Router();
 // Fila de chamados em aberto (prioridade, prazo de visita, PPPoE e técnico) e
 // os fechados nos últimos 30 dias por assunto, para a tela /chamados/fila. Nos
 // de prioridade alta/crítica, `urgente_desde` diz desde quando o cliente espera.
+// Os marcados como concluídos vêm no fim, com `concluido_em` e `concluido_por`.
 // Nível 2: mostra login e nome dos clientes.
 router.get("/fila", protegido(2), Chamados.fila);
 // Busca cliente por login (PPPoE) ou nome, para abrir chamado novo na fila.
 router.get("/fila/clientes", protegido(2), Chamados.buscarClienteFila);
 // Abre um chamado novo no MK-Auth (sis_suporte + primeira mensagem no sis_msg).
 router.post("/fila", protegido(2), Chamados.criarFila);
-// Muda o técnico, a prioridade e/ou a data de visita de um chamado em aberto
+// Muda o técnico, a prioridade, a data de visita e/ou o assunto de um chamado em aberto
 // (grava no MK-Auth e registra no log de atividades dele).
 router.put("/fila/:id", protegido(2), Chamados.alterarFila);
+// Marca um chamado em aberto como concluído (fim da fila, aguardando ser
+// fechado) ou desfaz a marca. No MK-Auth ele continua aberto.
+router.put("/fila/:id/concluido", protegido(2), Chamados.concluirFila);
 // Fecha um chamado em aberto com o motivo (grava no MK-Auth e registra no log
 // de atividades dele).
 router.post("/fila/:id/fechar", protegido(2), Chamados.fecharFila);

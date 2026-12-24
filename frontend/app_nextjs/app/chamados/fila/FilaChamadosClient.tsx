@@ -30,6 +30,9 @@ export interface ChamadoFila {
   visita: string | null;
   /** Só alta/crítica: desde quando o cliente espera, "aaaa-mm-dd hh:mm". */
   urgente_desde: string | null;
+  /** Marcado como concluído (aguardando ser fechado), "aaaa-mm-dd hh:mm". */
+  concluido_em?: string | null;
+  concluido_por?: string | null;
 }
 
 export interface TecnicoFila {
@@ -90,8 +93,9 @@ const espera = (desde: string, agora: string) => {
   return h ? `${h}h ${String(min % 60).padStart(2, "0")}min` : `${min}min`;
 };
 
-/** Chave do grupo "por dia": atrasados, sem data ou o próprio dia. */
+/** Chave do grupo "por dia": concluídos, atrasados, sem data ou o próprio dia. */
 const grupoDe = (c: ChamadoFila, hoje: string) => {
+  if (c.concluido_em) return "concluidos";
   if (!c.visita) return "sem-data";
   const dia = c.visita.slice(0, 10);
   return dia < hoje ? "atrasados" : dia;
@@ -121,6 +125,8 @@ export default function FilaChamadosClient({
   const [salvando, setSalvando] = useState<number | null>(null);
   // data de visita em edição: id do chamado e valor do datetime-local
   const [editandoVisita, setEditandoVisita] = useState<{ id: number; valor: string } | null>(null);
+  // assunto em edição: id do chamado e o texto
+  const [editandoAssunto, setEditandoAssunto] = useState<{ id: number; valor: string } | null>(null);
   // chamado com a janela de fechar aberta, e o motivo digitado
   const [fechando, setFechando] = useState<ChamadoFila | null>(null);
   const [motivo, setMotivo] = useState("");
@@ -135,7 +141,7 @@ export default function FilaChamadosClient({
 
   const alterar = async (
     c: ChamadoFila,
-    mudanca: { tecnico?: number; prioridade?: string; visita?: string },
+    mudanca: { tecnico?: number; prioridade?: string; visita?: string; assunto?: string },
   ) => {
     setSalvando(c.id);
     try {
@@ -145,13 +151,37 @@ export default function FilaChamadosClient({
           ? `Técnico do chamado ${c.chamado} alterado.`
           : mudanca.visita !== undefined
             ? `Data de visita do chamado ${c.chamado} alterada.`
-            : `Prioridade do chamado ${c.chamado} alterada.`,
+            : mudanca.assunto !== undefined
+              ? `Assunto do chamado ${c.chamado} alterado.`
+              : `Prioridade do chamado ${c.chamado} alterada.`,
       );
       setEditandoVisita(null);
+      setEditandoAssunto(null);
       // A ordem e as contagens mudam: o servidor manda a lista nova.
       startTransition(() => router.refresh());
     } catch (e: any) {
       showError(e?.response?.data?.message || "Erro ao alterar o chamado.");
+    } finally {
+      setSalvando(null);
+    }
+  };
+
+  const concluir = async (c: ChamadoFila, concluido: boolean) => {
+    setSalvando(c.id);
+    try {
+      await axios.put(
+        `${process.env.REACT_APP_URL}/chamados/fila/${c.id}/concluido`,
+        { concluido },
+        { headers },
+      );
+      showSuccess(
+        concluido
+          ? `Chamado ${c.chamado} concluído: foi para o fim da fila, aguardando ser fechado.`
+          : `Chamado ${c.chamado} voltou para a fila.`,
+      );
+      startTransition(() => router.refresh());
+    } catch (e: any) {
+      showError(e?.response?.data?.message || "Erro ao marcar o chamado.");
     } finally {
       setSalvando(null);
     }
@@ -239,12 +269,13 @@ export default function FilaChamadosClient({
       m.set(g, (m.get(g) || 0) + 1);
     });
     const dias = Array.from(m.keys())
-      .filter((k) => k !== "atrasados" && k !== "sem-data")
+      .filter((k) => !["atrasados", "sem-data", "concluidos"].includes(k))
       .sort();
     return [
       ...(m.has("atrasados") ? ["atrasados"] : []),
       ...dias,
       ...(m.has("sem-data") ? ["sem-data"] : []),
+      ...(m.has("concluidos") ? ["concluidos"] : []),
     ].map((k) => ({ chave: k, total: m.get(k) || 0 }));
   }, [filtrados, hoje]);
 
@@ -260,6 +291,8 @@ export default function FilaChamadosClient({
       : filtrados;
     if (!ordenar) return filtrada;
     return [...filtrada].sort((a, b) => {
+      // Concluídos sempre no fim, em qualquer ordenação.
+      if (!a.concluido_em !== !b.concluido_em) return a.concluido_em ? 1 : -1;
       // Empate mantém a ordem de atendimento.
       if (ordenar === "prioridade") {
         const r = urgencia(a.prioridade) - urgencia(b.prioridade);
@@ -314,11 +347,13 @@ export default function FilaChamadosClient({
       ? "Atrasados"
       : k === "sem-data"
         ? "Sem data"
-        : k === hoje
-          ? "Hoje"
-          : diasEntre(hoje, k) === 1
-            ? "Amanhã"
-            : `${diaSemana(k)} ${diaBr(k)}`;
+        : k === "concluidos"
+          ? "Concluídos"
+          : k === hoje
+            ? "Hoje"
+            : diasEntre(hoje, k) === 1
+              ? "Amanhã"
+              : `${diaSemana(k)} ${diaBr(k)}`;
 
   const chip = (ativo: boolean) =>
     `inline-flex items-center gap-1.5 h-[30px] px-3 rounded-full border text-[13px] font-semibold transition-colors ${
@@ -349,7 +384,7 @@ export default function FilaChamadosClient({
           <p className="text-[13px] text-gray-500 mt-0.5">
             {carregando
               ? "Carregando..."
-              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico, prioridade e data de visita mudam direto na lista · clique em Prioridade, Concluir até, Assunto ou Aberto em para ordenar`}
+              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico, prioridade, data de visita e assunto mudam direto na lista · clique em Prioridade, Concluir até, Assunto ou Aberto em para ordenar`}
           </p>
         </div>
 
@@ -453,6 +488,8 @@ export default function FilaChamadosClient({
               {porDia.map(({ chave, total }) => {
                 const ativo = diaFiltro === chave;
                 const atrasado = chave === "atrasados";
+                const concluidos = chave === "concluidos";
+                const corTexto = atrasado ? "text-red-700" : concluidos ? "text-green-700" : "";
                 return (
                   <button
                     key={chave}
@@ -464,16 +501,18 @@ export default function FilaChamadosClient({
                         ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500"
                         : atrasado
                           ? "border-red-200 bg-red-50 hover:border-red-400"
-                          : "border-gray-200 bg-white hover:border-blue-400"
+                          : concluidos
+                            ? "border-green-200 bg-green-50 hover:border-green-400"
+                            : "border-gray-200 bg-white hover:border-blue-400"
                     }`}
                   >
                     <span
-                      className={`block text-[12px] font-semibold ${atrasado ? "text-red-700" : "text-gray-500"}`}
+                      className={`block text-[12px] font-semibold ${corTexto || "text-gray-500"}`}
                     >
                       {rotuloGrupo(chave)}
                     </span>
                     <span
-                      className={`block text-[22px] font-bold leading-tight ${atrasado ? "text-red-700" : "text-gray-800"}`}
+                      className={`block text-[22px] font-bold leading-tight ${corTexto || "text-gray-800"}`}
                     >
                       {total}
                     </span>
@@ -518,12 +557,13 @@ export default function FilaChamadosClient({
                   const p = prioridadeDe(c.prioridade);
                   const salvandoEste = salvando === c.id;
                   const dia = c.visita?.slice(0, 10) || "";
-                  const atraso = dia && dia < hoje ? diasEntre(dia, hoje) : 0;
+                  const concluido = !!c.concluido_em;
+                  const atraso = !concluido && dia && dia < hoje ? diasEntre(dia, hoje) : 0;
                   return (
                     <tr
                       key={c.id}
                       className={`border-b border-gray-100 last:border-b-0 align-top ${
-                        atraso ? "bg-red-50" : "hover:bg-gray-50"
+                        concluido ? "bg-green-100" : atraso ? "bg-red-50" : "hover:bg-gray-50"
                       }`}
                     >
                       <td className="px-3 py-2.5 font-bold text-gray-800">{ordem.get(c.id)}º</td>
@@ -544,7 +584,7 @@ export default function FilaChamadosClient({
                             </option>
                           ))}
                         </select>
-                        {c.urgente_desde && (
+                        {c.urgente_desde && !concluido && (
                           <span
                             className="block mt-1 whitespace-nowrap text-[11px] font-bold text-red-700"
                             title={`Desde ${dataHoraBr(c.urgente_desde)}`}
@@ -615,7 +655,13 @@ export default function FilaChamadosClient({
                                 atrasado há {atraso} dia{atraso > 1 ? "s" : ""}
                               </span>
                             )}
-                            {dia === hoje && (
+                            {concluido && (
+                              <span className="block text-[11px] font-bold text-green-800">
+                                concluído em {dataHoraBr(c.concluido_em ?? null)}
+                                {c.concluido_por && <span className="block">por {c.concluido_por}</span>}
+                              </span>
+                            )}
+                            {!concluido && dia === hoje && (
                               <span className="block text-[11px] font-bold text-blue-700">hoje</span>
                             )}
                           </>
@@ -637,7 +683,63 @@ export default function FilaChamadosClient({
                       </td>
                       <td className="px-3 py-2.5 text-gray-800">{c.nome || "—"}</td>
                       <td className="px-3 py-2.5 text-gray-700">
-                        {c.assunto || "—"}
+                        {editandoAssunto?.id === c.id ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              alterar(c, { assunto: editandoAssunto.valor.trim() });
+                            }}
+                            className="flex flex-col gap-1"
+                          >
+                            <input
+                              type="text"
+                              required
+                              autoFocus
+                              maxLength={255}
+                              list="fila-assuntos"
+                              aria-label={`Novo assunto do chamado ${c.chamado}`}
+                              value={editandoAssunto.valor}
+                              onChange={(e) => setEditandoAssunto({ id: c.id, valor: e.target.value })}
+                              onKeyDown={(e) => e.key === "Escape" && setEditandoAssunto(null)}
+                              disabled={salvandoEste}
+                              className="h-[30px] w-full min-w-[180px] px-2 rounded-md border border-gray-300 bg-white text-gray-800 text-[13px] uppercase"
+                            />
+                            <datalist id="fila-assuntos">
+                              {dados.assuntos.map((a) => (
+                                <option key={a} value={a} />
+                              ))}
+                            </datalist>
+                            <span className="flex gap-2 text-[12px]">
+                              <button
+                                type="submit"
+                                disabled={salvandoEste || !editandoAssunto.valor.trim()}
+                                className="font-bold text-blue-700 hover:underline disabled:opacity-50"
+                              >
+                                {salvandoEste ? "salvando..." : "salvar"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditandoAssunto(null)}
+                                className="text-gray-500 hover:underline"
+                              >
+                                cancelar
+                              </button>
+                            </span>
+                          </form>
+                        ) : (
+                          <>
+                            {c.assunto || "—"}
+                            <button
+                              type="button"
+                              disabled={salvandoEste}
+                              onClick={() => setEditandoAssunto({ id: c.id, valor: c.assunto || "" })}
+                              className="ml-2 text-[12px] text-blue-700 hover:underline disabled:opacity-50"
+                              title="Mudar o assunto"
+                            >
+                              alterar
+                            </button>
+                          </>
+                        )}
                         <span className="block text-[11px] text-gray-400 font-mono">nº {c.chamado}</span>
                       </td>
                       <td className="px-3 py-2.5">
@@ -669,7 +771,24 @@ export default function FilaChamadosClient({
                         {dataHoraBr(c.abertura)}
                         {c.atendente && <span className="block text-[11px]">por {c.atendente}</span>}
                       </td>
-                      <td className="px-3 py-2.5 text-right">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          disabled={salvandoEste}
+                          onClick={() => concluir(c, !concluido)}
+                          title={
+                            concluido
+                              ? "Voltar o chamado para a fila"
+                              : "Marcar como concluído: vai para o fim da fila, aguardando ser fechado"
+                          }
+                          className={`h-[30px] px-3 mr-2 rounded-md border text-[13px] font-semibold disabled:opacity-50 ${
+                            concluido
+                              ? "border-gray-300 bg-white text-gray-700 hover:border-blue-500 hover:text-blue-700"
+                              : "border-green-600 bg-green-600 text-white hover:bg-green-700 dark:bg-green-700 dark:border-green-700 dark:text-white"
+                          }`}
+                        >
+                          {concluido ? "Desfazer" : "Concluído"}
+                        </button>
                         <button
                           type="button"
                           disabled={salvandoEste}
