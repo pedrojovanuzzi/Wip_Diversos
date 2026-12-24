@@ -142,6 +142,9 @@ export const RESPOSTAS = [
   ["GET", "/solicitacao-servico/consultas-cpf", {
     mes: "2026-12", total: 12, bot: 9, web: 3, manuais: 1, falhas: 1,
   }],
+  ["GET", /^\/chamados\/fila\/\d+\/mensagens$/, {
+    mensagens: [{ id: 1, msg: "Sem internet desde cedo", tipo: "cliente", atendente: "", data: "2026-10-30 14:58" }],
+  }],
   ["GET", "/chamados/fila/clientes", {
     clientes: [{ login: "cliente.teste", nome: "Cliente Teste", ativo: true }],
   }],

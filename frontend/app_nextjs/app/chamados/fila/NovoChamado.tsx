@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useNotification } from "@/lib/NotificationContext";
+import { CampoAssunto } from "./CampoAssunto";
 import type { TecnicoFila } from "./FilaChamadosClient";
 
 interface ClienteBusca {
@@ -193,21 +194,13 @@ export function NovoChamado({
           <label className={rotulo} htmlFor="novo-assunto">
             Assunto
           </label>
-          <input
+          <CampoAssunto
             id="novo-assunto"
-            required
-            maxLength={255}
-            list="novo-assuntos"
-            value={assunto}
-            onChange={(e) => setAssunto(e.target.value)}
-            placeholder="ex.: SEM CONEXAO"
-            className={`${campo} uppercase`}
+            assuntos={assuntos}
+            valor={assunto}
+            onMudar={setAssunto}
+            className={campo}
           />
-          <datalist id="novo-assuntos">
-            {assuntos.map((a) => (
-              <option key={a} value={a} />
-            ))}
-          </datalist>
         </div>
 
         <div className="mb-3">

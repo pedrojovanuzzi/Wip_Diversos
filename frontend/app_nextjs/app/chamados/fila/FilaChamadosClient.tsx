@@ -9,6 +9,8 @@ import type { User } from "@/lib/auth";
 import { useNotification } from "@/lib/NotificationContext";
 import { agoraLocal } from "@/lib/hora";
 import { NovoChamado } from "./NovoChamado";
+import { CampoAssunto } from "./CampoAssunto";
+import { MensagensChamado } from "./MensagensChamado";
 import { GraficoAssuntos } from "./GraficoAssuntos";
 import { ConsultasCpf, type TotalConsultasCpf } from "./ConsultasCpf";
 
@@ -44,7 +46,7 @@ export interface TecnicoFila {
 export interface DadosFila {
   chamados: ChamadoFila[];
   tecnicos: TecnicoFila[];
-  /** Assuntos mais usados, para sugerir no novo chamado. */
+  /** Assuntos já usados no MK-Auth, opções do select de assunto. */
   assuntos: string[];
   /** Fechados nos últimos 30 dias, por assunto (mesmo filtro de técnicos). */
   fechados30: { assunto: string; total: number }[];
@@ -130,6 +132,8 @@ export default function FilaChamadosClient({
   // chamado com a janela de fechar aberta, e o motivo digitado
   const [fechando, setFechando] = useState<ChamadoFila | null>(null);
   const [motivo, setMotivo] = useState("");
+  // chamado com a janela de mensagens aberta
+  const [vendo, setVendo] = useState<ChamadoFila | null>(null);
   const [criando, setCriando] = useState(false);
   // relógio do tempo de espera dos chamados altos e críticos
   const [agora, setAgora] = useState(agoraInicial);
@@ -566,7 +570,18 @@ export default function FilaChamadosClient({
                         concluido ? "bg-green-100" : atraso ? "bg-red-50" : "hover:bg-gray-50"
                       }`}
                     >
-                      <td className="px-3 py-2.5 font-bold text-gray-800">{ordem.get(c.id)}º</td>
+                      <td className="px-3 py-2.5 font-bold text-gray-800 whitespace-nowrap">
+                        {ordem.get(c.id)}º
+                        <button
+                          type="button"
+                          onClick={() => setVendo(c)}
+                          aria-label={`Ver e responder as mensagens do chamado ${c.chamado}`}
+                          title="Ver e responder as mensagens"
+                          className="ml-2 inline-flex items-center justify-center w-[22px] h-[22px] rounded-full border border-blue-500 text-blue-700 font-serif italic text-[13px] leading-none align-middle hover:bg-blue-100"
+                        >
+                          i
+                        </button>
+                      </td>
                       <td className="px-3 py-2.5">
                         <select
                           aria-label={`Prioridade do chamado ${c.chamado}`}
@@ -690,25 +705,17 @@ export default function FilaChamadosClient({
                               alterar(c, { assunto: editandoAssunto.valor.trim() });
                             }}
                             className="flex flex-col gap-1"
+                            onKeyDown={(e) => e.key === "Escape" && setEditandoAssunto(null)}
                           >
-                            <input
-                              type="text"
-                              required
+                            <CampoAssunto
                               autoFocus
-                              maxLength={255}
-                              list="fila-assuntos"
                               aria-label={`Novo assunto do chamado ${c.chamado}`}
-                              value={editandoAssunto.valor}
-                              onChange={(e) => setEditandoAssunto({ id: c.id, valor: e.target.value })}
-                              onKeyDown={(e) => e.key === "Escape" && setEditandoAssunto(null)}
+                              assuntos={dados.assuntos}
+                              valor={editandoAssunto.valor}
+                              onMudar={(valor) => setEditandoAssunto({ id: c.id, valor })}
                               disabled={salvandoEste}
-                              className="h-[30px] w-full min-w-[180px] px-2 rounded-md border border-gray-300 bg-white text-gray-800 text-[13px] uppercase"
+                              className="h-[30px] w-full min-w-[180px] max-w-[260px] px-2 rounded-md border border-gray-300 bg-white text-gray-800 text-[13px]"
                             />
-                            <datalist id="fila-assuntos">
-                              {dados.assuntos.map((a) => (
-                                <option key={a} value={a} />
-                              ))}
-                            </datalist>
                             <span className="flex gap-2 text-[12px]">
                               <button
                                 type="submit"
@@ -732,7 +739,7 @@ export default function FilaChamadosClient({
                             <button
                               type="button"
                               disabled={salvandoEste}
-                              onClick={() => setEditandoAssunto({ id: c.id, valor: c.assunto || "" })}
+                              onClick={() => setEditandoAssunto({ id: c.id, valor: (c.assunto || "").trim().toUpperCase() })}
                               className="ml-2 text-[12px] text-blue-700 hover:underline disabled:opacity-50"
                               title="Mudar o assunto"
                             >
@@ -814,6 +821,10 @@ export default function FilaChamadosClient({
           )}
         </section>
       </div>
+
+      {vendo && (
+        <MensagensChamado token={user.token} chamado={vendo} onFechar={() => setVendo(null)} />
+      )}
 
       {criando && (
         <NovoChamado

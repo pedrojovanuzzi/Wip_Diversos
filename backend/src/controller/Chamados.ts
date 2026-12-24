@@ -1231,11 +1231,12 @@ class Chamados {
           ORDER BY f.nome ASC`,
       );
 
-      // Sugestões para o campo assunto do "novo chamado": os mais usados.
+      // Opções do select de assunto (chamado novo e edição): os 200 mais usados,
+      // juntando maiúsculas/minúsculas e espaços sobrando, em ordem alfabética.
       const assuntos = await MkauthSource.query(
-        `SELECT assunto FROM sis_suporte
-          WHERE assunto IS NOT NULL AND assunto <> ''
-          GROUP BY assunto ORDER BY COUNT(*) DESC LIMIT 40`,
+        `SELECT MAX(UPPER(TRIM(assunto))) AS assunto FROM sis_suporte
+          WHERE TRIM(assunto) <> ''
+          GROUP BY UPPER(TRIM(assunto)) ORDER BY COUNT(*) DESC LIMIT 200`,
       );
 
       // Chamados fechados nos últimos 30 dias, por assunto (mesmo filtro de
@@ -1263,7 +1264,9 @@ class Chamados {
       );
 
       res.status(200).json({
-        assuntos: assuntos.map((a: any) => String(a.assunto)),
+        assuntos: assuntos
+          .map((a: any) => String(a.assunto))
+          .sort((a: string, b: string) => a.localeCompare(b, "pt-BR")),
         fechados30: fechados30.map((f: any) => ({
           assunto: String(f.assunto),
           total: Number(f.total),
@@ -1588,6 +1591,80 @@ class Chamados {
       }
       console.error("Erro ao concluir chamado:", error);
       res.status(500).json({ message: "Erro ao marcar o chamado." });
+    }
+  }
+
+  /**
+   * Mensagens de um chamado (sis_msg do MK-Auth), da mais antiga para a mais
+   * nova. `tipo` diz quem escreveu: "provedor" ou "cliente".
+   */
+  public async mensagensFila(req: Request, res: Response) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ message: "Chamado inválido." });
+      return;
+    }
+    try {
+      const [c] = await MkauthSource.query(
+        `SELECT chamado FROM sis_suporte WHERE id = ? LIMIT 1`,
+        [id],
+      );
+      if (!c) {
+        res.status(404).json({ message: "Chamado não encontrado." });
+        return;
+      }
+      const mensagens = await MkauthSource.query(
+        `SELECT id, msg, tipo, atendente,
+                DATE_FORMAT(msg_data, '%Y-%m-%d %H:%i') AS data
+           FROM sis_msg WHERE chamado = ?
+          ORDER BY sis_msg.msg_data ASC, id ASC`,
+        [c.chamado],
+      );
+      res.status(200).json({ mensagens });
+    } catch (error) {
+      console.error("Erro ao buscar mensagens do chamado:", error);
+      res.status(500).json({ message: "Erro ao buscar as mensagens." });
+    }
+  }
+
+  /**
+   * Responde um chamado em aberto: grava a mensagem no sis_msg como provedor,
+   * em nome do usuário logado, e registra no sis_ativ. Corpo: `{ mensagem: string }`.
+   */
+  public async responderFila(req: Request, res: Response) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ message: "Chamado inválido." });
+      return;
+    }
+    const mensagem = String(req.body?.mensagem ?? "").trim();
+    if (!mensagem || mensagem.length > 10000) {
+      res.status(400).json({ message: mensagem ? "Resposta muito longa." : "Escreva a resposta." });
+      return;
+    }
+    try {
+      await MkauthSource.transaction(async (m) => {
+        const [c] = await m.query(
+          `SELECT chamado, login FROM sis_suporte
+            WHERE id = ? AND status = 'aberto' LIMIT 1 FOR UPDATE`,
+          [id],
+        );
+        if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
+        await m.query(
+          `INSERT INTO sis_msg (chamado, msg, tipo, login, atendente, msg_data)
+           VALUES (?, ?, 'provedor', ?, ?, ?)`,
+          [c.chamado, mensagem, c.login, usuarioDe(req), agoraMk()],
+        );
+        await registrarAtividade(m, req, `respondeu o chamado ${c.chamado}`);
+      });
+      res.status(201).json({ respondido: true });
+    } catch (error) {
+      if (error instanceof ErroDeUso) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
+      console.error("Erro ao responder chamado:", error);
+      res.status(500).json({ message: "Erro ao responder o chamado." });
     }
   }
 
