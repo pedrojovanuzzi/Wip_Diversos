@@ -1637,7 +1637,10 @@ class Chamados {
       res.status(400).json({ message: "Chamado inválido." });
       return;
     }
-    const mensagem = String(req.body?.mensagem ?? "").trim();
+    // O sis_msg é latin1: emoji faz o INSERT falhar, então sai do texto.
+    const mensagem = String(req.body?.mensagem ?? "")
+      .replace(/(?![©®™])\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]/gu, "")
+      .trim();
     if (!mensagem || mensagem.length > 10000) {
       res.status(400).json({ message: mensagem ? "Resposta muito longa." : "Escreva a resposta." });
       return;

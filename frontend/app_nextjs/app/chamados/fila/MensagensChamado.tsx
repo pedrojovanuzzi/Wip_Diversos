@@ -155,7 +155,7 @@ export function MensagensChamado({
             value={resposta}
             onChange={(e) => setResposta(e.target.value)}
             disabled={enviando}
-            placeholder="A resposta fica gravada no chamado, no MK-Auth"
+            placeholder="A resposta fica gravada no chamado, no MK-Auth (emojis são retirados)"
             className="w-full px-3 py-2 rounded-md border border-gray-300 bg-white text-gray-800 text-[14px]"
           />
           <div className="flex justify-end gap-2 mt-2">
