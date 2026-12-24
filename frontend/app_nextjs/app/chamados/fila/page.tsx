@@ -45,6 +45,7 @@ export default async function FilaChamadosPage({ searchParams }: { searchParams:
     `/chamados/fila${tecnicos ? `?tecnicos=${tecnicos}` : ""}`,
   )
     .then((d) => ({
+      versao: d.versao ?? "",
       chamados: d.chamados ?? [],
       tecnicos: d.tecnicos ?? [],
       assuntos: d.assuntos ?? [],
@@ -52,6 +53,7 @@ export default async function FilaChamadosPage({ searchParams }: { searchParams:
       erro: "",
     }))
     .catch((e) => ({
+      versao: "",
       chamados: [],
       tecnicos: [],
       assuntos: [],

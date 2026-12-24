@@ -1152,8 +1152,46 @@ class Chamados {
   }
 
   /**
-   * Fila de chamados em aberto do MK-Auth (abertos de 2026 em diante), na ordem de atendimento: data de
-   * visita (prazo) mais cedo primeiro, depois a prioridade mais alta, depois o
+   * Versão da fila: um texto que muda quando qualquer chamado em aberto muda
+   * (aqui ou direto no MK-Auth). A tela, que fica aberta numa TV, consulta a
+   * cada poucos segundos e só busca a fila inteira quando ela é outra.
+   */
+  private static async calcularVersaoFila(): Promise<string> {
+    const [[c], [p], [k]] = await Promise.all([
+      MkauthSource.query(
+        `SELECT COUNT(*) AS n,
+                COALESCE(SUM(CRC32(CONCAT_WS('|', s.id, COALESCE(s.assunto, ''),
+                  COALESCE(s.login, ''), COALESCE(s.nome, ''), COALESCE(s.atendente, ''),
+                  COALESCE(s.prioridade, ''), COALESCE(s.tecnico, 0),
+                  COALESCE(s.abertura, ''), COALESCE(s.visita, '')))), 0) AS soma
+           FROM sis_suporte s
+          WHERE s.status = 'aberto' AND s.abertura >= '${FILA_DESDE}' AND ${CLIENTE_ATIVO}`,
+      ),
+      AppDataSource.query(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(CRC32(CONCAT_WS('|', chamado_id, desde))), 0) AS soma
+           FROM chamados_prioridade`,
+      ),
+      AppDataSource.query(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(CRC32(CONCAT_WS('|', chamado_id, em, por))), 0) AS soma
+           FROM chamados_concluidos`,
+      ),
+    ]);
+    return [c, p, k].map((x) => `${x.n}.${x.soma}`).join("-");
+  }
+
+  /** Só a versão da fila (`{ versao }`), para a tela saber se precisa recarregar. */
+  public async versaoFila(_req: Request, res: Response) {
+    try {
+      res.status(200).json({ versao: await Chamados.calcularVersaoFila() });
+    } catch (error) {
+      console.error("Erro na versão da fila de chamados:", error);
+      res.status(500).json({ message: "Erro ao verificar os chamados." });
+    }
+  }
+
+  /**
+   * Fila de chamados em aberto do MK-Auth (abertos de 2026 em diante), na ordem de atendimento:
+   * prioridade mais alta primeiro, depois a data de visita (prazo) mais cedo, depois o
    * aberto há mais tempo. `?tecnicos=3,7` filtra pelos técnicos marcados
    * (0 = sem técnico). Devolve também a lista de técnicos para o filtro e a
    * contagem por assunto dos chamados fechados nos últimos 30 dias.
@@ -1161,9 +1199,13 @@ class Chamados {
    * fila (chamados_prioridade) ou, sem esse registro, a abertura do chamado.
    * Os marcados como concluídos (chamados_concluidos) vão para o fim, na ordem
    * em que foram concluídos, com `concluido_em` e `concluido_por`.
+   * `versao` é a mesma de `versaoFila`.
    */
   public async fila(req: Request, res: Response) {
     try {
+      // Antes da lista: se algo mudar no meio, a tela vê a versão nova e recarrega.
+      const versao = await Chamados.calcularVersaoFila();
+
       const tecnicos = String(req.query.tecnicos || "")
         .split(",")
         .map((t) => t.trim())
@@ -1191,10 +1233,10 @@ class Chamados {
            FROM sis_suporte s
            LEFT JOIN sis_func f ON f.id = s.tecnico
           WHERE ${where.join(" AND ")}
-          ORDER BY s.visita IS NULL, s.visita ASC,
-                   CASE LOWER(s.prioridade)
+          ORDER BY CASE LOWER(s.prioridade)
                      WHEN 'critica' THEN 0 WHEN 'alta' THEN 1
                      WHEN 'normal' THEN 2 WHEN 'baixa' THEN 3 ELSE 2 END,
+                   s.visita IS NULL, s.visita ASC,
                    s.abertura ASC, s.id ASC
           LIMIT 2000`,
         params,
@@ -1264,6 +1306,7 @@ class Chamados {
       );
 
       res.status(200).json({
+        versao,
         assuntos: assuntos
           .map((a: any) => String(a.assunto))
           .sort((a: string, b: string) => a.localeCompare(b, "pt-BR")),

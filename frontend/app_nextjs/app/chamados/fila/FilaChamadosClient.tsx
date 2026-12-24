@@ -12,6 +12,7 @@ import { NovoChamado } from "./NovoChamado";
 import { CampoAssunto } from "./CampoAssunto";
 import { MensagensChamado } from "./MensagensChamado";
 import { GraficoAssuntos } from "./GraficoAssuntos";
+import { useFilaAoVivo } from "./useFilaAoVivo";
 import { ConsultasCpf, type TotalConsultasCpf } from "./ConsultasCpf";
 
 export interface ChamadoFila {
@@ -44,6 +45,8 @@ export interface TecnicoFila {
 }
 
 export interface DadosFila {
+  /** Muda quando a fila muda; a tela compara para saber se recarrega. */
+  versao: string;
   chamados: ChamadoFila[];
   tecnicos: TecnicoFila[];
   /** Assuntos já usados no MK-Auth, opções do select de assunto. */
@@ -141,6 +144,11 @@ export default function FilaChamadosClient({
     const t = setInterval(() => setAgora(agoraLocal()), 15_000);
     return () => clearInterval(t);
   }, []);
+  const aoVivo = useFilaAoVivo({
+    token: user.token,
+    versao: dados.versao,
+    pausado: salvando !== null || carregando,
+  });
   const headers = { Authorization: `Bearer ${user.token}` };
 
   const alterar = async (
@@ -392,11 +400,33 @@ export default function FilaChamadosClient({
             >
               + Novo chamado
             </button>
+            <span role="status" className="text-[13px] font-semibold">
+              {aoVivo === "ok" ? (
+                <span
+                  className="inline-flex items-center gap-1.5 text-green-700"
+                  title="A lista muda sozinha quando um chamado muda, aqui ou no MK-Auth"
+                >
+                  <span aria-hidden className="w-2 h-2 rounded-full bg-green-600" />
+                  Atualiza sozinha
+                </span>
+              ) : aoVivo === "sem-conexao" ? (
+                <span className="inline-block px-3 py-1 rounded-md bg-red-100 text-red-800">
+                  Sem conexão: a lista pode estar desatualizada. Tentando de novo...
+                </span>
+              ) : (
+                <span className="inline-block px-3 py-1 rounded-md bg-red-100 text-red-800">
+                  Sessão vencida: a lista parou de atualizar.{" "}
+                  <a href="/auth/login" className="underline">
+                    Entrar de novo
+                  </a>
+                </span>
+              )}
+            </span>
           </div>
           <p className="text-[13px] text-gray-500 mt-0.5">
             {carregando
               ? "Carregando..."
-              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem de atendimento: prazo, depois prioridade, depois abertura · técnico, prioridade, data de visita e assunto mudam direto na lista · clique em Prioridade, Concluir até, Assunto ou Aberto em para ordenar`}
+              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem de atendimento: prioridade, depois prazo, depois abertura; concluídos no fim · técnico, prioridade, data de visita e assunto mudam direto na lista · clique em Prioridade, Concluir até, Assunto ou Aberto em para ordenar`}
           </p>
         </div>
 

@@ -121,7 +121,9 @@ export const RESPOSTAS = [
     clienteNovo: true, analiseManual: false,
   }]],
   ["GET", "/chamados-ficha", { data: [], totalPages: 1, page: 1 }],
+  ["GET", "/chamados/fila/versao", { versao: "teste" }],
   ["GET", "/chamados/fila", {
+    versao: "teste",
     chamados: [
       { id: 1, chamado: "30102614581278", assunto: "SEM CONEXAO", login: "cliente.teste", nome: "Cliente Teste",
         atendente: "admin", prioridade: "alta", tecnico: 3, tecnico_nome: "Técnico Teste",
