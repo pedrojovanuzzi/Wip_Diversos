@@ -97,7 +97,6 @@ export function secoesDoChamado(
         campo("Visita", chamado.visita),
         campo("Aberto em", chamado.abertura),
         campo("Número", chamado.chamado),
-        campo("Concluído", chamado.concluido),
       ],
     },
   ];

@@ -67,7 +67,7 @@ function responderErro(res: Response, error: any, mensagem: string) {
 
 /**
  * Chamado do aviso `:id`. Lança se o aviso não é do login, se o chamado foi
- * fechado ou se o técnico atual dele não está mais atrelado ao login.
+ * concluído ou fechado ou se o técnico atual dele não está mais atrelado ao login.
  */
 async function chamadoDoAviso(req: Request) {
   const { loginId } = req.sessaoApp!;
@@ -90,6 +90,8 @@ async function chamadoDoAviso(req: Request) {
     [loginId, c.tecnico],
   );
   if (!meu) throw new ErroDeUso("Este chamado não está mais com você.");
+  const [marca] = await AppDataSource.query(`SELECT 1 FROM chamados_concluidos WHERE chamado_id = ?`, [c.id]);
+  if (marca) throw new ErroDeUso("Este chamado já foi concluído.");
   return c;
 }
 
@@ -217,7 +219,7 @@ class NotificacaoApp {
     }
   }
 
-  /** Manda um aviso de teste. `conectados` = aparelhos que recebem na hora. */
+  /** Manda um aviso de teste, que some do app em 30 segundos. `conectados` = aparelhos que recebem na hora. */
   public async testar(req: Request, res: Response) {
     try {
       const id = idDe(req);
@@ -291,7 +293,7 @@ class NotificacaoApp {
     notificacaoApp.conectar(loginId, id, Number.isInteger(depois) && depois > 0 ? depois : 0, res);
   }
 
-  /** Últimos 50 avisos do login, do mais novo para o mais antigo, só de chamado aberto que ainda está com ele. */
+  /** Últimos 50 avisos do login, do mais novo para o mais antigo, só de chamado aberto que ainda está com ele. O de teste sai em 30 s (`restam`). */
   public async avisos(req: Request, res: Response) {
     try {
       const avisos = await notificacaoApp.avisosDoLogin(req.sessaoApp!.loginId);
@@ -305,12 +307,12 @@ class NotificacaoApp {
    * Chamado de um aviso, com o cadastro do cliente (endereço, contato, login e
    * senha PPPoE, rede) e as mensagens. Só abre enquanto o chamado estiver aberto
    * e com um dos técnicos do login: quem perdeu o chamado perde também os dados
-   * do cliente. `concluido` diz se o app ainda mostra o botão de concluir.
+   * do cliente. Concluído também não abre mais.
    */
   public async detalhes(req: Request, res: Response) {
     try {
       const c = await chamadoDoAviso(req);
-      const [[cliente], mensagens, [marca]] = await Promise.all([
+      const [[cliente], mensagens] = await Promise.all([
         MkauthSource.query(
           `SELECT ${COLUNAS_DO_CLIENTE.map((x) => `\`${x}\``).join(", ")}
              FROM sis_cliente WHERE login = ? ORDER BY cli_ativado = 's' DESC LIMIT 1`,
@@ -321,16 +323,10 @@ class NotificacaoApp {
              FROM sis_msg WHERE chamado = ? ORDER BY sis_msg.msg_data DESC, id DESC LIMIT 50`,
           [c.chamado],
         ),
-        AppDataSource.query(
-          `SELECT por, DATE_FORMAT(em, '%d/%m/%Y %H:%i') AS em FROM chamados_concluidos WHERE chamado_id = ?`,
-          [c.id],
-        ),
       ]);
-      const concluido = marca ? `${marca.em} por ${marca.por}` : null;
       res.status(200).json({
         titulo: c.nome || c.login || "Chamado",
-        concluido: !!marca,
-        secoes: secoesDoChamado({ ...c, concluido }, cliente ?? null, mensagens.reverse()),
+        secoes: secoesDoChamado(c, cliente ?? null, mensagens.reverse()),
       });
     } catch (error) {
       responderErro(res, error, "Erro ao buscar o chamado.");

@@ -9,6 +9,8 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
@@ -23,6 +25,9 @@ import kotlin.concurrent.thread
 class MainActivity : Tela() {
     private lateinit var sessao: Sessao
     private var situacao: TextView? = null
+    private val relogio = Handler(Looper.getMainLooper())
+    /** Avisos de teste na tela, com o cartão e o texto da contagem. */
+    private val contagens = mutableListOf<Triple<Aviso, View, TextView>>()
     private var botaoSair: View? = null
     private var toques = 0
     private var ultimoToque = 0L
@@ -47,6 +52,7 @@ class MainActivity : Tela() {
 
     override fun onPause() {
         AvisosService.aoMudar = null
+        relogio.removeCallbacksAndMessages(null)
         esconderSair()
         super.onPause()
     }
@@ -232,10 +238,25 @@ class MainActivity : Tela() {
                     return@runOnUiThread
                 }
                 l.removeAllViews()
-                if (dados.isEmpty()) l.addView(texto("Nenhum chamado com você agora.", 15f, R.color.texto_fraco))
+                contagens.clear()
                 dados.forEach { l.addView(cartao(it), margem(8, 0)) }
+                contar()
             }
         }
+    }
+
+    /** Atualiza a contagem dos avisos de teste e tira os que venceram, a cada segundo. */
+    private fun contar() {
+        relogio.removeCallbacksAndMessages(null)
+        val l = lista ?: return
+        contagens.removeAll { (aviso, cartao, rotulo) ->
+            // Arredonda para cima: "1 s" fica até o fim.
+            val segundos = (aviso.restaMs!! + 999) / 1000
+            rotulo.text = "Some em $segundos s"
+            (segundos <= 0).also { if (it) l.removeView(cartao) }
+        }
+        if (l.childCount == 0) l.addView(texto("Nenhum chamado com você agora.", 15f, R.color.texto_fraco))
+        if (contagens.isNotEmpty()) relogio.postDelayed(::contar, 1000)
     }
 
     private fun sair() {
@@ -276,6 +297,11 @@ class MainActivity : Tela() {
             addView(texto("Ver endereço e dados do cliente", 15f, R.color.link, negrito = true), margem(10, 0))
             foreground = toque()
             setOnClickListener { startActivity(ChamadoActivity.abrir(this@MainActivity, a.id)) }
+        }
+        if (a.someEm != null) {
+            val rotulo = texto("", 15f, R.color.link, negrito = true)
+            addView(rotulo, margem(10, 0))
+            contagens.add(Triple(a, this, rotulo))
         }
     }
 

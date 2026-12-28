@@ -1,5 +1,6 @@
 package br.com.wiptelecomunicacoes.chamados
 
+import android.os.SystemClock
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -15,10 +16,16 @@ data class Aviso(
     val criadoEm: String,
     /** Falso no aviso de teste, que não tem chamado para abrir. */
     val temChamado: Boolean,
+    /** Só no aviso de teste: quando ele some, em SystemClock.elapsedRealtime(). */
+    val someEm: Long?,
 ) {
     constructor(j: JSONObject) : this(
         j.getLong("id"), j.getString("titulo"), j.getString("texto"), j.getString("criado_em"), !j.isNull("chamado"),
+        if (j.isNull("restam")) null else SystemClock.elapsedRealtime() + j.getLong("restam") * 1000,
     )
+
+    /** Milissegundos até sumir; nulo se não some sozinho. */
+    val restaMs: Long? get() = someEm?.let { it - SystemClock.elapsedRealtime() }
 
     /** "aaaa-mm-dd hh:mm" -> "dd/mm hh:mm". */
     val quando: String

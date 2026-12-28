@@ -38,7 +38,7 @@ router.post("/logins", protegido(5), NotificacaoApp.criar);
 router.put("/logins/:id", protegido(5), NotificacaoApp.alterar);
 // Exclui o login, os aparelhos e os avisos dele.
 router.delete("/logins/:id", protegido(5), NotificacaoApp.excluir);
-// Manda uma notificação de teste para os aparelhos do login.
+// Manda uma notificação de teste para os aparelhos do login. Ela some do app em 30 s.
 router.post("/logins/:id/teste", protegido(5), NotificacaoApp.testar);
 
 // Entrada do app no celular do técnico. Pública porque é ela que confere o login
@@ -46,13 +46,13 @@ router.post("/logins/:id/teste", protegido(5), NotificacaoApp.testar);
 router.post("/app/login", loginLimiter, NotificacaoApp.entrar);
 // Canal aberto (Server-Sent Events) por onde os avisos chegam no celular.
 // ?depois= é o id do último aviso já mostrado; manda os seguintes.
-// A linha ": mudou" diz que algum chamado saiu do técnico ou foi fechado: o app busca a lista de novo.
+// A linha ": mudou" diz que algum chamado saiu do técnico, foi concluído ou fechado: o app busca a lista de novo.
 router.get("/app/eventos", sessaoNotificacaoApp, NotificacaoApp.eventos);
-// Últimos 50 avisos do login, para a tela do app. Chamado que passou para outro
-// técnico não vem mais.
+// Últimos 50 avisos do login, para a tela do app. Não vem chamado concluído,
+// fechado ou que passou para outro técnico, nem teste com mais de 30 s.
 router.get("/app/avisos", sessaoNotificacaoApp, NotificacaoApp.avisos);
 // Chamado de um aviso, com endereço, contato, login e senha PPPoE e rede do cliente
-// e as mensagens. Só enquanto o chamado estiver aberto e com um dos técnicos do
+// e as mensagens. Só enquanto o chamado estiver aberto, sem concluir e com um dos técnicos do
 // login. Sem CPF nem dados financeiros.
 router.get("/app/avisos/:id", sessaoNotificacaoApp, NotificacaoApp.detalhes);
 // Marca o chamado do aviso como concluído, igual ao botão da fila (não fecha no

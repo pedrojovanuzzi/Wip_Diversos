@@ -12,7 +12,7 @@ import { agoraMk } from "./mkauthTitulos";
  * que mostrou e manda ao reconectar, então o que saiu enquanto ele estava sem
  * internet chega depois, sem repetir.
  *
- * O chamado que sai do técnico, ou é fechado, some do app: a lista (`avisosDoLogin`) só traz os
+ * O chamado que sai do técnico, é concluído ou fechado some do app: a lista (`avisosDoLogin`) só traz os
  * abertos que ainda estão com ele, e a linha `: mudou` no canal faz o app buscá-la de novo.
  *
  * As conexões ficam na memória: vale para um processo só (como o pm2 roda hoje).
@@ -20,6 +20,8 @@ import { agoraMk } from "./mkauthTitulos";
 
 const BATIDA_MS = 25_000;
 const LOTE = 50;
+/** O aviso de teste some sozinho do app depois deste tempo. */
+const TESTE_S = 30;
 /** De quanto em quanto tempo o MK-Auth é conferido. */
 const VIGIA_MS = 10_000;
 /** Mesmo corte da fila: chamado mais antigo que ficou aberto é sobra. */
@@ -43,9 +45,14 @@ export interface AvisoDoApp {
   titulo: string;
   texto: string;
   criado_em: string;
+  /** Só no aviso de teste: segundos que faltam para ele sumir. */
+  restam: number | null;
 }
 
-const COLUNAS_AVISO = `a.id, a.chamado, a.titulo, a.texto, DATE_FORMAT(a.criado_em, '%Y-%m-%d %H:%i') AS criado_em`;
+const COLUNAS_AVISO = `a.id, a.chamado, a.titulo, a.texto, DATE_FORMAT(a.criado_em, '%Y-%m-%d %H:%i') AS criado_em,
+  IF(a.chamado IS NULL, ${TESTE_S} - TIMESTAMPDIFF(SECOND, a.criado_em, ?), NULL) AS restam`;
+/** Deixa de fora o teste vencido. O `?` é a hora atual, como em COLUNAS_AVISO. */
+const NAO_VENCEU = `(a.chamado IS NOT NULL OR a.criado_em > ? - INTERVAL ${TESTE_S} SECOND)`;
 /** O chamado pode ir e voltar para o mesmo técnico: vale só o aviso mais novo dele. */
 const MAIS_NOVO = `NOT EXISTS (SELECT 1 FROM notificacao_app_avisos n
                      WHERE n.login_id = a.login_id AND n.chamado = a.chamado AND n.id > a.id)`;
@@ -110,13 +117,14 @@ class NotificacaoAppService {
     await this.empurrar(loginId);
   }
 
-  /** Os 50 avisos mais novos do login, sem os de chamado fechado ou que não está mais com ele. */
+  /** Os 50 avisos mais novos do login, sem os de chamado concluído, fechado ou que não está mais com ele. */
   public async avisosDoLogin(loginId: number): Promise<AvisoDoApp[]> {
+    const agora = agoraMk();
     const avisos: AvisoDoApp[] = await AppDataSource.query(
       // Busca mais do que mostra, porque os que saíram do técnico são descartados.
       `SELECT ${COLUNAS_AVISO} FROM notificacao_app_avisos a
-        WHERE a.login_id = ? AND ${MAIS_NOVO} ORDER BY a.id DESC LIMIT 200`,
-      [loginId],
+        WHERE a.login_id = ? AND ${NAO_VENCEU} AND ${MAIS_NOVO} ORDER BY a.id DESC LIMIT 200`,
+      [agora, loginId, agora],
     );
     return (await this.aindaDoLogin(loginId, avisos)).slice(0, 50);
   }
@@ -129,21 +137,41 @@ class NotificacaoAppService {
     for (const c of this.conexoes) if (c.loginId === loginId) c.res.write(": mudou\n\n");
   }
 
-  /** Tira os avisos de chamado fechado ou cujo técnico atual, no MK-Auth, não é do login. */
+  /** O chamado foi concluído (ou desfeito): quem tem aviso dele confere a lista. Nunca lança. */
+  public async chamadosMudaram(numeros: string[]) {
+    try {
+      const logins: { id: number }[] = await AppDataSource.query(
+        `SELECT DISTINCT login_id AS id FROM notificacao_app_avisos WHERE chamado IN (?)`,
+        [numeros],
+      );
+      for (const l of logins) this.mudou(l.id);
+    } catch (error) {
+      console.error("[NotificacaoApp] Falha ao avisar que o chamado mudou:", error);
+    }
+  }
+
+  /** Tira os avisos de chamado concluído, fechado ou cujo técnico atual, no MK-Auth, não é do login. */
   private async aindaDoLogin(loginId: number, avisos: AvisoDoApp[]): Promise<AvisoDoApp[]> {
     const numeros = [...new Set(avisos.filter((a) => a.chamado).map((a) => String(a.chamado)))];
     if (!numeros.length) return avisos;
     const [chamados, tecnicos] = await Promise.all([
       MkauthSource.query(
-        `SELECT chamado, COALESCE(tecnico, 0) AS tecnico FROM sis_suporte
+        `SELECT id, chamado, COALESCE(tecnico, 0) AS tecnico FROM sis_suporte
           WHERE status = 'aberto' AND chamado IN (?)`,
         [numeros],
       ),
       AppDataSource.query(`SELECT tecnico_id FROM notificacao_app_tecnicos WHERE login_id = ?`, [loginId]),
     ]);
     const meus = new Set(tecnicos.map((t: any) => Number(t.tecnico_id)));
+    const doLogin = chamados.filter((c: any) => meus.has(Number(c.tecnico)));
+    const marcas = doLogin.length
+      ? await AppDataSource.query(`SELECT chamado_id FROM chamados_concluidos WHERE chamado_id IN (?)`, [
+          doLogin.map((c: any) => c.id),
+        ])
+      : [];
+    const concluidos = new Set(marcas.map((x: any) => Number(x.chamado_id)));
     const comigo = new Set(
-      chamados.filter((c: any) => meus.has(Number(c.tecnico))).map((c: any) => String(c.chamado)),
+      doLogin.filter((c: any) => !concluidos.has(Number(c.id))).map((c: any) => String(c.chamado)),
     );
     return avisos.filter((a) => !a.chamado || comigo.has(String(a.chamado)));
   }
@@ -191,13 +219,7 @@ class NotificacaoAppService {
         ...[...antes].filter(([id]) => !abertos.has(id)),
         ...[...abertos].filter(([id]) => !antes.has(id)),
       ].map(([, chamado]) => chamado);
-      if (mudaram.length) {
-        const logins: { id: number }[] = await AppDataSource.query(
-          `SELECT DISTINCT login_id AS id FROM notificacao_app_avisos WHERE chamado IN (?)`,
-          [mudaram],
-        );
-        for (const l of logins) this.mudou(l.id);
-      }
+      if (mudaram.length) await this.chamadosMudaram(mudaram);
       this.abertos = abertos;
 
       const linhas: { chamado_id: number; tecnico_id: number }[] = await AppDataSource.query(
@@ -309,10 +331,11 @@ class NotificacaoAppService {
       let cheio: boolean;
       do {
         c.denovo = false;
+        const agora = agoraMk();
         const avisos: AvisoDoApp[] = await AppDataSource.query(
           `SELECT ${COLUNAS_AVISO} FROM notificacao_app_avisos a
-            WHERE a.login_id = ? AND a.id > ? AND ${MAIS_NOVO} ORDER BY a.id LIMIT ${LOTE}`,
-          [c.loginId, c.ultimo],
+            WHERE a.login_id = ? AND a.id > ? AND ${NAO_VENCEU} AND ${MAIS_NOVO} ORDER BY a.id LIMIT ${LOTE}`,
+          [agora, c.loginId, c.ultimo, agora],
         );
         // Celular que estava sem internet não toca por chamado que já foi para
         // outro. Com o MK-Auth fora do ar, manda todos: melhor sobrar que faltar.

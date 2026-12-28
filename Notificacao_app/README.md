@@ -14,7 +14,7 @@ Não usa Firebase. O app mantém uma conexão aberta com o backend
 plano, por isso existe um aviso fixo na barra. Todo aviso é gravado no banco antes de
 ser enviado: o que sair com o celular sem internet chega quando ele reconectar.
 
-Quando o chamado é fechado, passa para outro técnico ou fica sem técnico, o backend manda a linha `: mudou` e o
+Quando o chamado é concluído, fechado, passa para outro técnico ou fica sem técnico, o backend manda a linha `: mudou` e o
 app busca a lista de novo: o chamado some da tela e a notificação sai da barra.
 
 - `AvisosService.kt`: conexão, reconexão e notificações.
@@ -35,7 +35,7 @@ As conexões ficam na memória do backend: ele precisa rodar em **um processo s�
 3. Toque em **Liberar o app** no aviso de bateria. Sem isso o Android pode atrasar os avisos.
 4. Em Xiaomi, Samsung, Motorola e outros, ligue também o "início automático" do app e tire-o
    da lista de apps suspensos, nas configurações do fabricante.
-5. Na página App dos técnicos, use **Testar**.
+5. Na página App dos técnicos, use **Testar** com o app conectado. O teste some sozinho em 30 segundos.
 
 Para sair do login (trocar de técnico no aparelho), aperte o **Voltar do celular 5 vezes seguidas** na
 tela principal: o botão **Sair** aparece. Dentro do chamado, **Concluir chamado** pede a senha do login

@@ -8093,7 +8093,7 @@
         ],
         "summary": "NotificacaoApp.avisos",
         "operationId": "get_api_notificacao_app_app_avisos",
-        "description": "Últimos 50 avisos do login, para a tela do app. Chamado que passou para outro\ntécnico não vem mais.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:53` → `NotificacaoApp.avisos`",
+        "description": "Últimos 50 avisos do login, para a tela do app. Não vem chamado concluído,\nfechado ou que passou para outro técnico, nem teste com mais de 30 s.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:53` → `NotificacaoApp.avisos`",
         "security": [
           {
             "sessaoNotificacao": []
@@ -8118,7 +8118,7 @@
         ],
         "summary": "NotificacaoApp.detalhes",
         "operationId": "get_api_notificacao_app_app_avisos_id",
-        "description": "Chamado de um aviso, com endereço, contato, login e senha PPPoE e rede do cliente\ne as mensagens. Só enquanto o chamado estiver aberto e com um dos técnicos do\nlogin. Sem CPF nem dados financeiros.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:57` → `NotificacaoApp.detalhes`",
+        "description": "Chamado de um aviso, com endereço, contato, login e senha PPPoE e rede do cliente\ne as mensagens. Só enquanto o chamado estiver aberto, sem concluir e com um dos técnicos do\nlogin. Sem CPF nem dados financeiros.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:57` → `NotificacaoApp.detalhes`",
         "security": [
           {
             "sessaoNotificacao": []
@@ -8202,7 +8202,7 @@
         ],
         "summary": "NotificacaoApp.eventos",
         "operationId": "get_api_notificacao_app_app_eventos",
-        "description": "Canal aberto (Server-Sent Events) por onde os avisos chegam no celular.\n?depois= é o id do último aviso já mostrado; manda os seguintes.\nA linha \": mudou\" diz que algum chamado saiu do técnico ou foi fechado: o app busca a lista de novo.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:50` → `NotificacaoApp.eventos`",
+        "description": "Canal aberto (Server-Sent Events) por onde os avisos chegam no celular.\n?depois= é o id do último aviso já mostrado; manda os seguintes.\nA linha \": mudou\" diz que algum chamado saiu do técnico, foi concluído ou fechado: o app busca a lista de novo.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:50` → `NotificacaoApp.eventos`",
         "security": [
           {
             "sessaoNotificacao": []
@@ -8445,7 +8445,7 @@
         ],
         "summary": "NotificacaoApp.testar",
         "operationId": "post_api_notificacao_app_logins_id_teste",
-        "description": "Manda uma notificação de teste para os aparelhos do login.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:42` → `NotificacaoApp.testar`",
+        "description": "Manda uma notificação de teste para os aparelhos do login. Ela some do app em 30 s.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:42` → `NotificacaoApp.testar`",
         "security": [
           {
             "bearerAuth": []

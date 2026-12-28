@@ -180,6 +180,7 @@ class AvisosService : Service() {
 
     private fun receberAviso(a: Aviso) {
         if (!ativo || a.id <= sessao.ultimo) return
+        val resta = a.restaMs
         val n = Notification.Builder(this, App.CANAL_CHAMADOS)
             .setSmallIcon(R.drawable.ic_aviso)
             .setColor(getColor(R.color.destaque))
@@ -189,6 +190,16 @@ class AvisosService : Service() {
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setContentIntent(if (a.temChamado) abrirChamado(a.id) else abrirApp())
+            .apply {
+                // Teste: o Android mostra a contagem e tira da barra sozinho.
+                if (resta != null) {
+                    setTimeoutAfter(resta.coerceAtLeast(1))
+                    setWhen(System.currentTimeMillis() + resta)
+                    setShowWhen(true)
+                    setUsesChronometer(true)
+                    setChronometerCountDown(true)
+                }
+            }
             .build()
         getSystemService(NotificationManager::class.java).notify("aviso", a.id.toInt(), n)
         sessao.ultimo = a.id

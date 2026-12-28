@@ -15,6 +15,9 @@ import kotlin.concurrent.thread
 
 /** Dados do chamado e do cliente. As seções e os campos vêm prontos do servidor. */
 class ChamadoActivity : Tela() {
+    /** Conclusão a caminho: o aviso de que o chamado sumiu pode chegar antes da resposta. */
+    private var concluindo = false
+
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
         carregar()
@@ -37,11 +40,11 @@ class ChamadoActivity : Tela() {
         super.onPause()
     }
 
-    /** O chamado foi fechado ou foi para outro técnico com a tela aberta: some daqui também. */
+    /** O chamado foi concluído, fechado ou foi para outro técnico com a tela aberta: some daqui também. */
     private fun fecharSePerdeu() {
         val vigentes = AvisosService.vigentes ?: return
-        if (isFinishing || intent.getLongExtra(AVISO, 0) in vigentes) return
-        Toast.makeText(this, "Este chamado foi fechado ou passou para outro técnico.", Toast.LENGTH_LONG).show()
+        if (isFinishing || concluindo || intent.getLongExtra(AVISO, 0) in vigentes) return
+        Toast.makeText(this, "Este chamado foi concluído, fechado ou passou para outro técnico.", Toast.LENGTH_LONG).show()
         finish()
     }
 
@@ -85,11 +88,9 @@ class ChamadoActivity : Tela() {
             for (j in 0 until campos.length()) campo(cartao, campos.getJSONObject(j))
             coluna.addView(cartao)
         }
-        if (!dados.optBoolean("concluido")) {
-            coluna.addView(
-                botao("Concluir chamado", cheio = true).apply { setOnClickListener { pedirSenha() } }, margem(24, 0),
-            )
-        }
+        coluna.addView(
+            botao("Concluir chamado", cheio = true).apply { setOnClickListener { pedirSenha() } }, margem(24, 0),
+        )
     }
 
     /** Confirma a conclusão com a senha do login. Senha errada não fecha a janela. */
@@ -116,6 +117,7 @@ class ChamadoActivity : Tela() {
             val id = intent.getLongExtra(AVISO, 0)
             val digitada = senha.text.toString()
             confirmar.isEnabled = false
+            concluindo = true
             erro.visibility = View.GONE
             thread {
                 val falha = try {
@@ -131,11 +133,12 @@ class ChamadoActivity : Tela() {
                     if (falha == null) {
                         janela.dismiss()
                         Toast.makeText(this, "Chamado concluído.", Toast.LENGTH_LONG).show()
-                        carregar()
+                        finish()
                     } else {
                         erro.text = falha
                         erro.visibility = View.VISIBLE
                         confirmar.isEnabled = true
+                        concluindo = false
                     }
                 }
             }

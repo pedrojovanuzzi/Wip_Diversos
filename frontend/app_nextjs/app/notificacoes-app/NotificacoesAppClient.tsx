@@ -200,12 +200,12 @@ export default function NotificacoesAppClient({ user, dados }: { user: User; dad
                       <button
                         type="button"
                         disabled={salvando || !l.ativo || !l.aparelhos.length}
-                        title="Manda uma notificação de teste para os aparelhos deste login"
+                        title="Manda uma notificação de teste para os aparelhos deste login. Some do celular em 30 segundos."
                         onClick={() =>
                           chamar("post", `/${l.id}/teste`, {}, (r) =>
                             r.conectados
                               ? `Teste enviado para ${r.conectados} aparelho(s).`
-                              : "Nenhum aparelho conectado agora: o teste chega quando o app se conectar.",
+                              : "Nenhum aparelho conectado agora. Abra o app no celular e mande o teste de novo.",
                           )
                         }
                         className={botao}
