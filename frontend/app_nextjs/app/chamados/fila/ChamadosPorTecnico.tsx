@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import type { ChamadoFila, TecnicoFila } from "./FilaChamadosClient";
 import { BARRA_CRITICO, criticoPendente, prioridadeDe } from "./prioridades";
 
@@ -20,6 +20,11 @@ const situacaoDe = (c: ChamadoFila) =>
  * Quantos chamados em aberto estão com cada técnico, e quais são. Usa os mesmos
  * chamados da lista (segue os filtros do topo). `escolhidos` vazio = todos os
  * técnicos com chamado; 0 = sem técnico.
+ *
+ * Arrastar um chamado e soltar noutro técnico troca o técnico dele. Durante o
+ * arraste, uma barra na janela mostra todos os técnicos, para alcançar
+ * também quem está sem chamado ou fora da vista. "Sem técnico" não recebe: o
+ * técnico é obrigatório no servidor.
  */
 export function ChamadosPorTecnico({
   lista,
@@ -31,6 +36,10 @@ export function ChamadosPorTecnico({
   chip,
   aoEscolher,
   aoAbrir,
+  salvando,
+  arrastando,
+  setArrastando,
+  aoAtribuir,
 }: {
   lista: ChamadoFila[];
   tecnicos: TecnicoFila[];
@@ -44,7 +53,62 @@ export function ChamadosPorTecnico({
   aoEscolher: (ids: number[]) => void;
   /** Abre as mensagens do chamado. */
   aoAbrir: (c: ChamadoFila) => void;
+  /** id do chamado sendo gravado. */
+  salvando: number | null;
+  arrastando: ChamadoFila | null;
+  setArrastando: (c: ChamadoFila | null) => void;
+  /** Grava o técnico novo; false = deu erro (já mostrado). */
+  aoAtribuir: (c: ChamadoFila, tecnico: number) => Promise<boolean>;
 }) {
+  // Onde o chamado cairia se fosse solto agora ("cartao-3", "barra-3").
+  const [sobre, setSobre] = useState("");
+  // Última troca feita aqui, mostrada no quadro.
+  const [aviso, setAviso] = useState("");
+  // A barra fica na metade oposta à do chamado, para não cobrir os cartões.
+  const [barraEmCima, setBarraEmCima] = useState(false);
+  const parado = salvando !== null || carregando;
+
+  // O navegador não avisa o fim do arraste se o chamado saiu da tela no meio;
+  // o mouse mexendo com o botão solto mostra que acabou. (Com o botão apertado
+  // ainda é o começo do arraste.)
+  useEffect(() => {
+    if (!arrastando) return;
+    const acabou = (e: MouseEvent) => {
+      if (e.buttons) return;
+      setArrastando(null);
+      setSobre("");
+    };
+    window.addEventListener("mousemove", acabou);
+    return () => window.removeEventListener("mousemove", acabou);
+  }, [arrastando, setArrastando]);
+
+  /** Eventos de quem pode receber o chamado arrastado. */
+  const alvo = (local: string, tecnico: number) => {
+    if (!arrastando || !tecnico || tecnico === arrastando.tecnico) return {};
+    const chave = `${local}-${tecnico}`;
+    return {
+      onDragOver: (e: React.DragEvent) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        if (sobre !== chave) setSobre(chave);
+      },
+      onDragLeave: (e: React.DragEvent) => {
+        // Passar por cima de um filho também dispara o "saiu".
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSobre("");
+      },
+      onDrop: async (e: React.DragEvent) => {
+        e.preventDefault();
+        setArrastando(null);
+        setSobre("");
+        setAviso("");
+        const nome = tecnicos.find((t) => t.id === tecnico)?.nome ?? "outro técnico";
+        if (await aoAtribuir(arrastando, tecnico)) {
+          setAviso(`Chamado ${arrastando.chamado} agora está com ${nome}.`);
+        }
+      },
+    };
+  };
+
   const grupos = useMemo(() => {
     const m = new Map<number, ChamadoFila[]>();
     // Escolhido sem chamado continua aparecendo, com zero.
@@ -89,6 +153,12 @@ export function ChamadosPorTecnico({
             só os chamados dos filtros do topo da página
           </span>
         )}
+        <span className="block mt-0.5 text-[12px] font-normal normal-case tracking-normal">
+          Arraste um chamado para outro técnico para trocar o técnico dele.
+          <span role="status" className="ml-2 font-semibold text-green-700">
+            {salvando !== null ? "Salvando..." : aviso}
+          </span>
+        </span>
       </h2>
 
       <div role="group" aria-label="Escolher técnicos" className="flex flex-wrap items-center gap-1.5 mb-3">
@@ -126,7 +196,10 @@ export function ChamadosPorTecnico({
             <article
               key={g.id}
               aria-label={`Chamados: ${g.nome}`}
-              className="min-w-0 rounded-md border border-gray-200 overflow-hidden"
+              {...alvo("cartao", g.id)}
+              className={`min-w-0 rounded-md border overflow-hidden ${
+                sobre === `cartao-${g.id}` ? "border-blue-500 ring-2 ring-blue-500" : "border-gray-200"
+              }`}
             >
               <header className="flex items-center gap-2 px-3 py-2 bg-gray-50 border-b border-gray-200">
                 <h3
@@ -149,12 +222,29 @@ export function ChamadosPorTecnico({
                     const s = situacaoDe(c);
                     const atrasado = !c.concluido_em && !!c.visita && c.visita.slice(0, 10) < hoje;
                     return (
-                      <li key={c.id}>
+                      <li
+                        key={c.id}
+                        draggable={!parado}
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", c.chamado);
+                          setBarraEmCima(e.clientY > window.innerHeight / 2);
+                          // Mudar a tela dentro do dragstart cancela o arraste no Chrome.
+                          setTimeout(() => setArrastando(c), 0);
+                        }}
+                        onDragEnd={() => {
+                          setArrastando(null);
+                          setSobre("");
+                        }}
+                        className={`transition-opacity ${
+                          arrastando?.id === c.id || salvando === c.id ? "opacity-40" : ""
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => aoAbrir(c)}
-                          title="Ver e responder as mensagens"
-                          className={`w-full px-3 py-1.5 text-left text-[12px] ${
+                          title="Clique para ver as mensagens; arraste para trocar o técnico"
+                          className={`w-full px-3 py-1.5 text-left text-[12px] ${parado ? "" : "cursor-grab"} ${
                             criticoPendente(c)
                               ? `pl-4 bg-red-200 dark:bg-red-900/60 ${BARRA_CRITICO}`
                               : "hover:bg-gray-50"
@@ -190,6 +280,37 @@ export function ChamadosPorTecnico({
               )}
             </article>
           ))}
+        </div>
+      )}
+
+      {arrastando && (
+        <div
+          role="group"
+          aria-label="Soltar em um técnico"
+          className={`fixed inset-x-0 z-50 max-h-[40vh] overflow-y-auto border-blue-500 bg-white shadow-xl px-4 py-3 ${
+            barraEmCima ? "top-0 border-b-2" : "bottom-0 border-t-2"
+          }`}
+        >
+          <p className="mb-2 text-[13px] font-semibold text-gray-800">
+            Solte o chamado nº {arrastando.chamado} no técnico:
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {tecnicos
+              .filter((t) => t.id !== arrastando.tecnico)
+              .map((t) => (
+                <div
+                  key={t.id}
+                  {...alvo("barra", t.id)}
+                  className={`px-3 py-2 rounded-md border text-[13px] font-semibold ${
+                    sobre === `barra-${t.id}`
+                      ? "border-blue-600 bg-blue-600 text-white dark:bg-blue-600 dark:text-white"
+                      : "border-gray-300 bg-gray-50 text-gray-800"
+                  }`}
+                >
+                  {t.nome} <span className="text-[11px] opacity-80">{t.abertos}</span>
+                </div>
+              ))}
+          </div>
         </div>
       )}
     </section>

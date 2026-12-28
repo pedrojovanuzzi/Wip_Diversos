@@ -136,6 +136,8 @@ export default function FilaChamadosClient({
   // chamado com a janela de mensagens aberta
   const [vendo, setVendo] = useState<ChamadoFila | null>(null);
   const [criando, setCriando] = useState(false);
+  // chamado sendo arrastado para um técnico (a lista não recarrega no meio)
+  const [arrastando, setArrastando] = useState<ChamadoFila | null>(null);
   // relógio do tempo de espera dos chamados altos e críticos
   const [agora, setAgora] = useState(agoraInicial);
   useEffect(() => {
@@ -145,18 +147,20 @@ export default function FilaChamadosClient({
   const aoVivo = useFilaAoVivo({
     token: user.token,
     versao: dados.versao,
-    pausado: salvando !== null || carregando,
+    pausado: salvando !== null || carregando || arrastando !== null,
   });
   const headers = { Authorization: `Bearer ${user.token}` };
 
   const alterar = async (
     c: ChamadoFila,
     mudanca: { tecnico?: number; prioridade?: string; visita?: string; assunto?: string },
-  ) => {
+    /** Quem chamou mostra o sucesso (sem a janela, que pede um Ok). */
+    semJanela = false,
+  ): Promise<boolean> => {
     setSalvando(c.id);
     try {
       await axios.put(`${process.env.REACT_APP_URL}/chamados/fila/${c.id}`, mudanca, { headers });
-      showSuccess(
+      if (!semJanela) showSuccess(
         mudanca.tecnico !== undefined
           ? `Técnico do chamado ${c.chamado} alterado.`
           : mudanca.visita !== undefined
@@ -169,8 +173,10 @@ export default function FilaChamadosClient({
       setEditandoAssunto(null);
       // A ordem e as contagens mudam: o servidor manda a lista nova.
       startTransition(() => router.refresh());
+      return true;
     } catch (e: any) {
       showError(e?.response?.data?.message || "Erro ao alterar o chamado.");
+      return false;
     } finally {
       setSalvando(null);
     }
@@ -917,6 +923,10 @@ export default function FilaChamadosClient({
           chip={chip}
           aoEscolher={escolherVerTecnicos}
           aoAbrir={setVendo}
+          salvando={salvando}
+          arrastando={arrastando}
+          setArrastando={setArrastando}
+          aoAtribuir={(c, tecnico) => alterar(c, { tecnico }, true)}
         />
 
         {/* Consultas de CPF (Consult Center) no mês escolhido */}
