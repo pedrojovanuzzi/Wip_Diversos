@@ -2,7 +2,7 @@
 
 import React, { useMemo } from "react";
 import type { ChamadoFila, TecnicoFila } from "./FilaChamadosClient";
-import { prioridadeDe } from "./prioridades";
+import { BARRA_CRITICO, criticoPendente, prioridadeDe } from "./prioridades";
 
 const SEM_TECNICO = "Sem técnico";
 
@@ -154,7 +154,11 @@ export function ChamadosPorTecnico({
                           type="button"
                           onClick={() => aoAbrir(c)}
                           title="Ver e responder as mensagens"
-                          className="w-full px-3 py-1.5 text-left text-[12px] hover:bg-gray-50"
+                          className={`w-full px-3 py-1.5 text-left text-[12px] ${
+                            criticoPendente(c)
+                              ? `pl-4 bg-red-200 dark:bg-red-900/60 ${BARRA_CRITICO}`
+                              : "hover:bg-gray-50"
+                          }`}
                         >
                           <span className="flex items-center gap-2">
                             <span className="flex-1 min-w-0 truncate font-semibold text-gray-800">

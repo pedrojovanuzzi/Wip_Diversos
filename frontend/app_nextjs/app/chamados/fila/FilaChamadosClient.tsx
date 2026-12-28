@@ -13,7 +13,7 @@ import { CampoAssunto } from "./CampoAssunto";
 import { MensagensChamado } from "./MensagensChamado";
 import { GraficoAssuntos, type PeriodoFechados } from "./GraficoAssuntos";
 import { ChamadosPorTecnico } from "./ChamadosPorTecnico";
-import { PRIORIDADES, prioridadeDe } from "./prioridades";
+import { BARRA_CRITICO, PRIORIDADES, criticoPendente, prioridadeDe } from "./prioridades";
 import { useFilaAoVivo } from "./useFilaAoVivo";
 import { ConsultasCpf, type TotalConsultasCpf } from "./ConsultasCpf";
 
@@ -600,15 +600,16 @@ export default function FilaChamadosClient({
                   const dia = c.visita?.slice(0, 10) || "";
                   const concluido = !!c.concluido_em;
                   const atendendo = !concluido && !!c.atendimento_em;
+                  const critico = criticoPendente(c);
                   const atraso = !concluido && dia && dia < hoje ? diasEntre(dia, hoje) : 0;
                   return (
                     <tr
                       key={c.id}
                       className={`border-b border-gray-100 last:border-b-0 align-top ${
-                        concluido ? "bg-green-100" : atendendo ? "bg-blue-100" : atraso ? "bg-red-50" : "hover:bg-gray-50"
+                        concluido ? "bg-green-100" : atendendo ? "bg-blue-100" : critico ? "bg-red-200 dark:bg-red-900/60" : atraso ? "bg-red-50" : "hover:bg-gray-50"
                       }`}
                     >
-                      <td className="px-2 py-1 font-bold text-gray-800 whitespace-nowrap">
+                      <td className={`px-2 py-1 font-bold text-gray-800 whitespace-nowrap ${critico ? `pl-3.5 ${BARRA_CRITICO}` : ""}`}>
                         {ordem.get(c.id)}º
                         <button
                           type="button"
@@ -632,7 +633,7 @@ export default function FilaChamadosClient({
                         >
                           {!p && <option value={c.prioridade ?? ""}>{c.prioridade || "—"}</option>}
                           {PRIORIDADES.map((x) => (
-                            <option key={x.valor} value={x.valor}>
+                            <option key={x.valor} value={x.valor} className="bg-white text-gray-800 normal-case">
                               {x.rotulo}
                             </option>
                           ))}
