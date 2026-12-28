@@ -164,6 +164,8 @@ class NotificacaoApp {
         return login ?? l.login;
       });
       if (derrubar) notificacaoApp.desconectar(id);
+      // Funcionário tirado do login: os chamados dele somem do app.
+      else if (tecnicos) notificacaoApp.mudou(id);
       descreverAcao(req, `Alterou o login ${nome} do app de notificação`);
       res.status(200).json({ alterado: true });
     } catch (error) {
@@ -260,14 +262,10 @@ class NotificacaoApp {
     notificacaoApp.conectar(loginId, id, Number.isInteger(depois) && depois > 0 ? depois : 0, res);
   }
 
-  /** Últimos 50 avisos do login, do mais novo para o mais antigo. */
+  /** Últimos 50 avisos do login, do mais novo para o mais antigo, só de chamado que ainda está com ele. */
   public async avisos(req: Request, res: Response) {
     try {
-      const avisos = await AppDataSource.query(
-        `SELECT id, chamado, titulo, texto, DATE_FORMAT(criado_em, '%Y-%m-%d %H:%i') AS criado_em
-           FROM notificacao_app_avisos WHERE login_id = ? ORDER BY id DESC LIMIT 50`,
-        [req.sessaoApp!.loginId],
-      );
+      const avisos = await notificacaoApp.avisosDoLogin(req.sessaoApp!.loginId);
       res.status(200).json({ avisos });
     } catch (error) {
       responderErro(res, error, "Erro ao buscar os avisos.");

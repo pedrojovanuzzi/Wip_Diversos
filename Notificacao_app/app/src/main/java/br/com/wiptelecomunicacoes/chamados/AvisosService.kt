@@ -33,6 +33,8 @@ class AvisosService : Service() {
     @Volatile private var ativo = false
     @Volatile private var conexao: HttpURLConnection? = null
     private var redeVoltou = false
+    /** Falta conferir quais chamados ainda são do técnico. Só na thread da conexão. */
+    private var conferir = false
     private var linha: Thread? = null
     private var acordado: PowerManager.WakeLock? = null
 
@@ -91,6 +93,7 @@ class AvisosService : Service() {
         acordado?.release()
         acordado = null
         mudarEstado(Estado.PARADO)
+        vigentes = null
         super.onDestroy()
     }
 
@@ -137,17 +140,42 @@ class AvisosService : Service() {
             Api.conferir(c)
             mudarEstado(Estado.CONECTADO)
             aoConectar()
+            // Enquanto estava sem conexão algum chamado pode ter ido para outro técnico.
+            conferir = true
             c.inputStream.bufferedReader().use { leitor ->
                 while (ativo) {
                     // O servidor manda uma linha a cada 25 s; sem nada em LEITURA_MS, caiu.
                     val texto = leitor.readLine() ?: return
+                    if (texto == ": mudou") conferir = true
                     if (texto.startsWith("data:")) receberAviso(Aviso(JSONObject(texto.substring(5))))
+                    // Se falhar, tenta de novo na próxima linha (no máximo 25 s depois).
+                    if (conferir && texto.startsWith(":")) conferirChamados(token)
                 }
             }
         } finally {
             conexao = null
             c.disconnect()
         }
+    }
+
+    /** Tira da barra e da tela o chamado que não está mais com o técnico. */
+    private fun conferirChamados(token: String) {
+        val ids = try {
+            Api.avisos(token).map { it.id }.toSet()
+        } catch (e: Exception) {
+            Log.i(TAG, "não deu para conferir os chamados: $e")
+            return
+        }
+        conferir = false
+        if (!ativo || sessao.token != token) return
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.activeNotifications
+            .filter { it.tag == "aviso" && it.id.toLong() !in ids }
+            .forEach { nm.cancel(it.tag, it.id) }
+        if (ids == vigentes) return
+        vigentes = ids
+        revisao++
+        avisarTela()
     }
 
     private fun receberAviso(a: Aviso) {
@@ -164,6 +192,8 @@ class AvisosService : Service() {
             .build()
         getSystemService(NotificationManager::class.java).notify("aviso", a.id.toInt(), n)
         sessao.ultimo = a.id
+        vigentes = vigentes?.plus(a.id)
+        revisao++
         avisarTela()
     }
 
@@ -228,6 +258,14 @@ class AvisosService : Service() {
         private const val VIGIA_MS = 15 * 60_000L
 
         @Volatile var estado = Estado.PARADO
+            private set
+
+        /** Avisos de chamados que ainda são do técnico; nulo até a primeira conferência. */
+        @Volatile var vigentes: Set<Long>? = null
+            private set
+
+        /** Muda quando a lista de avisos muda. Só a thread da conexão altera. */
+        @Volatile var revisao = 0
             private set
 
         /** A tela aberta, se houver: chamada na thread principal quando algo muda. */

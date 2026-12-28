@@ -23,6 +23,25 @@ class ChamadoActivity : Tela() {
         carregar()
     }
 
+    override fun onResume() {
+        super.onResume()
+        AvisosService.aoMudar = ::fecharSePerdeu
+        fecharSePerdeu()
+    }
+
+    override fun onPause() {
+        AvisosService.aoMudar = null
+        super.onPause()
+    }
+
+    /** O chamado foi para outro técnico com a tela aberta: some daqui também. */
+    private fun fecharSePerdeu() {
+        val vigentes = AvisosService.vigentes ?: return
+        if (isFinishing || intent.getLongExtra(AVISO, 0) in vigentes) return
+        Toast.makeText(this, "Este chamado não está mais com você.", Toast.LENGTH_LONG).show()
+        finish()
+    }
+
     private fun comecar(titulo: String) {
         coluna.removeAllViews()
         coluna.addView(botao("Voltar", cheio = false).apply { setOnClickListener { finish() } }, margem(0, 16))

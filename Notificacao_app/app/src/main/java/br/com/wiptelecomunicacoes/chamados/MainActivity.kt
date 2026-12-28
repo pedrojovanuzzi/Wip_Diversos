@@ -23,7 +23,8 @@ class MainActivity : Tela() {
     private var situacao: TextView? = null
     private var alertas: LinearLayout? = null
     private var lista: LinearLayout? = null
-    private var ultimoNaTela = -1L
+    /** Revisão da lista que está na tela; -1 = buscar. */
+    private var naTela = -1
 
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
@@ -35,7 +36,7 @@ class MainActivity : Tela() {
         super.onResume()
         AvisosService.aoMudar = ::atualizar
         AvisosService.ligar(this)
-        ultimoNaTela = -1
+        naTela = -1
         atualizar()
     }
 
@@ -51,7 +52,7 @@ class MainActivity : Tela() {
         situacao = null
         alertas = null
         lista = null
-        ultimoNaTela = -1
+        naTela = -1
         if (sessao.token == null) montarEntrada() else montarPrincipal()
     }
 
@@ -152,7 +153,7 @@ class MainActivity : Tela() {
         s.text = rotulo
         s.setTextColor(getColor(cor))
         mostrarAlertas()
-        if (ultimoNaTela != sessao.ultimo) buscarAvisos()
+        if (naTela != AvisosService.revisao) buscarAvisos()
     }
 
     private fun mostrarAlertas() {
@@ -179,21 +180,23 @@ class MainActivity : Tela() {
 
     private fun buscarAvisos() {
         val token = sessao.token ?: return
-        val marca = sessao.ultimo
-        ultimoNaTela = marca
+        val marca = AvisosService.revisao
+        naTela = marca
         thread {
             val avisos = runCatching { Api.avisos(token) }
             runOnUiThread {
                 val l = lista ?: return@runOnUiThread
+                // Já há uma busca mais nova.
+                if (marca < naTela) return@runOnUiThread
                 val dados = avisos.getOrNull()
                 if (dados == null) {
                     // Tenta de novo na próxima mudança (ex.: a conexão voltou).
-                    ultimoNaTela = -1
+                    naTela = -1
                     if (l.childCount == 0) l.addView(texto("Não foi possível carregar os avisos.", 15f, R.color.texto_fraco))
                     return@runOnUiThread
                 }
                 l.removeAllViews()
-                if (dados.isEmpty()) l.addView(texto("Nenhum aviso ainda.", 15f, R.color.texto_fraco))
+                if (dados.isEmpty()) l.addView(texto("Nenhum chamado com você agora.", 15f, R.color.texto_fraco))
                 dados.forEach { l.addView(cartao(it), margem(8, 0)) }
             }
         }

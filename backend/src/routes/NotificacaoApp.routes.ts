@@ -35,8 +35,10 @@ router.post("/logins/:id/teste", protegido(5), NotificacaoApp.testar);
 router.post("/app/login", loginLimiter, NotificacaoApp.entrar);
 // Canal aberto (Server-Sent Events) por onde os avisos chegam no celular.
 // ?depois= é o id do último aviso já mostrado; manda os seguintes.
+// A linha ": mudou" diz que algum chamado saiu do técnico: o app busca a lista de novo.
 router.get("/app/eventos", sessaoNotificacaoApp, NotificacaoApp.eventos);
-// Últimos 50 avisos do login, para a tela do app.
+// Últimos 50 avisos do login, para a tela do app. Chamado que passou para outro
+// técnico não vem mais.
 router.get("/app/avisos", sessaoNotificacaoApp, NotificacaoApp.avisos);
 // Chamado de um aviso, com endereço, contato e rede do cliente e as mensagens. Só
 // enquanto o chamado estiver com um dos técnicos do login. Sem CPF nem senhas.

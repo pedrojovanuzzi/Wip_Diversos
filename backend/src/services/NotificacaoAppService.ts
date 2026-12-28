@@ -12,6 +12,9 @@ import { agoraMk } from "./mkauthTitulos";
  * que mostrou e manda ao reconectar, então o que saiu enquanto ele estava sem
  * internet chega depois, sem repetir.
  *
+ * O chamado que sai do técnico some do app: a lista (`avisosDoLogin`) só traz os
+ * que ainda estão com ele, e a linha `: mudou` no canal faz o app buscá-la de novo.
+ *
  * As conexões ficam na memória: vale para um processo só (como o pm2 roda hoje).
  */
 
@@ -32,6 +35,20 @@ interface Conexao {
   /** Chegou aviso novo durante um envio: passa de novo. */
   denovo: boolean;
 }
+
+/** Aviso como o app recebe. */
+export interface AvisoDoApp {
+  id: number;
+  chamado: string | null;
+  titulo: string;
+  texto: string;
+  criado_em: string;
+}
+
+const COLUNAS_AVISO = `a.id, a.chamado, a.titulo, a.texto, DATE_FORMAT(a.criado_em, '%Y-%m-%d %H:%i') AS criado_em`;
+/** O chamado pode ir e voltar para o mesmo técnico: vale só o aviso mais novo dele. */
+const MAIS_NOVO = `NOT EXISTS (SELECT 1 FROM notificacao_app_avisos n
+                     WHERE n.login_id = a.login_id AND n.chamado = a.chamado AND n.id > a.id)`;
 
 const PRIORIDADE: Record<string, string> = {
   critica: "Crítica",
@@ -91,9 +108,47 @@ class NotificacaoAppService {
     await this.empurrar(loginId);
   }
 
+  /** Os 50 avisos mais novos do login, sem os de chamado que não está mais com ele. */
+  public async avisosDoLogin(loginId: number): Promise<AvisoDoApp[]> {
+    const avisos: AvisoDoApp[] = await AppDataSource.query(
+      // Busca mais do que mostra, porque os que saíram do técnico são descartados.
+      `SELECT ${COLUNAS_AVISO} FROM notificacao_app_avisos a
+        WHERE a.login_id = ? AND ${MAIS_NOVO} ORDER BY a.id DESC LIMIT 200`,
+      [loginId],
+    );
+    return (await this.aindaDoLogin(loginId, avisos)).slice(0, 50);
+  }
+
+  /**
+   * Avisa os aparelhos do login que a lista de chamados mudou. É uma linha de
+   * comentário do SSE: a versão antiga do app ignora.
+   */
+  public mudou(loginId: number) {
+    for (const c of this.conexoes) if (c.loginId === loginId) c.res.write(": mudou\n\n");
+  }
+
+  /** Tira os avisos de chamado cujo técnico atual, no MK-Auth, não é do login. */
+  private async aindaDoLogin(loginId: number, avisos: AvisoDoApp[]): Promise<AvisoDoApp[]> {
+    const numeros = [...new Set(avisos.filter((a) => a.chamado).map((a) => String(a.chamado)))];
+    if (!numeros.length) return avisos;
+    const [chamados, tecnicos] = await Promise.all([
+      MkauthSource.query(
+        `SELECT chamado, COALESCE(tecnico, 0) AS tecnico FROM sis_suporte WHERE chamado IN (?)`,
+        [numeros],
+      ),
+      AppDataSource.query(`SELECT tecnico_id FROM notificacao_app_tecnicos WHERE login_id = ?`, [loginId]),
+    ]);
+    const meus = new Set(tecnicos.map((t: any) => Number(t.tecnico_id)));
+    const comigo = new Set(
+      chamados.filter((c: any) => meus.has(Number(c.tecnico))).map((c: any) => String(c.chamado)),
+    );
+    return avisos.filter((a) => !a.chamado || comigo.has(String(a.chamado)));
+  }
+
   /**
    * Confere o técnico atual do chamado e, se ele mudou desde a última vez,
-   * avisa os logins ativos atrelados ao técnico novo. Nunca lança: o aviso não
+   * avisa os logins ativos atrelados ao técnico novo e tira o chamado do app de
+   * quem o perdeu. Nunca lança: o aviso não
    * pode derrubar a alteração do chamado.
    *
    * Um chamado por vez, porque a fila do painel e a vigia do MK-Auth podem
@@ -170,30 +225,37 @@ class NotificacaoAppService {
     ].join("\n");
 
     // Técnico conhecido e avisos juntos: se um falhar, a próxima passada tenta de novo.
-    const avisados = await AppDataSource.transaction(async (m) => {
+    const resultado = await AppDataSource.transaction(async (m) => {
       const [antes] = await m.query(
         `SELECT tecnico_id FROM notificacao_app_chamados WHERE chamado_id = ? FOR UPDATE`,
         [chamadoId],
       );
-      if (antes && Number(antes.tecnico_id) === tecnico) return [];
+      if (antes && Number(antes.tecnico_id) === tecnico) return null;
       await m.query(
         `INSERT INTO notificacao_app_chamados (chamado_id, tecnico_id) VALUES (?, ?)
          ON DUPLICATE KEY UPDATE tecnico_id = VALUES(tecnico_id)`,
         [chamadoId, tecnico],
       );
-      if (tecnico <= 0) return [];
-      const logins: { id: number }[] = await m.query(
+      // Quem já tinha aviso deste chamado: pode ter acabado de perder ele.
+      const tinham: { id: number }[] = await m.query(
+        `SELECT DISTINCT login_id AS id FROM notificacao_app_avisos WHERE chamado = ?`,
+        [String(c.chamado)],
+      );
+      if (tecnico <= 0) return { tinham, avisados: [] };
+      const avisados: { id: number }[] = await m.query(
         `SELECT l.id FROM notificacao_app_logins l
            JOIN notificacao_app_tecnicos t ON t.login_id = l.id
           WHERE t.tecnico_id = ? AND l.ativo = 1`,
         [tecnico],
       );
-      for (const l of logins) {
+      for (const l of avisados) {
         await this.gravar(m, l.id, `Novo chamado: ${c.assunto || "sem assunto"}`, texto, String(c.chamado));
       }
-      return logins;
+      return { tinham, avisados };
     });
-    for (const l of avisados) await this.empurrar(l.id);
+    if (!resultado) return;
+    for (const l of resultado.tinham) this.mudou(l.id);
+    for (const l of resultado.avisados) await this.empurrar(l.id);
   }
 
   private async gravar(
@@ -227,16 +289,19 @@ class NotificacaoAppService {
       let cheio: boolean;
       do {
         c.denovo = false;
-        const avisos: any[] = await AppDataSource.query(
-          `SELECT id, chamado, titulo, texto, DATE_FORMAT(criado_em, '%Y-%m-%d %H:%i') AS criado_em
-             FROM notificacao_app_avisos WHERE login_id = ? AND id > ? ORDER BY id LIMIT ${LOTE}`,
+        const avisos: AvisoDoApp[] = await AppDataSource.query(
+          `SELECT ${COLUNAS_AVISO} FROM notificacao_app_avisos a
+            WHERE a.login_id = ? AND a.id > ? AND ${MAIS_NOVO} ORDER BY a.id LIMIT ${LOTE}`,
           [c.loginId, c.ultimo],
         );
-        for (const a of avisos) {
+        // Celular que estava sem internet não toca por chamado que já foi para
+        // outro. Com o MK-Auth fora do ar, manda todos: melhor sobrar que faltar.
+        const vale = await this.aindaDoLogin(c.loginId, avisos).catch(() => avisos);
+        for (const a of vale) {
           if (!this.conexoes.has(c)) return;
           c.res.write(`id: ${a.id}\nevent: aviso\ndata: ${JSON.stringify(a)}\n\n`);
-          c.ultimo = Number(a.id);
         }
+        if (avisos.length) c.ultimo = Number(avisos[avisos.length - 1].id);
         cheio = avisos.length === LOTE;
       } while (cheio || c.denovo);
     } catch (error) {

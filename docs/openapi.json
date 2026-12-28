@@ -8093,7 +8093,7 @@
         ],
         "summary": "NotificacaoApp.avisos",
         "operationId": "get_api_notificacao_app_app_avisos",
-        "description": "Últimos 50 avisos do login, para a tela do app.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:40` → `NotificacaoApp.avisos`",
+        "description": "Últimos 50 avisos do login, para a tela do app. Chamado que passou para outro\ntécnico não vem mais.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:42` → `NotificacaoApp.avisos`",
         "security": [
           {
             "sessaoNotificacao": []
@@ -8118,7 +8118,7 @@
         ],
         "summary": "NotificacaoApp.detalhes",
         "operationId": "get_api_notificacao_app_app_avisos_id",
-        "description": "Chamado de um aviso, com endereço, contato e rede do cliente e as mensagens. Só\nenquanto o chamado estiver com um dos técnicos do login. Sem CPF nem senhas.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:43` → `NotificacaoApp.detalhes`",
+        "description": "Chamado de um aviso, com endereço, contato e rede do cliente e as mensagens. Só\nenquanto o chamado estiver com um dos técnicos do login. Sem CPF nem senhas.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:45` → `NotificacaoApp.detalhes`",
         "security": [
           {
             "sessaoNotificacao": []
@@ -8153,7 +8153,7 @@
         ],
         "summary": "NotificacaoApp.eventos",
         "operationId": "get_api_notificacao_app_app_eventos",
-        "description": "Canal aberto (Server-Sent Events) por onde os avisos chegam no celular.\n?depois= é o id do último aviso já mostrado; manda os seguintes.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:38` → `NotificacaoApp.eventos`",
+        "description": "Canal aberto (Server-Sent Events) por onde os avisos chegam no celular.\n?depois= é o id do último aviso já mostrado; manda os seguintes.\nA linha \": mudou\" diz que algum chamado saiu do técnico: o app busca a lista de novo.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:39` → `NotificacaoApp.eventos`",
         "security": [
           {
             "sessaoNotificacao": []
@@ -8210,7 +8210,7 @@
         ],
         "summary": "NotificacaoApp.sair",
         "operationId": "post_api_notificacao_app_app_sair",
-        "description": "Sai do app neste aparelho.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:45` → `NotificacaoApp.sair`",
+        "description": "Sai do app neste aparelho.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:47` → `NotificacaoApp.sair`",
         "security": [
           {
             "sessaoNotificacao": []

@@ -14,6 +14,9 @@ Não usa Firebase. O app mantém uma conexão aberta com o backend
 plano, por isso existe um aviso fixo na barra. Todo aviso é gravado no banco antes de
 ser enviado: o que sair com o celular sem internet chega quando ele reconectar.
 
+Quando o chamado passa para outro técnico (ou fica sem técnico), o backend manda a linha `: mudou` e o
+app busca a lista de novo: o chamado some da tela e a notificação sai da barra.
+
 - `AvisosService.kt`: conexão, reconexão e notificações.
 - `ReligarReceiver.kt`: religa ao reiniciar o celular, atualizar o app ou pelo alarme de 15 min.
 - `MainActivity.kt`: entrada, situação da conexão e últimos avisos.
