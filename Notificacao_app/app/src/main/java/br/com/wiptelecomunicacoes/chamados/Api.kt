@@ -73,5 +73,9 @@ object Api {
 
     fun chamado(token: String, aviso: Long): JSONObject = pedir("/avisos/$aviso", token, null)
 
+    fun concluir(token: String, aviso: Long, senha: String) {
+        pedir("/avisos/$aviso/concluir", token, JSONObject().put("senha", senha))
+    }
+
     fun sair(token: String) { pedir("/sair", token, JSONObject()) }
 }

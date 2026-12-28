@@ -8093,7 +8093,7 @@
         ],
         "summary": "NotificacaoApp.avisos",
         "operationId": "get_api_notificacao_app_app_avisos",
-        "description": "Últimos 50 avisos do login, para a tela do app. Chamado que passou para outro\ntécnico não vem mais.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:42` → `NotificacaoApp.avisos`",
+        "description": "Últimos 50 avisos do login, para a tela do app. Chamado que passou para outro\ntécnico não vem mais.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:53` → `NotificacaoApp.avisos`",
         "security": [
           {
             "sessaoNotificacao": []
@@ -8118,7 +8118,7 @@
         ],
         "summary": "NotificacaoApp.detalhes",
         "operationId": "get_api_notificacao_app_app_avisos_id",
-        "description": "Chamado de um aviso, com endereço, contato e rede do cliente e as mensagens. Só\nenquanto o chamado estiver com um dos técnicos do login. Sem CPF nem senhas.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:45` → `NotificacaoApp.detalhes`",
+        "description": "Chamado de um aviso, com endereço, contato, login e senha PPPoE e rede do cliente\ne as mensagens. Só enquanto o chamado estiver aberto e com um dos técnicos do\nlogin. Sem CPF nem dados financeiros.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:57` → `NotificacaoApp.detalhes`",
         "security": [
           {
             "sessaoNotificacao": []
@@ -8146,6 +8146,55 @@
         ]
       }
     },
+    "/api/notificacao-app/app/avisos/{id}/concluir": {
+      "post": {
+        "tags": [
+          "NotificacaoApp"
+        ],
+        "summary": "NotificacaoApp.concluir",
+        "operationId": "post_api_notificacao_app_app_avisos_id_concluir",
+        "description": "Marca o chamado do aviso como concluído, igual ao botão da fila (não fecha no\nMK-Auth). Corpo: { senha }, a do próprio login do app, para confirmar.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login); com limite de tentativas.\n\n**Código:** `routes/NotificacaoApp.routes.ts:60` → `NotificacaoApp.concluir`",
+        "security": [
+          {
+            "sessaoNotificacao": []
+          }
+        ],
+        "x-portaria": "token do aparelho do app de notificação (POST /api/notificacao-app/app/login); com limite de tentativas",
+        "x-nivel-minimo": 0,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "429": {
+            "description": "Muitas tentativas"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notificacao-app/app/eventos": {
       "get": {
         "tags": [
@@ -8153,7 +8202,7 @@
         ],
         "summary": "NotificacaoApp.eventos",
         "operationId": "get_api_notificacao_app_app_eventos",
-        "description": "Canal aberto (Server-Sent Events) por onde os avisos chegam no celular.\n?depois= é o id do último aviso já mostrado; manda os seguintes.\nA linha \": mudou\" diz que algum chamado saiu do técnico: o app busca a lista de novo.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:39` → `NotificacaoApp.eventos`",
+        "description": "Canal aberto (Server-Sent Events) por onde os avisos chegam no celular.\n?depois= é o id do último aviso já mostrado; manda os seguintes.\nA linha \": mudou\" diz que algum chamado saiu do técnico ou foi fechado: o app busca a lista de novo.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:50` → `NotificacaoApp.eventos`",
         "security": [
           {
             "sessaoNotificacao": []
@@ -8178,7 +8227,7 @@
         ],
         "summary": "NotificacaoApp.entrar",
         "operationId": "post_api_notificacao_app_app_login",
-        "description": "Entrada do app no celular do técnico. Pública porque é ela que confere o login\ne a senha. Devolve o token do aparelho, que não serve para o painel.\n\n**Portaria:** pública; com limite de tentativas.\n\n**Código:** `routes/NotificacaoApp.routes.ts:35` → `NotificacaoApp.entrar`",
+        "description": "Entrada do app no celular do técnico. Pública porque é ela que confere o login\ne a senha. Devolve o token do aparelho, que não serve para o painel.\n\n**Portaria:** pública; com limite de tentativas.\n\n**Código:** `routes/NotificacaoApp.routes.ts:46` → `NotificacaoApp.entrar`",
         "security": [],
         "x-portaria": "pública; com limite de tentativas",
         "x-nivel-minimo": 0,
@@ -8210,7 +8259,7 @@
         ],
         "summary": "NotificacaoApp.sair",
         "operationId": "post_api_notificacao_app_app_sair",
-        "description": "Sai do app neste aparelho.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:47` → `NotificacaoApp.sair`",
+        "description": "Sai do app neste aparelho.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:62` → `NotificacaoApp.sair`",
         "security": [
           {
             "sessaoNotificacao": []
@@ -8246,7 +8295,7 @@
         ],
         "summary": "NotificacaoApp.listar",
         "operationId": "get_api_notificacao_app_logins",
-        "description": "Logins do app de notificação dos técnicos, com os funcionários atrelados e os\naparelhos de cada um, e a lista de funcionários do MK-Auth para escolher.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:22` → `NotificacaoApp.listar`",
+        "description": "Logins do app de notificação dos técnicos, com os funcionários atrelados e os\naparelhos de cada um, e a lista de funcionários do MK-Auth para escolher.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:33` → `NotificacaoApp.listar`",
         "security": [
           {
             "bearerAuth": []
@@ -8272,7 +8321,7 @@
         ],
         "summary": "NotificacaoApp.criar",
         "operationId": "post_api_notificacao_app_logins",
-        "description": "Cria um login do app. Corpo: { login, senha, tecnicos: number[] }.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:24` → `NotificacaoApp.criar`",
+        "description": "Cria um login do app. Corpo: { login, senha, tecnicos: number[] }.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:35` → `NotificacaoApp.criar`",
         "security": [
           {
             "bearerAuth": []
@@ -8311,7 +8360,7 @@
         ],
         "summary": "NotificacaoApp.alterar",
         "operationId": "put_api_notificacao_app_logins_id",
-        "description": "Muda login, senha, funcionários e/ou ativo. Trocar a senha ou desativar tira\no login de todos os aparelhos. Corpo: { login?, senha?, tecnicos?, ativo? }.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:27` → `NotificacaoApp.alterar`",
+        "description": "Muda login, senha, funcionários e/ou ativo. Trocar a senha ou desativar tira\no login de todos os aparelhos. Corpo: { login?, senha?, tecnicos?, ativo? }.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:38` → `NotificacaoApp.alterar`",
         "security": [
           {
             "bearerAuth": []
@@ -8358,7 +8407,7 @@
         ],
         "summary": "NotificacaoApp.excluir",
         "operationId": "delete_api_notificacao_app_logins_id",
-        "description": "Exclui o login, os aparelhos e os avisos dele.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:29` → `NotificacaoApp.excluir`",
+        "description": "Exclui o login, os aparelhos e os avisos dele.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:40` → `NotificacaoApp.excluir`",
         "security": [
           {
             "bearerAuth": []
@@ -8396,7 +8445,7 @@
         ],
         "summary": "NotificacaoApp.testar",
         "operationId": "post_api_notificacao_app_logins_id_teste",
-        "description": "Manda uma notificação de teste para os aparelhos do login.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:31` → `NotificacaoApp.testar`",
+        "description": "Manda uma notificação de teste para os aparelhos do login.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:42` → `NotificacaoApp.testar`",
         "security": [
           {
             "bearerAuth": []

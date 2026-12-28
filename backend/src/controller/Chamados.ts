@@ -9,11 +9,13 @@ import { SelectQueryBuilder } from "typeorm";
 import crypto from "crypto";
 import {
   agoraMk,
+  autorDe,
   dois,
   ErroDeUso,
   registrarAtividade,
   usuarioDe,
 } from "../services/mkauthTitulos";
+import { marcarConcluido } from "../services/chamadoConcluido";
 import notificacaoApp from "../services/NotificacaoAppService";
 
 type CategoryTotals = {
@@ -1702,32 +1704,7 @@ class Chamados {
     }
 
     try {
-      await MkauthSource.transaction(async (m) => {
-        const [c] = await m.query(
-          `SELECT id, chamado, tecnico FROM sis_suporte
-            WHERE id = ? AND status = 'aberto' LIMIT 1 FOR UPDATE`,
-          [id],
-        );
-        if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
-        if (concluido && !(Number(c.tecnico) > 0)) {
-          throw new ErroDeUso("Escolha o técnico antes de concluir o chamado.");
-        }
-        // Já marcado por outro PC: fica a primeira marca.
-        const r = concluido
-          ? await AppDataSource.query(
-              `INSERT IGNORE INTO chamados_concluidos (chamado_id, em, por) VALUES (?, ?, ?)`,
-              [id, agoraMk(), usuarioDe(req)],
-            )
-          : await AppDataSource.query(`DELETE FROM chamados_concluidos WHERE chamado_id = ?`, [id]);
-        if (!r.affectedRows) return;
-        await registrarAtividade(
-          m,
-          req,
-          concluido
-            ? `marcou o chamado ${c.chamado} como concluído`
-            : `desfez a conclusão do chamado ${c.chamado}`,
-        );
-      });
+      await marcarConcluido(id, concluido, autorDe(req));
       res.status(200).json({ concluido });
     } catch (error) {
       if (error instanceof ErroDeUso) {
@@ -1858,6 +1835,8 @@ class Chamados {
         await AppDataSource.query(`DELETE FROM chamados_concluidos WHERE chamado_id = ?`, [id]);
         await AppDataSource.query(`DELETE FROM chamados_atendimento WHERE chamado_id = ?`, [id]);
       });
+      // Some do app do técnico sem esperar a próxima passada da vigia.
+      void notificacaoApp.vigiarMkauth();
       res.status(200).json({ fechado: true });
     } catch (error) {
       if (error instanceof ErroDeUso) {

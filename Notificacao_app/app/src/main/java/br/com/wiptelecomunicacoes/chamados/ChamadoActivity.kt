@@ -1,10 +1,13 @@
 package br.com.wiptelecomunicacoes.chamados
 
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
 import org.json.JSONObject
@@ -34,11 +37,11 @@ class ChamadoActivity : Tela() {
         super.onPause()
     }
 
-    /** O chamado foi para outro técnico com a tela aberta: some daqui também. */
+    /** O chamado foi fechado ou foi para outro técnico com a tela aberta: some daqui também. */
     private fun fecharSePerdeu() {
         val vigentes = AvisosService.vigentes ?: return
         if (isFinishing || intent.getLongExtra(AVISO, 0) in vigentes) return
-        Toast.makeText(this, "Este chamado não está mais com você.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Este chamado foi fechado ou passou para outro técnico.", Toast.LENGTH_LONG).show()
         finish()
     }
 
@@ -81,6 +84,61 @@ class ChamadoActivity : Tela() {
             val campos = s.getJSONArray("campos")
             for (j in 0 until campos.length()) campo(cartao, campos.getJSONObject(j))
             coluna.addView(cartao)
+        }
+        if (!dados.optBoolean("concluido")) {
+            coluna.addView(
+                botao("Concluir chamado", cheio = true).apply { setOnClickListener { pedirSenha() } }, margem(24, 0),
+            )
+        }
+    }
+
+    /** Confirma a conclusão com a senha do login. Senha errada não fecha a janela. */
+    private fun pedirSenha() {
+        val senha = campo(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, View.AUTOFILL_HINT_PASSWORD)
+        val erro = texto("", 15f, R.color.erro).apply { visibility = View.GONE }
+        val corpo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(texto("Digite a senha do seu login (${Sessao(context).login}) para confirmar.", 15f), margem(0, 12))
+            addView(senha)
+            addView(erro, margem(8, 0))
+        }
+        val janela = AlertDialog.Builder(this)
+            .setTitle("Concluir chamado")
+            .setView(corpo)
+            .setPositiveButton("Concluir", null)
+            .setNegativeButton("Cancelar", null)
+            .show()
+        val confirmar = janela.getButton(AlertDialog.BUTTON_POSITIVE)
+        // Aqui e não no Builder, que fecharia a janela a cada toque.
+        confirmar.setOnClickListener {
+            val token = Sessao(this).token ?: return@setOnClickListener finish()
+            val id = intent.getLongExtra(AVISO, 0)
+            val digitada = senha.text.toString()
+            confirmar.isEnabled = false
+            erro.visibility = View.GONE
+            thread {
+                val falha = try {
+                    Api.concluir(token, id, digitada)
+                    null
+                } catch (e: ErroApi) {
+                    e.message
+                } catch (e: Exception) {
+                    "Sem conexão com o servidor. Confira a internet e tente de novo."
+                }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    if (falha == null) {
+                        janela.dismiss()
+                        Toast.makeText(this, "Chamado concluído.", Toast.LENGTH_LONG).show()
+                        carregar()
+                    } else {
+                        erro.text = falha
+                        erro.visibility = View.VISIBLE
+                        confirmar.isEnabled = true
+                    }
+                }
+            }
         }
     }
 

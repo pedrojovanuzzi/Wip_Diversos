@@ -4,7 +4,8 @@ import { Request, Response } from "express";
 import AppDataSource from "../database/DataSource";
 import MkauthSource from "../database/MkauthSource";
 import { hashDoToken } from "../middleware/SessaoNotificacaoApp";
-import { agoraMk, ErroDeUso } from "../services/mkauthTitulos";
+import { marcarConcluido } from "../services/chamadoConcluido";
+import { agoraMk, autorDe, ErroDeUso } from "../services/mkauthTitulos";
 import { COLUNAS_DO_CLIENTE, secoesDoChamado } from "../services/notificacaoAppDetalhes";
 import notificacaoApp from "../services/NotificacaoAppService";
 import { descreverAcao } from "../utils/auditoria";
@@ -62,6 +63,34 @@ function responderErro(res: Response, error: any, mensagem: string) {
   }
   console.error(`[NotificacaoApp] ${mensagem}`, error);
   res.status(500).json({ message: mensagem });
+}
+
+/**
+ * Chamado do aviso `:id`. Lança se o aviso não é do login, se o chamado foi
+ * fechado ou se o técnico atual dele não está mais atrelado ao login.
+ */
+async function chamadoDoAviso(req: Request) {
+  const { loginId } = req.sessaoApp!;
+  const [aviso] = await AppDataSource.query(
+    `SELECT chamado FROM notificacao_app_avisos WHERE id = ? AND login_id = ? LIMIT 1`,
+    [Number(req.params.id) || 0, loginId],
+  );
+  if (!aviso?.chamado) throw new ErroDeUso("Chamado não encontrado.");
+  const [c] = await MkauthSource.query(
+    `SELECT id, chamado, assunto, status, prioridade, login, nome, COALESCE(tecnico, 0) AS tecnico,
+            DATE_FORMAT(visita, '%d/%m/%Y %H:%i') AS visita,
+            DATE_FORMAT(abertura, '%d/%m/%Y %H:%i') AS abertura
+       FROM sis_suporte WHERE chamado = ? LIMIT 1`,
+    [aviso.chamado],
+  );
+  if (!c) throw new ErroDeUso("Este chamado não existe mais no MK-Auth.");
+  if (c.status !== "aberto") throw new ErroDeUso("Este chamado já foi fechado.");
+  const [meu] = await AppDataSource.query(
+    `SELECT 1 FROM notificacao_app_tecnicos WHERE login_id = ? AND tecnico_id = ? LIMIT 1`,
+    [loginId, c.tecnico],
+  );
+  if (!meu) throw new ErroDeUso("Este chamado não está mais com você.");
+  return c;
 }
 
 class NotificacaoApp {
@@ -262,7 +291,7 @@ class NotificacaoApp {
     notificacaoApp.conectar(loginId, id, Number.isInteger(depois) && depois > 0 ? depois : 0, res);
   }
 
-  /** Últimos 50 avisos do login, do mais novo para o mais antigo, só de chamado que ainda está com ele. */
+  /** Últimos 50 avisos do login, do mais novo para o mais antigo, só de chamado aberto que ainda está com ele. */
   public async avisos(req: Request, res: Response) {
     try {
       const avisos = await notificacaoApp.avisosDoLogin(req.sessaoApp!.loginId);
@@ -273,41 +302,15 @@ class NotificacaoApp {
   }
 
   /**
-   * Chamado de um aviso, com o cadastro do cliente (endereço, contato, rede) e
-   * as mensagens. Só abre enquanto o chamado estiver com um dos técnicos do
-   * login: quem perdeu o chamado perde também os dados do cliente.
+   * Chamado de um aviso, com o cadastro do cliente (endereço, contato, login e
+   * senha PPPoE, rede) e as mensagens. Só abre enquanto o chamado estiver aberto
+   * e com um dos técnicos do login: quem perdeu o chamado perde também os dados
+   * do cliente. `concluido` diz se o app ainda mostra o botão de concluir.
    */
   public async detalhes(req: Request, res: Response) {
     try {
-      const { loginId } = req.sessaoApp!;
-      const [aviso] = await AppDataSource.query(
-        `SELECT chamado FROM notificacao_app_avisos WHERE id = ? AND login_id = ? LIMIT 1`,
-        [Number(req.params.id) || 0, loginId],
-      );
-      if (!aviso?.chamado) {
-        res.status(404).json({ message: "Chamado não encontrado." });
-        return;
-      }
-      const [c] = await MkauthSource.query(
-        `SELECT chamado, assunto, status, prioridade, login, nome, COALESCE(tecnico, 0) AS tecnico,
-                DATE_FORMAT(visita, '%d/%m/%Y %H:%i') AS visita,
-                DATE_FORMAT(abertura, '%d/%m/%Y %H:%i') AS abertura
-           FROM sis_suporte WHERE chamado = ? LIMIT 1`,
-        [aviso.chamado],
-      );
-      if (!c) {
-        res.status(404).json({ message: "Este chamado não existe mais no MK-Auth." });
-        return;
-      }
-      const [meu] = await AppDataSource.query(
-        `SELECT 1 FROM notificacao_app_tecnicos WHERE login_id = ? AND tecnico_id = ? LIMIT 1`,
-        [loginId, c.tecnico],
-      );
-      if (!meu) {
-        res.status(403).json({ message: "Este chamado não está mais com você." });
-        return;
-      }
-      const [[cliente], mensagens] = await Promise.all([
+      const c = await chamadoDoAviso(req);
+      const [[cliente], mensagens, [marca]] = await Promise.all([
         MkauthSource.query(
           `SELECT ${COLUNAS_DO_CLIENTE.map((x) => `\`${x}\``).join(", ")}
              FROM sis_cliente WHERE login = ? ORDER BY cli_ativado = 's' DESC LIMIT 1`,
@@ -318,13 +321,41 @@ class NotificacaoApp {
              FROM sis_msg WHERE chamado = ? ORDER BY sis_msg.msg_data DESC, id DESC LIMIT 50`,
           [c.chamado],
         ),
+        AppDataSource.query(
+          `SELECT por, DATE_FORMAT(em, '%d/%m/%Y %H:%i') AS em FROM chamados_concluidos WHERE chamado_id = ?`,
+          [c.id],
+        ),
       ]);
+      const concluido = marca ? `${marca.em} por ${marca.por}` : null;
       res.status(200).json({
         titulo: c.nome || c.login || "Chamado",
-        secoes: secoesDoChamado(c, cliente ?? null, mensagens.reverse()),
+        concluido: !!marca,
+        secoes: secoesDoChamado({ ...c, concluido }, cliente ?? null, mensagens.reverse()),
       });
     } catch (error) {
       responderErro(res, error, "Erro ao buscar o chamado.");
+    }
+  }
+
+  /**
+   * Marca como concluído o chamado de um aviso, igual ao botão da fila: ele fica
+   * à espera de ser fechado pelo escritório. Corpo: `{ senha }`, a do login do app.
+   */
+  public async concluir(req: Request, res: Response) {
+    try {
+      const [l] = await AppDataSource.query(
+        `SELECT login, senha FROM notificacao_app_logins WHERE id = ?`,
+        [req.sessaoApp!.loginId],
+      );
+      if (!l || !(await bcrypt.compare(String(req.body?.senha ?? ""), l.senha))) {
+        throw new ErroDeUso("Senha incorreta.");
+      }
+      const c = await chamadoDoAviso(req);
+      const { ip } = autorDe(req);
+      await marcarConcluido(Number(c.id), true, { usuario: l.login.slice(0, 20), ip }, " pelo app");
+      res.status(200).json({ concluido: true });
+    } catch (error) {
+      responderErro(res, error, "Erro ao concluir o chamado.");
     }
   }
 

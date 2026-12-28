@@ -2,7 +2,8 @@
  * Monta a tela do chamado no app dos técnicos. Vai pronta (seções e campos com
  * rótulo), para dar para acrescentar um dado sem instalar outro APK.
  *
- * De propósito não vão CPF, RG, e-mail, dados financeiros nem a senha PPPoE.
+ * Vão o login e a senha PPPoE, que o técnico usa para configurar o roteador. De
+ * propósito não vão CPF, RG, e-mail nem dados financeiros.
  */
 
 export interface CampoDoApp {
@@ -20,7 +21,7 @@ export interface SecaoDoApp {
 
 /** Colunas do sis_cliente que o app mostra. */
 export const COLUNAS_DO_CLIENTE = [
-  "nome", "login", "cli_ativado", "bloqueado", "plano", "contrato", "obs",
+  "nome", "login", "senha", "cli_ativado", "bloqueado", "plano", "contrato", "obs",
   "endereco", "numero", "complemento", "bairro", "cidade", "estado", "cep", "coordenadas",
   "endereco_res", "numero_res", "complemento_res", "bairro_res", "cidade_res", "estado_res", "cep_res",
   "fone", "celular", "celular2",
@@ -82,6 +83,10 @@ export function secoesDoChamado(
   const campo = (rotulo: string, valor: unknown): CampoDoApp => ({
     rotulo, valor: limpo(valor), tipo: "texto", alvo: null,
   });
+  // Fica na tela mesmo vazio (e mostra o 0), para o técnico saber que falta no cadastro.
+  const sempre = (rotulo: string, valor: unknown): CampoDoApp => ({
+    ...campo(rotulo, null), valor: String(valor ?? "").trim() || "Não informado no cadastro",
+  });
   const secoes: SecaoDoApp[] = [
     {
       titulo: "Chamado",
@@ -92,6 +97,7 @@ export function secoesDoChamado(
         campo("Visita", chamado.visita),
         campo("Aberto em", chamado.abertura),
         campo("Número", chamado.chamado),
+        campo("Concluído", chamado.concluido),
       ],
     },
   ];
@@ -122,15 +128,18 @@ export function secoesDoChamado(
       { titulo: "Endereço", campos: enderecos },
       { titulo: "Contato", campos: [campo("Cliente", c.nome), ...fones.values()] },
       {
+        titulo: "Acesso do cliente (PPPoE)",
+        campos: [sempre("Login", c.login), sempre("Senha", c.senha)],
+      },
+      {
         titulo: "Rede",
         campos: [
-          campo("Caixa (CTO)", c.caixa_herm),
-          campo("Porta do splitter", c.porta_splitter),
+          sempre("Caixa (CTO)", c.caixa_herm),
+          sempre("Splitter (porta)", c.porta_splitter),
           campo("Porta da OLT", c.porta_olt),
           campo("Armário da OLT", c.armario_olt),
           campo("ONU/ONT", c.onu_ont),
           campo("Serial", c.mac_serial),
-          campo("PPPoE", c.login),
           campo("MAC", c.mac),
           campo("IP", c.ip),
         ],

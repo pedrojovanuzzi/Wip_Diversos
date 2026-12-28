@@ -1,0 +1,37 @@
+import AppDataSource from "../database/DataSource";
+import MkauthSource from "../database/MkauthSource";
+import { agoraMk, Autor, ErroDeUso, registrarAtividade } from "./mkauthTitulos";
+
+/**
+ * Marca um chamado em aberto como concluído (à espera de ser fechado) ou desfaz
+ * a marca. Usado pela fila do painel e pelo app dos técnicos. No MK-Auth ele
+ * continua aberto; só o log de atividades de lá registra.
+ */
+export async function marcarConcluido(id: number, concluido: boolean, quem: Autor, origem = "") {
+  await MkauthSource.transaction(async (m) => {
+    const [c] = await m.query(
+      `SELECT id, chamado, tecnico FROM sis_suporte
+        WHERE id = ? AND status = 'aberto' LIMIT 1 FOR UPDATE`,
+      [id],
+    );
+    if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
+    if (concluido && !(Number(c.tecnico) > 0)) {
+      throw new ErroDeUso("Escolha o técnico antes de concluir o chamado.");
+    }
+    // Já marcado por outra pessoa: fica a primeira marca.
+    const r = concluido
+      ? await AppDataSource.query(
+          `INSERT IGNORE INTO chamados_concluidos (chamado_id, em, por) VALUES (?, ?, ?)`,
+          [id, agoraMk(), quem.usuario],
+        )
+      : await AppDataSource.query(`DELETE FROM chamados_concluidos WHERE chamado_id = ?`, [id]);
+    if (!r.affectedRows) return;
+    await registrarAtividade(
+      m,
+      quem,
+      (concluido
+        ? `marcou o chamado ${c.chamado} como concluído`
+        : `desfez a conclusão do chamado ${c.chamado}`) + origem,
+    );
+  });
+}

@@ -17,6 +17,17 @@ const loginLimiter = rateLimit({
   message: { message: "Muitas tentativas. Tente novamente em alguns minutos." },
 });
 
+// Senha errada ao concluir: 10 a cada 15 min por login do app.
+const senhaLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `app-${req.sessaoApp?.loginId}`,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { message: "Muitas tentativas. Tente novamente em alguns minutos." },
+});
+
 // Logins do app de notificação dos técnicos, com os funcionários atrelados e os
 // aparelhos de cada um, e a lista de funcionários do MK-Auth para escolher.
 router.get("/logins", protegido(5), NotificacaoApp.listar);
@@ -35,14 +46,18 @@ router.post("/logins/:id/teste", protegido(5), NotificacaoApp.testar);
 router.post("/app/login", loginLimiter, NotificacaoApp.entrar);
 // Canal aberto (Server-Sent Events) por onde os avisos chegam no celular.
 // ?depois= é o id do último aviso já mostrado; manda os seguintes.
-// A linha ": mudou" diz que algum chamado saiu do técnico: o app busca a lista de novo.
+// A linha ": mudou" diz que algum chamado saiu do técnico ou foi fechado: o app busca a lista de novo.
 router.get("/app/eventos", sessaoNotificacaoApp, NotificacaoApp.eventos);
 // Últimos 50 avisos do login, para a tela do app. Chamado que passou para outro
 // técnico não vem mais.
 router.get("/app/avisos", sessaoNotificacaoApp, NotificacaoApp.avisos);
-// Chamado de um aviso, com endereço, contato e rede do cliente e as mensagens. Só
-// enquanto o chamado estiver com um dos técnicos do login. Sem CPF nem senhas.
+// Chamado de um aviso, com endereço, contato, login e senha PPPoE e rede do cliente
+// e as mensagens. Só enquanto o chamado estiver aberto e com um dos técnicos do
+// login. Sem CPF nem dados financeiros.
 router.get("/app/avisos/:id", sessaoNotificacaoApp, NotificacaoApp.detalhes);
+// Marca o chamado do aviso como concluído, igual ao botão da fila (não fecha no
+// MK-Auth). Corpo: { senha }, a do próprio login do app, para confirmar.
+router.post("/app/avisos/:id/concluir", sessaoNotificacaoApp, senhaLimiter, NotificacaoApp.concluir);
 // Sai do app neste aparelho.
 router.post("/app/sair", sessaoNotificacaoApp, NotificacaoApp.sair);
 

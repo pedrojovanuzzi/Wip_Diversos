@@ -12,8 +12,8 @@ import { agoraMk } from "./mkauthTitulos";
  * que mostrou e manda ao reconectar, então o que saiu enquanto ele estava sem
  * internet chega depois, sem repetir.
  *
- * O chamado que sai do técnico some do app: a lista (`avisosDoLogin`) só traz os
- * que ainda estão com ele, e a linha `: mudou` no canal faz o app buscá-la de novo.
+ * O chamado que sai do técnico, ou é fechado, some do app: a lista (`avisosDoLogin`) só traz os
+ * abertos que ainda estão com ele, e a linha `: mudou` no canal faz o app buscá-la de novo.
  *
  * As conexões ficam na memória: vale para um processo só (como o pm2 roda hoje).
  */
@@ -63,6 +63,8 @@ class NotificacaoAppService {
   private vigia: NodeJS.Timeout | null = null;
   private vigiando = false;
   private vigiaFalhou = false;
+  /** Chamados em aberto na última passada da vigia: id -> número. */
+  private abertos: Map<number, string> | null = null;
   /** Conferências de técnico, uma depois da outra. */
   private emOrdem: Promise<void> = Promise.resolve();
 
@@ -108,7 +110,7 @@ class NotificacaoAppService {
     await this.empurrar(loginId);
   }
 
-  /** Os 50 avisos mais novos do login, sem os de chamado que não está mais com ele. */
+  /** Os 50 avisos mais novos do login, sem os de chamado fechado ou que não está mais com ele. */
   public async avisosDoLogin(loginId: number): Promise<AvisoDoApp[]> {
     const avisos: AvisoDoApp[] = await AppDataSource.query(
       // Busca mais do que mostra, porque os que saíram do técnico são descartados.
@@ -127,13 +129,14 @@ class NotificacaoAppService {
     for (const c of this.conexoes) if (c.loginId === loginId) c.res.write(": mudou\n\n");
   }
 
-  /** Tira os avisos de chamado cujo técnico atual, no MK-Auth, não é do login. */
+  /** Tira os avisos de chamado fechado ou cujo técnico atual, no MK-Auth, não é do login. */
   private async aindaDoLogin(loginId: number, avisos: AvisoDoApp[]): Promise<AvisoDoApp[]> {
     const numeros = [...new Set(avisos.filter((a) => a.chamado).map((a) => String(a.chamado)))];
     if (!numeros.length) return avisos;
     const [chamados, tecnicos] = await Promise.all([
       MkauthSource.query(
-        `SELECT chamado, COALESCE(tecnico, 0) AS tecnico FROM sis_suporte WHERE chamado IN (?)`,
+        `SELECT chamado, COALESCE(tecnico, 0) AS tecnico FROM sis_suporte
+          WHERE status = 'aberto' AND chamado IN (?)`,
         [numeros],
       ),
       AppDataSource.query(`SELECT tecnico_id FROM notificacao_app_tecnicos WHERE login_id = ?`, [loginId]),
@@ -170,16 +173,33 @@ class NotificacaoAppService {
   /**
    * Compara os chamados em aberto do MK-Auth com o último técnico conhecido de
    * cada um. O conhecido fica no banco, então a troca feita com o backend
-   * parado também é avisada quando ele volta.
+   * parado também é avisada quando ele volta. O que foi fechado, excluído ou
+   * reaberto desde a última passada faz o app conferir a lista (ao religar o
+   * backend não precisa: todo app confere quando reconecta).
    */
   public async vigiarMkauth() {
     if (this.vigiando || !MkauthSource.isInitialized || !AppDataSource.isInitialized) return;
     this.vigiando = true;
     try {
-      const atuais: { id: number; tecnico: number }[] = await MkauthSource.query(
-        `SELECT id, COALESCE(tecnico, 0) AS tecnico FROM sis_suporte
+      const atuais: { id: number; chamado: string; tecnico: number }[] = await MkauthSource.query(
+        `SELECT id, chamado, COALESCE(tecnico, 0) AS tecnico FROM sis_suporte
           WHERE status = 'aberto' AND abertura >= '${FILA_DESDE}' ORDER BY id`,
       );
+      const abertos = new Map(atuais.map((c) => [Number(c.id), String(c.chamado)]));
+      const antes = this.abertos ?? abertos;
+      const mudaram = [
+        ...[...antes].filter(([id]) => !abertos.has(id)),
+        ...[...abertos].filter(([id]) => !antes.has(id)),
+      ].map(([, chamado]) => chamado);
+      if (mudaram.length) {
+        const logins: { id: number }[] = await AppDataSource.query(
+          `SELECT DISTINCT login_id AS id FROM notificacao_app_avisos WHERE chamado IN (?)`,
+          [mudaram],
+        );
+        for (const l of logins) this.mudou(l.id);
+      }
+      this.abertos = abertos;
+
       const linhas: { chamado_id: number; tecnico_id: number }[] = await AppDataSource.query(
         `SELECT chamado_id, tecnico_id FROM notificacao_app_chamados`,
       );

@@ -5,10 +5,12 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.Intent
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.view.View
@@ -21,6 +23,9 @@ import kotlin.concurrent.thread
 class MainActivity : Tela() {
     private lateinit var sessao: Sessao
     private var situacao: TextView? = null
+    private var botaoSair: View? = null
+    private var toques = 0
+    private var ultimoToque = 0L
     private var alertas: LinearLayout? = null
     private var lista: LinearLayout? = null
     /** Revisão da lista que está na tela; -1 = buscar. */
@@ -42,7 +47,34 @@ class MainActivity : Tela() {
 
     override fun onPause() {
         AvisosService.aoMudar = null
+        esconderSair()
         super.onPause()
+    }
+
+    /**
+     * O botão Sair fica escondido, para ninguém deslogar sem querer: aparece com
+     * 5 toques seguidos no Voltar. Por isso o Voltar não fecha esta tela.
+     */
+    @Deprecated("O substituto só existe no Android 13 ou mais novo")
+    override fun onBackPressed() {
+        val sair = botaoSair
+        if (sair == null) {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+            return
+        }
+        val agora = SystemClock.elapsedRealtime()
+        toques = if (agora - ultimoToque > INTERVALO_MS) 1 else toques + 1
+        ultimoToque = agora
+        if (toques < TOQUES_SAIR) return
+        sair.visibility = View.VISIBLE
+        // Espera ganhar tamanho e rola até ele, se a lista estiver no meio.
+        sair.post { sair.requestRectangleOnScreen(Rect(0, 0, sair.width, sair.height)) }
+    }
+
+    private fun esconderSair() {
+        toques = 0
+        botaoSair?.visibility = View.GONE
     }
 
     override fun onRequestPermissionsResult(codigo: Int, permissoes: Array<String>, respostas: IntArray) = atualizar()
@@ -50,6 +82,7 @@ class MainActivity : Tela() {
     private fun montar() {
         coluna.removeAllViews()
         situacao = null
+        botaoSair = null
         alertas = null
         lista = null
         naTela = -1
@@ -125,10 +158,6 @@ class MainActivity : Tela() {
     private fun montarPrincipal() {
         coluna.addView(texto(getString(R.string.app_name), 26f, negrito = true))
         coluna.addView(texto("Login: ${sessao.login}", 15f, R.color.texto_fraco), margem(4, 0))
-        situacao = texto("", 15f, negrito = true).also { coluna.addView(it, margem(12, 0)) }
-        alertas = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { coluna.addView(it) }
-        coluna.addView(texto("Últimos avisos", 18f, negrito = true), margem(24, 4))
-        lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { coluna.addView(it) }
         val sair = botao("Sair", cheio = false)
         sair.setOnClickListener {
             AlertDialog.Builder(this)
@@ -138,7 +167,14 @@ class MainActivity : Tela() {
                 .setNegativeButton("Cancelar", null)
                 .show()
         }
-        coluna.addView(sair, margem(24, 0))
+        // Logo abaixo do login, para aparecer sem rolar até o fim da lista.
+        coluna.addView(sair, margem(12, 0))
+        botaoSair = sair
+        esconderSair()
+        situacao = texto("", 15f, negrito = true).also { coluna.addView(it, margem(12, 0)) }
+        alertas = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { coluna.addView(it) }
+        coluna.addView(texto("Últimos avisos", 18f, negrito = true), margem(24, 4))
+        lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { coluna.addView(it) }
     }
 
     private fun atualizar() {
@@ -241,5 +277,11 @@ class MainActivity : Tela() {
             foreground = toque()
             setOnClickListener { startActivity(ChamadoActivity.abrir(this@MainActivity, a.id)) }
         }
+    }
+
+    private companion object {
+        const val TOQUES_SAIR = 5
+        /** Mais que isto entre dois toques recomeça a conta. */
+        const val INTERVALO_MS = 2_000L
     }
 }

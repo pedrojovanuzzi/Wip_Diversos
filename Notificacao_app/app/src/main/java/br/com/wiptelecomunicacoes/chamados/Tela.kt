@@ -53,9 +53,10 @@ abstract class Tela : Activity() {
     }
 
     protected fun campo(tipo: Int, dica: String) = EditText(this).apply {
+        // Nesta ordem: setSingleLine depois do tipo deixaria a senha à mostra.
+        setSingleLine()
         inputType = tipo
         setAutofillHints(dica)
-        setSingleLine()
         textSize = 16f
         setTextColor(getColor(R.color.texto))
         background = caixa(R.color.cartao, R.color.borda)
