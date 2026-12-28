@@ -1157,7 +1157,7 @@ class Chamados {
    * cada poucos segundos e só busca a fila inteira quando ela é outra.
    */
   private static async calcularVersaoFila(): Promise<string> {
-    const [[c], [p], [k]] = await Promise.all([
+    const [[c], [p], [k], [a]] = await Promise.all([
       MkauthSource.query(
         `SELECT COUNT(*) AS n,
                 COALESCE(SUM(CRC32(CONCAT_WS('|', s.id, COALESCE(s.assunto, ''),
@@ -1175,8 +1175,12 @@ class Chamados {
         `SELECT COUNT(*) AS n, COALESCE(SUM(CRC32(CONCAT_WS('|', chamado_id, em, por))), 0) AS soma
            FROM chamados_concluidos`,
       ),
+      AppDataSource.query(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(CRC32(CONCAT_WS('|', chamado_id, em, por))), 0) AS soma
+           FROM chamados_atendimento`,
+      ),
     ]);
-    return [c, p, k].map((x) => `${x.n}.${x.soma}`).join("-");
+    return [c, p, k, a].map((x) => `${x.n}.${x.soma}`).join("-");
   }
 
   /** Só a versão da fila (`{ versao }`), para a tela saber se precisa recarregar. */
@@ -1199,6 +1203,8 @@ class Chamados {
    * fila (chamados_prioridade) ou, sem esse registro, a abertura do chamado.
    * Os marcados como concluídos (chamados_concluidos) vão para o fim, na ordem
    * em que foram concluídos, com `concluido_em` e `concluido_por`.
+   * Os em atendimento (chamados_atendimento) ficam no lugar deles, com
+   * `atendimento_em` e `atendimento_por`.
    * `versao` é a mesma de `versaoFila`.
    */
   public async fila(req: Request, res: Response) {
@@ -1264,6 +1270,15 @@ class Chamados {
       const concluidoEm = (c: any) => concluidos.get(Number(c.id))?.em ?? "";
       chamados.sort((a: any, b: any) => concluidoEm(a).localeCompare(concluidoEm(b)));
 
+      const atendendo: { chamado_id: number; em: string; por: string }[] = chamados.length
+        ? await AppDataSource.query(
+            `SELECT chamado_id, DATE_FORMAT(em, '%Y-%m-%d %H:%i') AS em, por
+               FROM chamados_atendimento WHERE chamado_id IN (?)`,
+            [chamados.map((c: any) => c.id)],
+          )
+        : [];
+      const atendimentos = new Map(atendendo.map((x) => [Number(x.chamado_id), x]));
+
       const listaTecnicos = await MkauthSource.query(
         `SELECT f.id, f.nome,
                 (SELECT COUNT(*) FROM sis_suporte s
@@ -1320,6 +1335,8 @@ class Chamados {
           urgente_desde: ehUrgente(c.prioridade) ? (desde.get(Number(c.id)) ?? c.abertura) : null,
           concluido_em: concluidoEm(c).slice(0, 16) || null,
           concluido_por: concluidos.get(Number(c.id))?.por ?? null,
+          atendimento_em: atendimentos.get(Number(c.id))?.em ?? null,
+          atendimento_por: atendimentos.get(Number(c.id))?.por ?? null,
         })),
         tecnicos: listaTecnicos.map((t: any) => ({
           id: Number(t.id),
@@ -1586,6 +1603,59 @@ class Chamados {
   }
 
   /**
+   * Marca um chamado em aberto como em atendimento (linha azul na fila, com o
+   * tempo contado de novo a partir de agora) ou desfaz a marca, e aí volta a
+   * valer a espera de antes. No MK-Auth só o log de atividades registra.
+   * Corpo: `{ atendimento: boolean }`.
+   */
+  public async atenderFila(req: Request, res: Response) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ message: "Chamado inválido." });
+      return;
+    }
+    const atendimento = req.body?.atendimento;
+    if (typeof atendimento !== "boolean") {
+      res.status(400).json({ message: "Informe se o chamado está em atendimento." });
+      return;
+    }
+
+    try {
+      await MkauthSource.transaction(async (m) => {
+        const [c] = await m.query(
+          `SELECT id, chamado FROM sis_suporte
+            WHERE id = ? AND status = 'aberto' LIMIT 1 FOR UPDATE`,
+          [id],
+        );
+        if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
+        // Já marcado por outro PC: fica a primeira marca.
+        const r = atendimento
+          ? await AppDataSource.query(
+              `INSERT IGNORE INTO chamados_atendimento (chamado_id, em, por) VALUES (?, ?, ?)`,
+              [id, agoraMk(), usuarioDe(req)],
+            )
+          : await AppDataSource.query(`DELETE FROM chamados_atendimento WHERE chamado_id = ?`, [id]);
+        if (!r.affectedRows) return;
+        await registrarAtividade(
+          m,
+          req,
+          atendimento
+            ? `colocou o chamado ${c.chamado} em atendimento`
+            : `tirou o chamado ${c.chamado} de atendimento`,
+        );
+      });
+      res.status(200).json({ atendimento });
+    } catch (error) {
+      if (error instanceof ErroDeUso) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
+      console.error("Erro ao marcar chamado em atendimento:", error);
+      res.status(500).json({ message: "Erro ao marcar o chamado." });
+    }
+  }
+
+  /**
    * Marca um chamado em aberto como concluído (vai para o fim da fila, à espera
    * de ser fechado) ou desfaz a marca. No MK-Auth ele continua aberto; só o log
    * de atividades de lá registra. Para concluir, precisa ter técnico. Corpo: `{ concluido: boolean }`.
@@ -1755,8 +1825,9 @@ class Chamados {
           [agoraMk(), motivo, id],
         );
         await registrarAtividade(m, req, `fechou o chamado ${c.chamado}`);
-        // Se reabrirem no MK-Auth, ele volta para a fila sem a marca.
+        // Se reabrirem no MK-Auth, ele volta para a fila sem as marcas.
         await AppDataSource.query(`DELETE FROM chamados_concluidos WHERE chamado_id = ?`, [id]);
+        await AppDataSource.query(`DELETE FROM chamados_atendimento WHERE chamado_id = ?`, [id]);
       });
       res.status(200).json({ fechado: true });
     } catch (error) {

@@ -36,6 +36,9 @@ export interface ChamadoFila {
   /** Marcado como concluído (aguardando ser fechado), "aaaa-mm-dd hh:mm". */
   concluido_em?: string | null;
   concluido_por?: string | null;
+  /** Em atendimento desde quando (o tempo recomeça daqui), "aaaa-mm-dd hh:mm". */
+  atendimento_em?: string | null;
+  atendimento_por?: string | null;
 }
 
 export interface TecnicoFila {
@@ -198,6 +201,27 @@ export default function FilaChamadosClient({
         concluido
           ? `Chamado ${c.chamado} concluído: foi para o fim da fila, aguardando ser fechado.`
           : `Chamado ${c.chamado} voltou para a fila.`,
+      );
+      startTransition(() => router.refresh());
+    } catch (e: any) {
+      showError(e?.response?.data?.message || "Erro ao marcar o chamado.");
+    } finally {
+      setSalvando(null);
+    }
+  };
+
+  const atender = async (c: ChamadoFila, atendimento: boolean) => {
+    setSalvando(c.id);
+    try {
+      await axios.put(
+        `${process.env.REACT_APP_URL}/chamados/fila/${c.id}/atendimento`,
+        { atendimento },
+        { headers },
+      );
+      showSuccess(
+        atendimento
+          ? `Chamado ${c.chamado} em atendimento: o tempo recomeçou.`
+          : `Chamado ${c.chamado} saiu de atendimento.`,
       );
       startTransition(() => router.refresh());
     } catch (e: any) {
@@ -565,12 +589,13 @@ export default function FilaChamadosClient({
                   const salvandoEste = salvando === c.id;
                   const dia = c.visita?.slice(0, 10) || "";
                   const concluido = !!c.concluido_em;
+                  const atendendo = !concluido && !!c.atendimento_em;
                   const atraso = !concluido && dia && dia < hoje ? diasEntre(dia, hoje) : 0;
                   return (
                     <tr
                       key={c.id}
                       className={`border-b border-gray-100 last:border-b-0 align-top ${
-                        concluido ? "bg-green-100" : atraso ? "bg-red-50" : "hover:bg-gray-50"
+                        concluido ? "bg-green-100" : atendendo ? "bg-blue-100" : atraso ? "bg-red-50" : "hover:bg-gray-50"
                       }`}
                     >
                       <td className="px-2 py-1 font-bold text-gray-800 whitespace-nowrap">
@@ -602,7 +627,15 @@ export default function FilaChamadosClient({
                             </option>
                           ))}
                         </select>
-                        {c.urgente_desde && !concluido && (
+                        {atendendo && c.atendimento_em && (
+                          <span
+                            className="block whitespace-nowrap text-[10.5px] font-bold text-blue-800"
+                            title={`Desde ${dataHoraBr(c.atendimento_em)}${c.atendimento_por ? `, por ${c.atendimento_por}` : ""}`}
+                          >
+                            em atendimento há {espera(c.atendimento_em, agora)}
+                          </span>
+                        )}
+                        {c.urgente_desde && !concluido && !atendendo && (
                           <span
                             className="block whitespace-nowrap text-[10.5px] font-bold text-red-700"
                             title={`Desde ${dataHoraBr(c.urgente_desde)}`}
@@ -788,6 +821,26 @@ export default function FilaChamadosClient({
                         {c.atendente && <span className="block text-[10.5px]">por {c.atendente}</span>}
                       </td>
                       <td className="px-2 py-1 text-right whitespace-nowrap">
+                        {!concluido && (
+                          <button
+                            type="button"
+                            aria-pressed={atendendo}
+                            disabled={salvandoEste}
+                            onClick={() => atender(c, !atendendo)}
+                            title={
+                              atendendo
+                                ? "Tirar de atendimento (volta a contar a espera de antes)"
+                                : "Marcar como em atendimento: a linha fica azul e o tempo recomeça"
+                            }
+                            className={`h-[24px] px-2 mr-1.5 rounded-md border text-[12px] font-semibold disabled:opacity-50 ${
+                              atendendo
+                                ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:border-blue-600 dark:text-white"
+                                : "border-blue-500 bg-white text-blue-700 hover:bg-blue-50"
+                            }`}
+                          >
+                            Em atendimento
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={salvandoEste}
