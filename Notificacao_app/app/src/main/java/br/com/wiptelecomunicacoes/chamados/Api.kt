@@ -8,9 +8,17 @@ import java.net.URL
 /** Resposta de erro do servidor, com a mensagem que ele mandou. */
 class ErroApi(val status: Int, mensagem: String) : IOException(mensagem)
 
-data class Aviso(val id: Long, val titulo: String, val texto: String, val criadoEm: String) {
-    constructor(j: JSONObject) :
-        this(j.getLong("id"), j.getString("titulo"), j.getString("texto"), j.getString("criado_em"))
+data class Aviso(
+    val id: Long,
+    val titulo: String,
+    val texto: String,
+    val criadoEm: String,
+    /** Falso no aviso de teste, que não tem chamado para abrir. */
+    val temChamado: Boolean,
+) {
+    constructor(j: JSONObject) : this(
+        j.getLong("id"), j.getString("titulo"), j.getString("texto"), j.getString("criado_em"), !j.isNull("chamado"),
+    )
 
     /** "aaaa-mm-dd hh:mm" -> "dd/mm hh:mm". */
     val quando: String
@@ -62,6 +70,8 @@ object Api {
         val a = pedir("/avisos", token, null).getJSONArray("avisos")
         return List(a.length()) { Aviso(a.getJSONObject(it)) }
     }
+
+    fun chamado(token: String, aviso: Long): JSONObject = pedir("/avisos/$aviso", token, null)
 
     fun sair(token: String) { pedir("/sair", token, JSONObject()) }
 }

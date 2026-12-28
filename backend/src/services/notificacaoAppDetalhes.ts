@@ -1,0 +1,167 @@
+/**
+ * Monta a tela do chamado no app dos técnicos. Vai pronta (seções e campos com
+ * rótulo), para dar para acrescentar um dado sem instalar outro APK.
+ *
+ * De propósito não vão CPF, RG, e-mail, dados financeiros nem a senha PPPoE.
+ */
+
+export interface CampoDoApp {
+  rotulo: string;
+  valor: string;
+  /** Toque no campo: "fone" disca `alvo`; "mapa" abre `alvo` no Google Maps. */
+  tipo: "texto" | "fone" | "mapa";
+  alvo: string | null;
+}
+
+export interface SecaoDoApp {
+  titulo: string;
+  campos: CampoDoApp[];
+}
+
+/** Colunas do sis_cliente que o app mostra. */
+export const COLUNAS_DO_CLIENTE = [
+  "nome", "login", "cli_ativado", "bloqueado", "plano", "contrato", "obs",
+  "endereco", "numero", "complemento", "bairro", "cidade", "estado", "cep", "coordenadas",
+  "endereco_res", "numero_res", "complemento_res", "bairro_res", "cidade_res", "estado_res", "cep_res",
+  "fone", "celular", "celular2",
+  "caixa_herm", "porta_splitter", "porta_olt", "armario_olt", "onu_ont", "mac_serial", "mac", "ip",
+  "equipamento", "comodato", "ssid",
+];
+
+const limpo = (v: unknown) => {
+  const s = String(v ?? "").trim();
+  return s === "0" || s === "-" || s.toLowerCase() === "null" ? "" : s;
+};
+
+const ACENTOS: Record<string, string> = {
+  acute: "\u0301", grave: "\u0300", circ: "\u0302", tilde: "\u0303", uml: "\u0308", cedil: "\u0327",
+};
+
+/** Mensagem do MK-Auth (pode vir com HTML) em texto puro. */
+export const textoPuro = (v: unknown) =>
+  String(v ?? "")
+    .replace(/<br\s*\/?>|<\/(p|div|li)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    // &ccedil;, &atilde;, &eacute;... -> letra + acento.
+    .replace(/&([a-z])(acute|grave|circ|tilde|uml|cedil);/gi, (_, letra, acento) =>
+      (letra + ACENTOS[acento.toLowerCase()]).normalize("NFC"))
+    .replace(/&#(\d{1,6});/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&amp;/g, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+function endereco(c: Record<string, unknown>, sufixo: "" | "_res") {
+  const de = (campo: string) => limpo(c[campo + sufixo]);
+  const rua = [de("endereco"), de("numero")].filter(Boolean).join(", ");
+  if (!rua) return null;
+  const cidade = [de("cidade"), de("estado")].filter(Boolean).join(" - ");
+  return {
+    texto: [rua, de("complemento"), de("bairro"), cidade, de("cep") && `CEP ${de("cep")}`]
+      .filter(Boolean)
+      .join("\n"),
+    // Sem o complemento, que atrapalha a busca no mapa.
+    busca: [rua, de("bairro"), cidade, de("cep")].filter(Boolean).join(", "),
+  };
+}
+
+/** "-22.31, -49.06" -> "-22.31,-49.06"; null se não forem coordenadas. */
+function coordenadas(v: unknown) {
+  const m = limpo(v).match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  return m && (Number(m[1]) || Number(m[2])) ? `${m[1]},${m[2]}` : null;
+}
+
+export function secoesDoChamado(
+  chamado: Record<string, unknown>,
+  cliente: Record<string, unknown> | null,
+  mensagens: { msg: unknown; tipo: unknown; atendente: unknown; data: unknown }[],
+): SecaoDoApp[] {
+  const campo = (rotulo: string, valor: unknown): CampoDoApp => ({
+    rotulo, valor: limpo(valor), tipo: "texto", alvo: null,
+  });
+  const secoes: SecaoDoApp[] = [
+    {
+      titulo: "Chamado",
+      campos: [
+        campo("Assunto", chamado.assunto),
+        campo("Situação", chamado.status),
+        campo("Prioridade", chamado.prioridade),
+        campo("Visita", chamado.visita),
+        campo("Aberto em", chamado.abertura),
+        campo("Número", chamado.chamado),
+      ],
+    },
+  ];
+
+  if (cliente) {
+    const c = cliente;
+    const principal = endereco(c, "");
+    const outro = endereco(c, "_res");
+    const gps = coordenadas(c.coordenadas);
+    const mapa = (rotulo: string, valor: string, alvo: string): CampoDoApp => ({ rotulo, valor, tipo: "mapa", alvo });
+
+    const enderecos: CampoDoApp[] = [];
+    if (principal) enderecos.push(mapa("Endereço", principal.texto, principal.busca));
+    if (outro && outro.busca.toLowerCase() !== principal?.busca.toLowerCase()) {
+      enderecos.push(mapa(principal ? "Outro endereço do cadastro" : "Endereço", outro.texto, outro.busca));
+    }
+    if (gps) enderecos.push(mapa("Localização (GPS)", gps, gps));
+
+    const fones = new Map<string, CampoDoApp>();
+    for (const [rotulo, v] of [["Celular", c.celular], ["Celular 2", c.celular2], ["Telefone", c.fone]] as const) {
+      const digitos = limpo(v).replace(/\D/g, "");
+      if (digitos.length >= 8 && !fones.has(digitos)) {
+        fones.set(digitos, { rotulo, valor: limpo(v), tipo: "fone", alvo: digitos });
+      }
+    }
+
+    secoes.push(
+      { titulo: "Endereço", campos: enderecos },
+      { titulo: "Contato", campos: [campo("Cliente", c.nome), ...fones.values()] },
+      {
+        titulo: "Rede",
+        campos: [
+          campo("Caixa (CTO)", c.caixa_herm),
+          campo("Porta do splitter", c.porta_splitter),
+          campo("Porta da OLT", c.porta_olt),
+          campo("Armário da OLT", c.armario_olt),
+          campo("ONU/ONT", c.onu_ont),
+          campo("Serial", c.mac_serial),
+          campo("PPPoE", c.login),
+          campo("MAC", c.mac),
+          campo("IP", c.ip),
+        ],
+      },
+      {
+        titulo: "Cadastro",
+        campos: [
+          campo("Plano", c.plano),
+          campo("Contrato", c.contrato),
+          campo("Equipamento", c.equipamento),
+          campo("Comodato", c.comodato),
+          campo("Wi-Fi (SSID)", c.ssid),
+          campo("Cadastro", c.cli_ativado === "s" ? "Ativo" : "Desativado"),
+          campo("Bloqueado", c.bloqueado === "sim" ? "Sim" : "Não"),
+          campo("Observações", textoPuro(c.obs)),
+        ],
+      },
+    );
+  }
+
+  secoes.push({
+    titulo: "Mensagens",
+    campos: mensagens.map((m) =>
+      campo(
+        `${m.tipo === "provedor" ? limpo(m.atendente) || "Provedor" : "Cliente"} · ${m.data ?? ""}`,
+        textoPuro(m.msg),
+      ),
+    ),
+  });
+
+  return secoes
+    .map((s) => ({ ...s, campos: s.campos.filter((x) => x.valor) }))
+    .filter((s) => s.campos.length);
+}

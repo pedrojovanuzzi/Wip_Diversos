@@ -38,6 +38,9 @@ router.post("/app/login", loginLimiter, NotificacaoApp.entrar);
 router.get("/app/eventos", sessaoNotificacaoApp, NotificacaoApp.eventos);
 // Últimos 50 avisos do login, para a tela do app.
 router.get("/app/avisos", sessaoNotificacaoApp, NotificacaoApp.avisos);
+// Chamado de um aviso, com endereço, contato e rede do cliente e as mensagens. Só
+// enquanto o chamado estiver com um dos técnicos do login. Sem CPF nem senhas.
+router.get("/app/avisos/:id", sessaoNotificacaoApp, NotificacaoApp.detalhes);
 // Sai do app neste aparelho.
 router.post("/app/sair", sessaoNotificacaoApp, NotificacaoApp.sair);
 

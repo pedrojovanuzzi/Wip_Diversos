@@ -160,7 +160,7 @@ class AvisosService : Service() {
             .setStyle(Notification.BigTextStyle().bigText(a.texto))
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
-            .setContentIntent(abrirApp())
+            .setContentIntent(if (a.temChamado) abrirChamado(a.id) else abrirApp())
             .build()
         getSystemService(NotificationManager::class.java).notify("aviso", a.id.toInt(), n)
         sessao.ultimo = a.id
@@ -185,6 +185,17 @@ class AvisosService : Service() {
 
     private fun abrirApp(): PendingIntent = PendingIntent.getActivity(
         this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /** Abre o chamado com a tela principal atrás, para o Voltar cair nela. */
+    private fun abrirChamado(aviso: Long): PendingIntent = PendingIntent.getActivities(
+        this,
+        aviso.toInt(),
+        arrayOf(
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            ChamadoActivity.abrir(this, aviso),
+        ),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
     private fun mostrarFixo() {

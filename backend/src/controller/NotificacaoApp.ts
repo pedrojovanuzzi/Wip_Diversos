@@ -5,6 +5,7 @@ import AppDataSource from "../database/DataSource";
 import MkauthSource from "../database/MkauthSource";
 import { hashDoToken } from "../middleware/SessaoNotificacaoApp";
 import { agoraMk, ErroDeUso } from "../services/mkauthTitulos";
+import { COLUNAS_DO_CLIENTE, secoesDoChamado } from "../services/notificacaoAppDetalhes";
 import notificacaoApp from "../services/NotificacaoAppService";
 import { descreverAcao } from "../utils/auditoria";
 
@@ -270,6 +271,62 @@ class NotificacaoApp {
       res.status(200).json({ avisos });
     } catch (error) {
       responderErro(res, error, "Erro ao buscar os avisos.");
+    }
+  }
+
+  /**
+   * Chamado de um aviso, com o cadastro do cliente (endereço, contato, rede) e
+   * as mensagens. Só abre enquanto o chamado estiver com um dos técnicos do
+   * login: quem perdeu o chamado perde também os dados do cliente.
+   */
+  public async detalhes(req: Request, res: Response) {
+    try {
+      const { loginId } = req.sessaoApp!;
+      const [aviso] = await AppDataSource.query(
+        `SELECT chamado FROM notificacao_app_avisos WHERE id = ? AND login_id = ? LIMIT 1`,
+        [Number(req.params.id) || 0, loginId],
+      );
+      if (!aviso?.chamado) {
+        res.status(404).json({ message: "Chamado não encontrado." });
+        return;
+      }
+      const [c] = await MkauthSource.query(
+        `SELECT chamado, assunto, status, prioridade, login, nome, COALESCE(tecnico, 0) AS tecnico,
+                DATE_FORMAT(visita, '%d/%m/%Y %H:%i') AS visita,
+                DATE_FORMAT(abertura, '%d/%m/%Y %H:%i') AS abertura
+           FROM sis_suporte WHERE chamado = ? LIMIT 1`,
+        [aviso.chamado],
+      );
+      if (!c) {
+        res.status(404).json({ message: "Este chamado não existe mais no MK-Auth." });
+        return;
+      }
+      const [meu] = await AppDataSource.query(
+        `SELECT 1 FROM notificacao_app_tecnicos WHERE login_id = ? AND tecnico_id = ? LIMIT 1`,
+        [loginId, c.tecnico],
+      );
+      if (!meu) {
+        res.status(403).json({ message: "Este chamado não está mais com você." });
+        return;
+      }
+      const [[cliente], mensagens] = await Promise.all([
+        MkauthSource.query(
+          `SELECT ${COLUNAS_DO_CLIENTE.map((x) => `\`${x}\``).join(", ")}
+             FROM sis_cliente WHERE login = ? ORDER BY cli_ativado = 's' DESC LIMIT 1`,
+          [c.login],
+        ),
+        MkauthSource.query(
+          `SELECT msg, tipo, atendente, DATE_FORMAT(msg_data, '%d/%m/%Y %H:%i') AS data
+             FROM sis_msg WHERE chamado = ? ORDER BY sis_msg.msg_data DESC, id DESC LIMIT 50`,
+          [c.chamado],
+        ),
+      ]);
+      res.status(200).json({
+        titulo: c.nome || c.login || "Chamado",
+        secoes: secoesDoChamado(c, cliente ?? null, mensagens.reverse()),
+      });
+    } catch (error) {
+      responderErro(res, error, "Erro ao buscar o chamado.");
     }
   }
 

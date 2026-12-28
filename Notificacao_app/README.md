@@ -17,6 +17,9 @@ ser enviado: o que sair com o celular sem internet chega quando ele reconectar.
 - `AvisosService.kt`: conexão, reconexão e notificações.
 - `ReligarReceiver.kt`: religa ao reiniciar o celular, atualizar o app ou pelo alarme de 15 min.
 - `MainActivity.kt`: entrada, situação da conexão e últimos avisos.
+- `ChamadoActivity.kt`: chamado aberto pelo aviso, com endereço, contato, rede e mensagens. As seções
+  vêm prontas de `backend/src/services/notificacaoAppDetalhes.ts`: campo novo ali não precisa de APK novo.
+- `Tela.kt`: base das duas telas (botões, campos e cartões).
 - Backend: `services/NotificacaoAppService.ts` e `controller/NotificacaoApp.ts`.
 
 As conexões ficam na memória do backend: ele precisa rodar em **um processo só** no pm2

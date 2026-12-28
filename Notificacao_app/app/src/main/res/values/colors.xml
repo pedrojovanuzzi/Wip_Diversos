@@ -6,6 +6,7 @@
     <color name="texto_fraco">#5B6472</color>
     <color name="destaque">#1D4ED8</color>
     <color name="sobre_destaque">#FFFFFF</color>
+    <color name="link">#1D4ED8</color>
     <color name="ok">#15803D</color>
     <color name="erro">#B91C1C</color>
     <color name="alerta">#FEF3C7</color>

@@ -3,6 +3,9 @@
 import React, { useMemo, useState } from "react";
 import type { ChamadoFila } from "./FilaChamadosClient";
 
+/** Dias "aaaa-mm-dd", os dois inclusos. `padrao` = últimos 30 dias, sem escolha na URL. */
+export type PeriodoFechados = { de: string; ate: string; padrao: boolean };
+
 /**
  * Cores das fatias: paleta categórica validada (claro e escuro, na superfície
  * dos cartões, #fff / #1f2630), sempre na mesma ordem. Classes literais para o
@@ -70,7 +73,7 @@ function montarFatias(contagem: Map<string, number>, nomeados: string[]): Fatia[
 
 /**
  * Duas pizzas lado a lado: assuntos dos chamados em aberto mostrados na lista
- * e assuntos dos fechados nos últimos 30 dias. As duas usam as mesmas cores:
+ * e assuntos dos fechados no período escolhido (padrão: 30 dias). As duas usam as mesmas cores:
  * os 6 assuntos mais comuns somando a fila inteira (`base`, só o filtro de
  * técnicos) e os fechados. Assim a cor não troca ao olhar um dia só, e o
  * mesmo assunto tem a mesma cor nos dois gráficos. Passar o mouse num assunto
@@ -80,10 +83,19 @@ export function GraficoAssuntos({
   base,
   lista,
   fechados30,
+  periodo,
+  hoje,
+  carregando,
+  aoMudarPeriodo,
 }: {
   base: ChamadoFila[];
   lista: ChamadoFila[];
   fechados30: { assunto: string; total: number }[];
+  periodo: PeriodoFechados;
+  hoje: string;
+  carregando: boolean;
+  /** Vazio nos dois volta para os últimos 30 dias. */
+  aoMudarPeriodo: (de: string, ate: string) => void;
 }) {
   const [destaque, setDestaque] = useState<string | null>(null);
 
@@ -109,7 +121,8 @@ export function GraficoAssuntos({
     return montarFatias(m, nomeados);
   }, [fechados30, nomeados]);
 
-  if (!abertas.length && !fechadas.length) return null;
+  // Com período escolhido fica na tela mesmo vazio, senão o filtro sumiria junto.
+  if (!abertas.length && !fechadas.length && periodo.padrao) return null;
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-4">
@@ -121,8 +134,10 @@ export function GraficoAssuntos({
         setDestaque={setDestaque}
       />
       <Pizza
-        titulo="Fechados nos últimos 30 dias, por assunto"
-        vazio="Nenhum chamado fechado nos últimos 30 dias."
+        titulo={periodo.padrao ? "Fechados nos últimos 30 dias, por assunto" : "Fechados no período, por assunto"}
+        vazio={periodo.padrao ? "Nenhum chamado fechado nos últimos 30 dias." : "Nenhum chamado fechado neste período."}
+        filtro={<FiltroPeriodo periodo={periodo} hoje={hoje} aoMudar={aoMudarPeriodo} />}
+        carregando={carregando}
         fatias={fechadas}
         destaque={destaque}
         setDestaque={setDestaque}
@@ -131,15 +146,86 @@ export function GraficoAssuntos({
   );
 }
 
+/** Data de início e de fim dos fechados. Aplica sozinho quando as duas formam um período válido. */
+function FiltroPeriodo({
+  periodo,
+  hoje,
+  aoMudar,
+}: {
+  periodo: PeriodoFechados;
+  hoje: string;
+  aoMudar: (de: string, ate: string) => void;
+}) {
+  // O que está nos campos, que pode ainda não valer (data pela metade, início depois do fim).
+  const [campos, setCampos] = useState({ de: periodo.de, ate: periodo.ate });
+  // O período mudou por fora dos campos (Voltar do navegador, virada do dia).
+  const [aplicado, setAplicado] = useState(periodo);
+  if (aplicado.de !== periodo.de || aplicado.ate !== periodo.ate) {
+    setAplicado(periodo);
+    setCampos({ de: periodo.de, ate: periodo.ate });
+  }
+
+  const invertido = !!campos.de && !!campos.ate && campos.de > campos.ate;
+  const mudar = (novo: { de: string; ate: string }) => {
+    setCampos(novo);
+    // Digitando o ano, o campo passa por 0002, 0020... antes de 2026.
+    if (novo.de >= "2000" && novo.ate >= "2000" && novo.de <= novo.ate && novo.ate <= hoje) {
+      aoMudar(novo.de, novo.ate);
+    }
+  };
+  const classe =
+    "border border-gray-300 rounded-md px-2 py-1 bg-white text-gray-800 dark:[color-scheme:dark]";
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3 text-[13px] text-gray-600">
+      <label className="flex items-center gap-2">
+        De
+        <input
+          type="date"
+          value={campos.de}
+          max={hoje}
+          onChange={(e) => mudar({ ...campos, de: e.target.value })}
+          className={classe}
+        />
+      </label>
+      <label className="flex items-center gap-2">
+        Até
+        <input
+          type="date"
+          value={campos.ate}
+          max={hoje}
+          onChange={(e) => mudar({ ...campos, ate: e.target.value })}
+          className={classe}
+        />
+      </label>
+      {!periodo.padrao && (
+        <button type="button" onClick={() => aoMudar("", "")} className="text-blue-700 hover:underline">
+          Últimos 30 dias
+        </button>
+      )}
+      {invertido && (
+        <span role="alert" className="text-red-700">
+          O início está depois do fim.
+        </span>
+      )}
+    </div>
+  );
+}
+
 function Pizza({
   titulo,
   vazio,
+  filtro,
+  carregando = false,
   fatias,
   destaque,
   setDestaque,
 }: {
   titulo: string;
   vazio: string;
+  /** Campos entre o título e o gráfico. */
+  filtro?: React.ReactNode;
+  carregando?: boolean;
   fatias: Fatia[];
   destaque: string | null;
   setDestaque: (a: string | null) => void;
@@ -164,6 +250,8 @@ function Pizza({
         {titulo}
         {total > 0 && <span className="ml-2 font-semibold normal-case tracking-normal">({total})</span>}
       </h2>
+      {filtro}
+      <div className={`transition-opacity ${carregando ? "opacity-50" : ""}`}>
       {!total ? (
         <p className="text-[13px] text-gray-500 py-6 text-center">{vazio}</p>
       ) : (
@@ -273,6 +361,7 @@ function Pizza({
         </ul>
       </div>
       )}
+      </div>
     </section>
   );
 }

@@ -2,34 +2,24 @@ package br.com.wiptelecomunicacoes.chamados
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.Intent
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.concurrent.thread
 
 /** Tela única: entrada (sem login) ou situação da conexão e últimos avisos. */
-class MainActivity : Activity() {
+class MainActivity : Tela() {
     private lateinit var sessao: Sessao
-    private lateinit var coluna: LinearLayout
     private var situacao: TextView? = null
     private var alertas: LinearLayout? = null
     private var lista: LinearLayout? = null
@@ -38,14 +28,6 @@ class MainActivity : Activity() {
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
         sessao = Sessao(this)
-        coluna = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(24))
-        }
-        setContentView(ScrollView(this).apply {
-            isFillViewport = true
-            addView(coluna)
-        })
         montar()
     }
 
@@ -233,49 +215,6 @@ class MainActivity : Activity() {
 
     // ---------- peças da tela ----------
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun margem(cima: Int, baixo: Int) = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        topMargin = dp(cima)
-        bottomMargin = dp(baixo)
-    }
-
-    private fun texto(t: String, tamanho: Float, cor: Int = R.color.texto, negrito: Boolean = false) =
-        TextView(this).apply {
-            text = t
-            textSize = tamanho
-            setTextColor(getColor(cor))
-            if (negrito) setTypeface(typeface, Typeface.BOLD)
-        }
-
-    private fun caixa(fundo: Int, borda: Int) = GradientDrawable().apply {
-        cornerRadius = dp(8).toFloat()
-        setColor(getColor(fundo))
-        setStroke(dp(1), getColor(borda))
-    }
-
-    private fun campo(tipo: Int, dica: String) = EditText(this).apply {
-        inputType = tipo
-        setAutofillHints(dica)
-        setSingleLine()
-        textSize = 16f
-        setTextColor(getColor(R.color.texto))
-        background = caixa(R.color.cartao, R.color.borda)
-        minHeight = dp(48)
-        setPadding(dp(12), dp(8), dp(12), dp(8))
-    }
-
-    private fun botao(t: String, cheio: Boolean) = Button(this).apply {
-        text = t
-        isAllCaps = false
-        textSize = 16f
-        stateListAnimator = null
-        minHeight = dp(48)
-        gravity = Gravity.CENTER
-        setTextColor(getColor(if (cheio) R.color.sobre_destaque else R.color.texto))
-        background = if (cheio) caixa(R.color.destaque, R.color.destaque) else caixa(R.color.cartao, R.color.borda)
-    }
-
     private fun alerta(pai: LinearLayout, mensagem: String, acao: String, aoTocar: () -> Unit) {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -294,5 +233,10 @@ class MainActivity : Activity() {
         addView(texto(a.titulo, 16f, negrito = true))
         addView(texto(a.texto, 15f), margem(4, 0))
         addView(texto("Recebido em ${a.quando}", 13f, R.color.texto_fraco), margem(6, 0))
+        if (a.temChamado) {
+            addView(texto("Ver endereço e dados do cliente", 15f, R.color.link, negrito = true), margem(10, 0))
+            foreground = toque()
+            setOnClickListener { startActivity(ChamadoActivity.abrir(this@MainActivity, a.id)) }
+        }
     }
 }

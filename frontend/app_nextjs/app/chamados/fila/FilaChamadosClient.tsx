@@ -11,7 +11,7 @@ import { agoraLocal } from "@/lib/hora";
 import { NovoChamado } from "./NovoChamado";
 import { CampoAssunto } from "./CampoAssunto";
 import { MensagensChamado } from "./MensagensChamado";
-import { GraficoAssuntos } from "./GraficoAssuntos";
+import { GraficoAssuntos, type PeriodoFechados } from "./GraficoAssuntos";
 import { useFilaAoVivo } from "./useFilaAoVivo";
 import { ConsultasCpf, type TotalConsultasCpf } from "./ConsultasCpf";
 
@@ -54,7 +54,7 @@ export interface DadosFila {
   tecnicos: TecnicoFila[];
   /** Assuntos já usados no MK-Auth, opções do select de assunto. */
   assuntos: string[];
-  /** Fechados nos últimos 30 dias, por assunto (mesmo filtro de técnicos). */
+  /** Fechados no período escolhido (padrão: 30 dias), por assunto (mesmo filtro de técnicos). */
   fechados30: { assunto: string; total: number }[];
   erro: string;
 }
@@ -114,6 +114,7 @@ export default function FilaChamadosClient({
   dados,
   hoje,
   agora: agoraInicial,
+  periodoFechados,
   consultasCpf,
 }: {
   user: User;
@@ -121,6 +122,8 @@ export default function FilaChamadosClient({
   hoje: string;
   /** Hora de Brasília em que o servidor montou a tela (depois o relógio anda aqui). */
   agora: string;
+  /** Período da pizza dos chamados fechados. */
+  periodoFechados: PeriodoFechados;
   /** Consultas de CPF do mês escolhido (linha embaixo dos gráficos). */
   consultasCpf: { dados: TotalConsultasCpf | null; erro: string; mes: string; mesAtual: string };
 }) {
@@ -886,8 +889,16 @@ export default function FilaChamadosClient({
         </section>
 
         {/* Pizzas dos assuntos: em aberto (segue os filtros de técnico,
-            prioridade e dia) e fechados nos últimos 30 dias (segue o filtro de técnico) */}
-        <GraficoAssuntos base={chamados} lista={lista} fechados30={dados.fechados30} />
+            prioridade e dia) e fechados no período escolhido (segue o filtro de técnico) */}
+        <GraficoAssuntos
+          base={chamados}
+          lista={lista}
+          fechados30={dados.fechados30}
+          periodo={periodoFechados}
+          hoje={hoje}
+          carregando={carregando}
+          aoMudarPeriodo={(de, ate) => mudar({ fechados_de: de, fechados_ate: ate })}
+        />
 
         {/* Consultas de CPF (Consult Center) no mês escolhido */}
         <ConsultasCpf

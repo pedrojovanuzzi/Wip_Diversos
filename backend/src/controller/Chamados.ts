@@ -138,6 +138,12 @@ function dataHoraMk(v: unknown): string | null {
 }
 const dataHoraBr = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)} ${s.slice(11, 16)}`;
 
+/** "aaaa-mm-dd" que existe no calendário. */
+const ehData = (s: string) => {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null;
+  return !!d && !isNaN(d.getTime()) && d.toISOString().startsWith(s);
+};
+
 class Chamados {
   public async showMonth(req: Request, res: Response) {
     const MkRepository = MkauthSource.getRepository(ChamadosEntities);
@@ -1199,7 +1205,8 @@ class Chamados {
    * prioridade mais alta primeiro, depois a data de visita (prazo) mais cedo, depois o
    * aberto há mais tempo. `?tecnicos=3,7` filtra pelos técnicos marcados
    * (0 = sem técnico). Devolve também a lista de técnicos para o filtro e a
-   * contagem por assunto dos chamados fechados nos últimos 30 dias.
+   * contagem por assunto dos chamados fechados (`fechados30`): nos últimos 30
+   * dias ou de `?fechados_de=` a `?fechados_ate=` (aaaa-mm-dd, os dois inclusos).
    * `urgente_desde` (só prioridade alta/crítica): quando ela foi colocada pela
    * fila (chamados_prioridade) ou, sem esse registro, a abertura do chamado.
    * Os marcados como concluídos (chamados_concluidos) vão para o fim, na ordem
@@ -1219,6 +1226,14 @@ class Chamados {
         .filter((t) => /^\d+$/.test(t))
         .map(Number)
         .slice(0, 100);
+
+      const fechadosDe = String(req.query.fechados_de || "");
+      const fechadosAte = String(req.query.fechados_ate || "");
+      const temPeriodo = !!(fechadosDe || fechadosAte);
+      if (temPeriodo && !(ehData(fechadosDe) && ehData(fechadosAte) && fechadosDe <= fechadosAte)) {
+        res.status(400).json({ message: "Período dos chamados fechados inválido." });
+        return;
+      }
 
       // Só chamados abertos de 2026 em diante (os mais antigos que ficaram
       // "aberto" no MK-Auth são sobra) e de clientes com cadastro ativo.
@@ -1302,14 +1317,16 @@ class Chamados {
           GROUP BY UPPER(TRIM(assunto)) ORDER BY COUNT(*) DESC LIMIT 200`,
       );
 
-      // Chamados fechados nos últimos 30 dias, por assunto (mesmo filtro de
+      // Chamados fechados no período (padrão: 30 dias), por assunto (mesmo filtro de
       // técnicos). Sem o filtro de cadastro ativo: quem cancelou depois de o
       // chamado fechar também conta no que a equipe resolveu.
       const whereFechados = [
         "s.status = 'fechado'",
-        "s.fechamento >= CURDATE() - INTERVAL 30 DAY",
+        temPeriodo
+          ? "s.fechamento >= ? AND s.fechamento < DATE(?) + INTERVAL 1 DAY"
+          : "s.fechamento >= CURDATE() - INTERVAL 30 DAY",
       ];
-      const paramsFechados: any[] = [];
+      const paramsFechados: any[] = temPeriodo ? [fechadosDe, fechadosAte] : [];
       if (tecnicos.length) {
         whereFechados.push(
           `COALESCE(s.tecnico, 0) IN (${tecnicos.map(() => "?").join(",")})`,

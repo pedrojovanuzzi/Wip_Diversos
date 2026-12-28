@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { apiFetch } from "@/lib/api";
-import { agoraLocal } from "@/lib/hora";
+import { agoraLocal, hojeLocal } from "@/lib/hora";
 import FilaChamadosClient, { type DadosFila } from "./FilaChamadosClient";
 import type { TotalConsultasCpf } from "./ConsultasCpf";
 
@@ -9,9 +9,15 @@ export const metadata = {
   title: "Fila de chamados — Wip Diversos",
 };
 
+/** "aaaa-mm-dd" que existe no calendário (igual ao backend). */
+const ehData = (s: string) => {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null;
+  return !!d && !isNaN(d.getTime()) && d.toISOString().startsWith(s);
+};
+
 type Sp = Record<string, string | string[] | undefined>;
 
-/** Chamados em aberto do MK-Auth. Técnicos, prioridades e dia vêm da URL. */
+/** Chamados em aberto do MK-Auth. Técnicos, prioridades, dia e período dos fechados vêm da URL. */
 export default async function FilaChamadosPage({ searchParams }: { searchParams: Promise<Sp> }) {
   const user = await requireUser(2);
   if (!user) redirect("/auth/login");
@@ -30,6 +36,21 @@ export default async function FilaChamadosPage({ searchParams }: { searchParams:
       ? sp.consultas
       : mesAtual;
 
+  // Período da pizza dos fechados (?fechados_de=&fechados_ate=); sem ele, os últimos 30 dias.
+  const de = typeof sp.fechados_de === "string" ? sp.fechados_de : "";
+  const ate = typeof sp.fechados_ate === "string" ? sp.fechados_ate : "";
+  const escolhido = ehData(de) && ehData(ate) && de <= ate;
+  const periodoFechados = escolhido
+    ? { de, ate, padrao: false }
+    : { de: hojeLocal(new Date(d.getTime() - 30 * 86_400_000)), ate: hoje, padrao: true };
+
+  const busca = new URLSearchParams();
+  if (tecnicos) busca.set("tecnicos", tecnicos);
+  if (escolhido) {
+    busca.set("fechados_de", de);
+    busca.set("fechados_ate", ate);
+  }
+
   const consultasCpf = apiFetch<TotalConsultasCpf>(
     `/solicitacao-servico/consultas-cpf?mes=${mesConsultas}`,
   )
@@ -42,7 +63,7 @@ export default async function FilaChamadosPage({ searchParams }: { searchParams:
     }));
 
   const dados: DadosFila = await apiFetch<Omit<DadosFila, "erro">>(
-    `/chamados/fila${tecnicos ? `?tecnicos=${tecnicos}` : ""}`,
+    `/chamados/fila${busca.size ? `?${busca}` : ""}`,
   )
     .then((d) => ({
       versao: d.versao ?? "",
@@ -69,6 +90,7 @@ export default async function FilaChamadosPage({ searchParams }: { searchParams:
       dados={dados}
       hoje={hoje}
       agora={agoraLocal()}
+      periodoFechados={periodoFechados}
       consultasCpf={{ ...(await consultasCpf), mes: mesConsultas, mesAtual }}
     />
   );
