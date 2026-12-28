@@ -203,7 +203,7 @@ export default function FilaChamadosClient({
       showSuccess(
         concluido
           ? `Chamado ${c.chamado} concluído: foi para o fim da fila, aguardando ser fechado.`
-          : `Chamado ${c.chamado} voltou para a fila.`,
+          : `Chamado ${c.chamado} voltou para a fila, em espera.`,
       );
       startTransition(() => router.refresh());
     } catch (e: any) {
@@ -851,7 +851,7 @@ export default function FilaChamadosClient({
                           onClick={() => concluir(c, !concluido)}
                           title={
                             concluido
-                              ? "Voltar o chamado para a fila"
+                              ? "Tirar de concluído: volta para a fila, em espera"
                               : "Marcar como concluído: vai para o fim da fila, aguardando ser fechado"
                           }
                           className={`h-[24px] px-2 mr-1.5 rounded-md border text-[12px] font-semibold disabled:opacity-50 ${
@@ -860,7 +860,7 @@ export default function FilaChamadosClient({
                               : "border-green-600 bg-green-600 text-white hover:bg-green-700 dark:bg-green-700 dark:border-green-700 dark:text-white"
                           }`}
                         >
-                          {concluido ? "Desfazer" : "Concluído"}
+                          {concluido ? "Retornar para espera" : "Concluído"}
                         </button>
                         <button
                           type="button"

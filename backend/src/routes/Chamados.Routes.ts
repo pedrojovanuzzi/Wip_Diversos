@@ -26,7 +26,7 @@ router.post("/fila", protegido(2), Chamados.criarFila);
 // (grava no MK-Auth e registra no log de atividades dele).
 router.put("/fila/:id", protegido(2), Chamados.alterarFila);
 // Marca um chamado em aberto como concluído (fim da fila, aguardando ser
-// fechado) ou desfaz a marca. No MK-Auth ele continua aberto. Para concluir,
+// fechado) ou o devolve para a espera, mesmo que antes estivesse em atendimento. No MK-Auth ele continua aberto. Para concluir,
 // o chamado precisa ter técnico.
 router.put("/fila/:id/concluido", protegido(2), Chamados.concluirFila);
 // Marca um chamado em aberto como em atendimento (topo da fila, linha azul e

@@ -1688,7 +1688,7 @@ class Chamados {
 
   /**
    * Marca um chamado em aberto como concluído (vai para o fim da fila, à espera
-   * de ser fechado) ou desfaz a marca. No MK-Auth ele continua aberto; só o log
+   * de ser fechado) ou o devolve para a espera. No MK-Auth ele continua aberto; só o log
    * de atividades de lá registra. Para concluir, precisa ter técnico. Corpo: `{ concluido: boolean }`.
    */
   public async concluirFila(req: Request, res: Response) {

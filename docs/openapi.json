@@ -1788,7 +1788,7 @@
         ],
         "summary": "Chamados.concluirFila",
         "operationId": "put_api_chamados_fila_id_concluido",
-        "description": "Marca um chamado em aberto como concluído (fim da fila, aguardando ser\nfechado) ou desfaz a marca. No MK-Auth ele continua aberto. Para concluir,\no chamado precisa ter técnico.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:31` → `Chamados.concluirFila`",
+        "description": "Marca um chamado em aberto como concluído (fim da fila, aguardando ser\nfechado) ou o devolve para a espera, mesmo que antes estivesse em atendimento. No MK-Auth ele continua aberto. Para concluir,\no chamado precisa ter técnico.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:31` → `Chamados.concluirFila`",
         "security": [
           {
             "bearerAuth": []
