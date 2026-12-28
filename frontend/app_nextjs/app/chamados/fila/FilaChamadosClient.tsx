@@ -12,6 +12,8 @@ import { NovoChamado } from "./NovoChamado";
 import { CampoAssunto } from "./CampoAssunto";
 import { MensagensChamado } from "./MensagensChamado";
 import { GraficoAssuntos, type PeriodoFechados } from "./GraficoAssuntos";
+import { ChamadosPorTecnico } from "./ChamadosPorTecnico";
+import { PRIORIDADES, prioridadeDe } from "./prioridades";
 import { useFilaAoVivo } from "./useFilaAoVivo";
 import { ConsultasCpf, type TotalConsultasCpf } from "./ConsultasCpf";
 
@@ -62,16 +64,6 @@ export interface DadosFila {
 /** Colunas que o cabeçalho ordena ("" = ordem de atendimento). */
 const ORDENACOES = ["", "prioridade", "assunto", "visita", "abertura"] as const;
 type Ordenacao = (typeof ORDENACOES)[number];
-
-/** As do MK-Auth, na ordem da fila; `valor` é como ele grava. */
-const PRIORIDADES: { valor: string; rotulo: string; classe: string }[] = [
-  { valor: "Critica", rotulo: "Crítica", classe: "bg-red-100 text-red-800 border-red-200" },
-  { valor: "alta", rotulo: "Alta", classe: "bg-orange-100 text-orange-800 border-orange-200" },
-  { valor: "normal", rotulo: "Normal", classe: "bg-blue-50 text-blue-700 border-blue-200" },
-  { valor: "baixa", rotulo: "Baixa", classe: "bg-gray-100 text-gray-600 border-gray-200" },
-];
-const prioridadeDe = (p: string | null) =>
-  PRIORIDADES.find((x) => x.valor.toLowerCase() === (p || "normal").toLowerCase());
 
 /** Posição na ordem de urgência (0 = crítica); desconhecida vale como normal. */
 const urgencia = (p: string | null) => PRIORIDADES.indexOf(prioridadeDe(p) ?? PRIORIDADES[2]);
@@ -269,6 +261,19 @@ export default function FilaChamadosClient({
     [params],
   );
   const diaFiltro = params.get("dia") || "";
+  // Técnicos escolhidos no quadro "Em aberto por técnico" (não mexe na lista).
+  const verTecnicos = useMemo(
+    () => new Set((params.get("ver_tecnicos") || "").split(",").filter((t) => /^\d+$/.test(t)).map(Number)),
+    [params],
+  );
+  /** Só muda a URL: os chamados já estão na tela, não precisa buscar de novo. */
+  const escolherVerTecnicos = (ids: number[]) => {
+    const p = new URLSearchParams(params.toString());
+    if (ids.length) p.set("ver_tecnicos", ids.join(","));
+    else p.delete("ver_tecnicos");
+    const qs = p.toString();
+    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
+  };
 
   const mudar = (novos: Record<string, string>) => {
     const p = new URLSearchParams(params.toString());
@@ -898,6 +903,19 @@ export default function FilaChamadosClient({
           hoje={hoje}
           carregando={carregando}
           aoMudarPeriodo={(de, ate) => mudar({ fechados_de: de, fechados_ate: ate })}
+        />
+
+        {/* Quantos e quais chamados estão com cada técnico (segue os filtros do topo) */}
+        <ChamadosPorTecnico
+          lista={lista}
+          tecnicos={dados.tecnicos}
+          escolhidos={verTecnicos}
+          filtrado={marcados.size > 0 || prioridades.size > 0 || !!diaFiltro}
+          hoje={hoje}
+          carregando={carregando}
+          chip={chip}
+          aoEscolher={escolherVerTecnicos}
+          aoAbrir={setVendo}
         />
 
         {/* Consultas de CPF (Consult Center) no mês escolhido */}

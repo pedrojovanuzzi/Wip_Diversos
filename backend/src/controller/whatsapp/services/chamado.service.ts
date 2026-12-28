@@ -8,7 +8,8 @@ import { SolicitacaoServico } from "../../../entities/SolicitacaoServico";
 
 /**
  * Cria um chamado no Mkauth (sis_suporte + sis_msg) e opcionalmente
- * associa o id_chamado à solicitação de serviço.
+ * associa o id_chamado à solicitação de serviço. Nasce sempre com prioridade
+ * alta: solicitação do bot é passada na frente na fila de chamados.
  */
 export async function criarChamadoMkauth(
   assunto: string,
@@ -35,7 +36,7 @@ export async function criarChamadoMkauth(
       login: session.login || "",
       atendente: "BOT WHATSAPP",
       ramal: "",
-      prioridade: "normal",
+      prioridade: "alta",
       tecnico: "todos",
     });
 

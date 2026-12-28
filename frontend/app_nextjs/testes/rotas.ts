@@ -25,6 +25,7 @@ export const ROTAS: [string, Nivel][] = [
   ["/chamados/fila", 2],
   ["/chamados/fila?tecnicos=0&dia=atrasados", 2],
   ["/chamados/fila?consultas=2026-11", 2],
+  ["/chamados/fila?ver_tecnicos=0,3", 2],
   ["/chamados/fila?fechados_de=2026-10-01&fechados_ate=2026-10-31", 2],
   ["/Whatsapp", 2],
   ["/Whatsapp/1", 2],
