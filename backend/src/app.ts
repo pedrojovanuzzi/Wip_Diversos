@@ -49,6 +49,7 @@ import MensalidadesRoutes from "./routes/Mensalidades.routes";
 import MonitorRedeRoutes from "./routes/MonitorRede.routes";
 import AssistenteIARoutes from "./routes/AssistenteIA.routes";
 import XadrezRoutes from "./routes/Xadrez.routes";
+import NotificacaoAppRoutes from "./routes/NotificacaoApp.routes";
 import { auditoriaMiddleware } from "./utils/auditoria";
 
 // Controllers (for scheduled tasks)
@@ -138,6 +139,7 @@ export class App {
     this.server.use("/api/monitor-rede", MonitorRedeRoutes);
     this.server.use("/api/assistente-ia", AssistenteIARoutes);
     this.server.use("/api/xadrez", XadrezRoutes);
+    this.server.use("/api/notificacao-app", NotificacaoAppRoutes);
     // Swagger UI em /api/docs, gerado do código das rotas (só com API_DOCS=true).
     if (process.env.API_DOCS === "true") montarDocumentacao(this.server);
   }

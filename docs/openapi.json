@@ -190,6 +190,10 @@
     {
       "name": "Xadrez",
       "description": "/api/xadrez · routes/Xadrez.routes.ts"
+    },
+    {
+      "name": "NotificacaoApp",
+      "description": "/api/notificacao-app · routes/NotificacaoApp.routes.ts"
     }
   ],
   "paths": {
@@ -1161,7 +1165,7 @@
         ],
         "summary": "Chamados.showMonth",
         "operationId": "get_api_chamados",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:42` → `Chamados.showMonth`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:43` → `Chamados.showMonth`",
         "security": [
           {
             "bearerAuth": []
@@ -1396,7 +1400,7 @@
         ],
         "summary": "Chamados.showAll",
         "operationId": "get_api_chamados_all",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:44` → `Chamados.showAll`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:45` → `Chamados.showAll`",
         "security": [
           {
             "bearerAuth": []
@@ -1421,7 +1425,7 @@
         ],
         "summary": "Chamados.getAgentStats",
         "operationId": "get_api_chamados_analytics_agents",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:58` → `Chamados.getAgentStats`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:59` → `Chamados.getAgentStats`",
         "security": [
           {
             "bearerAuth": []
@@ -1446,7 +1450,7 @@
         ],
         "summary": "Chamados.getClientesAtivadosComparison",
         "operationId": "get_api_chamados_analytics_clientes_ativados",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:59` → `Chamados.getClientesAtivadosComparison`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:60` → `Chamados.getClientesAtivadosComparison`",
         "security": [
           {
             "bearerAuth": []
@@ -1471,7 +1475,7 @@
         ],
         "summary": "Chamados.getClientesAtivadosMensal",
         "operationId": "get_api_chamados_analytics_clientes_mensal",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:74` → `Chamados.getClientesAtivadosMensal`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:75` → `Chamados.getClientesAtivadosMensal`",
         "security": [
           {
             "bearerAuth": []
@@ -1496,7 +1500,7 @@
         ],
         "summary": "Chamados.getInstallationStats",
         "operationId": "get_api_chamados_analytics_instalacoes",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:47` → `Chamados.getInstallationStats`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:48` → `Chamados.getInstallationStats`",
         "security": [
           {
             "bearerAuth": []
@@ -1521,7 +1525,7 @@
         ],
         "summary": "Chamados.getInstallationYearlyComparison",
         "operationId": "get_api_chamados_analytics_instalacoes_anos",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:53` → `Chamados.getInstallationYearlyComparison`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:54` → `Chamados.getInstallationYearlyComparison`",
         "security": [
           {
             "bearerAuth": []
@@ -1546,7 +1550,7 @@
         ],
         "summary": "Chamados.getInstallationAssuntosBreakdown",
         "operationId": "get_api_chamados_analytics_instalacoes_diagnostico",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:64` → `Chamados.getInstallationAssuntosBreakdown`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:65` → `Chamados.getInstallationAssuntosBreakdown`",
         "security": [
           {
             "bearerAuth": []
@@ -1571,7 +1575,7 @@
         ],
         "summary": "Chamados.getInstallationMonthlyHistory",
         "operationId": "get_api_chamados_analytics_instalacoes_historico_mensal",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:69` → `Chamados.getInstallationMonthlyHistory`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:70` → `Chamados.getInstallationMonthlyHistory`",
         "security": [
           {
             "bearerAuth": []
@@ -1596,7 +1600,7 @@
         ],
         "summary": "Chamados.getInstallationMonthlyTrend",
         "operationId": "get_api_chamados_analytics_instalacoes_trend",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:48` → `Chamados.getInstallationMonthlyTrend`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:49` → `Chamados.getInstallationMonthlyTrend`",
         "security": [
           {
             "bearerAuth": []
@@ -1621,7 +1625,7 @@
         ],
         "summary": "Chamados.fila",
         "operationId": "get_api_chamados_fila",
-        "description": "Fila de chamados em aberto (prioridade, prazo de visita, PPPoE e técnico) e\nos fechados nos últimos 30 dias por assunto, para a tela /chamados/fila. Nos\nde prioridade alta/crítica, `urgente_desde` diz desde quando o cliente espera.\nOrdem: prioridade mais alta, depois prazo, depois abertura.\nOs marcados como concluídos vêm no fim, com `concluido_em` e `concluido_por`.\nOs em atendimento trazem `atendimento_em` e `atendimento_por`.\nNível 2: mostra login e nome dos clientes.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:15` → `Chamados.fila`",
+        "description": "Fila de chamados em aberto (prioridade, prazo de visita, PPPoE e técnico) e\nos fechados nos últimos 30 dias por assunto, para a tela /chamados/fila. Nos\nde prioridade alta/crítica, `urgente_desde` diz desde quando o cliente espera.\nOrdem: em atendimento primeiro, depois os em espera; em cada grupo, prioridade\nmais alta, depois prazo, depois abertura.\nOs marcados como concluídos vêm no fim, com `concluido_em` e `concluido_por`.\nOs em atendimento trazem `atendimento_em` e `atendimento_por`.\nNível 2: mostra login e nome dos clientes.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:16` → `Chamados.fila`",
         "security": [
           {
             "bearerAuth": []
@@ -1647,7 +1651,7 @@
         ],
         "summary": "Chamados.criarFila",
         "operationId": "post_api_chamados_fila",
-        "description": "Abre um chamado novo no MK-Auth (sis_suporte + primeira mensagem no sis_msg).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:22` → `Chamados.criarFila`",
+        "description": "Abre um chamado novo no MK-Auth (sis_suporte + primeira mensagem no sis_msg).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:23` → `Chamados.criarFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1686,7 +1690,7 @@
         ],
         "summary": "Chamados.alterarFila",
         "operationId": "put_api_chamados_fila_id",
-        "description": "Muda o técnico, a prioridade, a data de visita e/ou o assunto de um chamado em aberto\n(grava no MK-Auth e registra no log de atividades dele).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:25` → `Chamados.alterarFila`",
+        "description": "Muda o técnico, a prioridade, a data de visita e/ou o assunto de um chamado em aberto\n(grava no MK-Auth e registra no log de atividades dele).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:26` → `Chamados.alterarFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1735,7 +1739,7 @@
         ],
         "summary": "Chamados.atenderFila",
         "operationId": "put_api_chamados_fila_id_atendimento",
-        "description": "Marca um chamado em aberto como em atendimento (linha azul na fila, tempo\ncontado de novo a partir da marca) ou desfaz a marca. Corpo: { atendimento: boolean }.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:32` → `Chamados.atenderFila`",
+        "description": "Marca um chamado em aberto como em atendimento (topo da fila, linha azul e\ntempo contado de novo a partir da marca) ou o devolve para a espera. Corpo: { atendimento: boolean }.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:33` → `Chamados.atenderFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1784,7 +1788,7 @@
         ],
         "summary": "Chamados.concluirFila",
         "operationId": "put_api_chamados_fila_id_concluido",
-        "description": "Marca um chamado em aberto como concluído (fim da fila, aguardando ser\nfechado) ou desfaz a marca. No MK-Auth ele continua aberto. Para concluir,\no chamado precisa ter técnico.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:29` → `Chamados.concluirFila`",
+        "description": "Marca um chamado em aberto como concluído (fim da fila, aguardando ser\nfechado) ou desfaz a marca. No MK-Auth ele continua aberto. Para concluir,\no chamado precisa ter técnico.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:30` → `Chamados.concluirFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1833,7 +1837,7 @@
         ],
         "summary": "Chamados.fecharFila",
         "operationId": "post_api_chamados_fila_id_fechar",
-        "description": "Fecha um chamado em aberto, que já tenha técnico, com o motivo (grava no MK-Auth e registra no log\nde atividades dele).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:39` → `Chamados.fecharFila`",
+        "description": "Fecha um chamado em aberto, que já tenha técnico, com o motivo (grava no MK-Auth e registra no log\nde atividades dele).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:40` → `Chamados.fecharFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1882,7 +1886,7 @@
         ],
         "summary": "Chamados.mensagensFila",
         "operationId": "get_api_chamados_fila_id_mensagens",
-        "description": "Mensagens (respostas) de um chamado, da mais antiga para a mais nova.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:34` → `Chamados.mensagensFila`",
+        "description": "Mensagens (respostas) de um chamado, da mais antiga para a mais nova.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:35` → `Chamados.mensagensFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1918,7 +1922,7 @@
         ],
         "summary": "Chamados.responderFila",
         "operationId": "post_api_chamados_fila_id_mensagens",
-        "description": "Responde um chamado em aberto (grava no sis_msg do MK-Auth como provedor).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:36` → `Chamados.responderFila`",
+        "description": "Responde um chamado em aberto (grava no sis_msg do MK-Auth como provedor).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:37` → `Chamados.responderFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1967,7 +1971,7 @@
         ],
         "summary": "Chamados.buscarClienteFila",
         "operationId": "get_api_chamados_fila_clientes",
-        "description": "Busca cliente por login (PPPoE) ou nome, para abrir chamado novo na fila.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:20` → `Chamados.buscarClienteFila`",
+        "description": "Busca cliente por login (PPPoE) ou nome, para abrir chamado novo na fila.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:21` → `Chamados.buscarClienteFila`",
         "security": [
           {
             "bearerAuth": []
@@ -1995,7 +1999,7 @@
         ],
         "summary": "Chamados.versaoFila",
         "operationId": "get_api_chamados_fila_versao",
-        "description": "Versão da fila: muda quando algum chamado em aberto muda (aqui ou no MK-Auth).\nA tela consulta a cada 5 segundos e só recarrega quando ela é outra.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:18` → `Chamados.versaoFila`",
+        "description": "Versão da fila: muda quando algum chamado em aberto muda (aqui ou no MK-Auth).\nA tela consulta a cada 5 segundos e só recarrega quando ela é outra.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:19` → `Chamados.versaoFila`",
         "security": [
           {
             "bearerAuth": []
@@ -2023,7 +2027,7 @@
         ],
         "summary": "Chamados.returnMonth",
         "operationId": "get_api_chamados_returns_month",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:45` → `Chamados.returnMonth`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:46` → `Chamados.returnMonth`",
         "security": [
           {
             "bearerAuth": []
@@ -2048,7 +2052,7 @@
         ],
         "summary": "Chamados.returnYear",
         "operationId": "get_api_chamados_returns_year",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:46` → `Chamados.returnYear`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:47` → `Chamados.returnYear`",
         "security": [
           {
             "bearerAuth": []
@@ -2073,7 +2077,7 @@
         ],
         "summary": "Chamados.showYear",
         "operationId": "get_api_chamados_year",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:43` → `Chamados.showYear`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:44` → `Chamados.showYear`",
         "security": [
           {
             "bearerAuth": []
@@ -8075,6 +8079,323 @@
                     }
                   }
                 },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notificacao-app/app/avisos": {
+      "get": {
+        "tags": [
+          "NotificacaoApp"
+        ],
+        "summary": "NotificacaoApp.avisos",
+        "operationId": "get_api_notificacao_app_app_avisos",
+        "description": "Últimos 50 avisos do login, para a tela do app.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:40` → `NotificacaoApp.avisos`",
+        "security": [
+          {
+            "sessaoNotificacao": []
+          }
+        ],
+        "x-portaria": "token do aparelho do app de notificação (POST /api/notificacao-app/app/login)",
+        "x-nivel-minimo": 0,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          }
+        }
+      }
+    },
+    "/api/notificacao-app/app/eventos": {
+      "get": {
+        "tags": [
+          "NotificacaoApp"
+        ],
+        "summary": "NotificacaoApp.eventos",
+        "operationId": "get_api_notificacao_app_app_eventos",
+        "description": "Canal aberto (Server-Sent Events) por onde os avisos chegam no celular.\n?depois= é o id do último aviso já mostrado; manda os seguintes.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:38` → `NotificacaoApp.eventos`",
+        "security": [
+          {
+            "sessaoNotificacao": []
+          }
+        ],
+        "x-portaria": "token do aparelho do app de notificação (POST /api/notificacao-app/app/login)",
+        "x-nivel-minimo": 0,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          }
+        }
+      }
+    },
+    "/api/notificacao-app/app/login": {
+      "post": {
+        "tags": [
+          "NotificacaoApp"
+        ],
+        "summary": "NotificacaoApp.entrar",
+        "operationId": "post_api_notificacao_app_app_login",
+        "description": "Entrada do app no celular do técnico. Pública porque é ela que confere o login\ne a senha. Devolve o token do aparelho, que não serve para o painel.\n\n**Portaria:** pública; com limite de tentativas.\n\n**Código:** `routes/NotificacaoApp.routes.ts:35` → `NotificacaoApp.entrar`",
+        "security": [],
+        "x-portaria": "pública; com limite de tentativas",
+        "x-nivel-minimo": 0,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "429": {
+            "description": "Muitas tentativas"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notificacao-app/app/sair": {
+      "post": {
+        "tags": [
+          "NotificacaoApp"
+        ],
+        "summary": "NotificacaoApp.sair",
+        "operationId": "post_api_notificacao_app_app_sair",
+        "description": "Sai do app neste aparelho.\n\n**Portaria:** token do aparelho do app de notificação (POST /api/notificacao-app/app/login).\n\n**Código:** `routes/NotificacaoApp.routes.ts:42` → `NotificacaoApp.sair`",
+        "security": [
+          {
+            "sessaoNotificacao": []
+          }
+        ],
+        "x-portaria": "token do aparelho do app de notificação (POST /api/notificacao-app/app/login)",
+        "x-nivel-minimo": 0,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notificacao-app/logins": {
+      "get": {
+        "tags": [
+          "NotificacaoApp"
+        ],
+        "summary": "NotificacaoApp.listar",
+        "operationId": "get_api_notificacao_app_logins",
+        "description": "Logins do app de notificação dos técnicos, com os funcionários atrelados e os\naparelhos de cada um, e a lista de funcionários do MK-Auth para escolher.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:22` → `NotificacaoApp.listar`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "NotificacaoApp"
+        ],
+        "summary": "NotificacaoApp.criar",
+        "operationId": "post_api_notificacao_app_logins",
+        "description": "Cria um login do app. Corpo: { login, senha, tecnicos: number[] }.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:24` → `NotificacaoApp.criar`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notificacao-app/logins/{id}": {
+      "put": {
+        "tags": [
+          "NotificacaoApp"
+        ],
+        "summary": "NotificacaoApp.alterar",
+        "operationId": "put_api_notificacao_app_logins_id",
+        "description": "Muda login, senha, funcionários e/ou ativo. Trocar a senha ou desativar tira\no login de todos os aparelhos. Corpo: { login?, senha?, tecnicos?, ativo? }.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:27` → `NotificacaoApp.alterar`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "NotificacaoApp"
+        ],
+        "summary": "NotificacaoApp.excluir",
+        "operationId": "delete_api_notificacao_app_logins_id",
+        "description": "Exclui o login, os aparelhos e os avisos dele.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:29` → `NotificacaoApp.excluir`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/notificacao-app/logins/{id}/teste": {
+      "post": {
+        "tags": [
+          "NotificacaoApp"
+        ],
+        "summary": "NotificacaoApp.testar",
+        "operationId": "post_api_notificacao_app_logins_id_teste",
+        "description": "Manda uma notificação de teste para os aparelhos do login.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/NotificacaoApp.routes.ts:31` → `NotificacaoApp.testar`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
                 "additionalProperties": true
               }
             }
@@ -15733,6 +16054,11 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "Token do cliente da TV WIP (POST /api/tv-wip/app/login). Também aceito em ?token=."
+      },
+      "sessaoNotificacao": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Token do aparelho do técnico (POST /api/notificacao-app/app/login)."
       },
       "chaveDoApp": {
         "type": "apiKey",

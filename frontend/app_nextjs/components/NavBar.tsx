@@ -40,6 +40,7 @@ import {
   FaHeartbeat,
   FaRobot,
   FaChess,
+  FaMobileAlt,
 } from "react-icons/fa";
 import { IoMdAnalytics } from "react-icons/io";
 
@@ -408,6 +409,13 @@ const SECOES: SecaoMenu[] = [
         icon: ico(FaUserPlus),
         title: "Novo Usuário",
         description: "Cadastrar novos usuários no sistema",
+        visivel: (p) => p >= 5,
+      },
+      {
+        to: "/notificacoes-app",
+        icon: ico(FaMobileAlt),
+        title: "App dos técnicos",
+        description: "Logins do app que avisa o técnico de chamado novo",
         visivel: (p) => p >= 5,
       },
       {

@@ -8,7 +8,8 @@ const router: Router = Router();
 // Fila de chamados em aberto (prioridade, prazo de visita, PPPoE e técnico) e
 // os fechados nos últimos 30 dias por assunto, para a tela /chamados/fila. Nos
 // de prioridade alta/crítica, `urgente_desde` diz desde quando o cliente espera.
-// Ordem: prioridade mais alta, depois prazo, depois abertura.
+// Ordem: em atendimento primeiro, depois os em espera; em cada grupo, prioridade
+// mais alta, depois prazo, depois abertura.
 // Os marcados como concluídos vêm no fim, com `concluido_em` e `concluido_por`.
 // Os em atendimento trazem `atendimento_em` e `atendimento_por`.
 // Nível 2: mostra login e nome dos clientes.
@@ -27,8 +28,8 @@ router.put("/fila/:id", protegido(2), Chamados.alterarFila);
 // fechado) ou desfaz a marca. No MK-Auth ele continua aberto. Para concluir,
 // o chamado precisa ter técnico.
 router.put("/fila/:id/concluido", protegido(2), Chamados.concluirFila);
-// Marca um chamado em aberto como em atendimento (linha azul na fila, tempo
-// contado de novo a partir da marca) ou desfaz a marca. Corpo: { atendimento: boolean }.
+// Marca um chamado em aberto como em atendimento (topo da fila, linha azul e
+// tempo contado de novo a partir da marca) ou o devolve para a espera. Corpo: { atendimento: boolean }.
 router.put("/fila/:id/atendimento", protegido(2), Chamados.atenderFila);
 // Mensagens (respostas) de um chamado, da mais antiga para a mais nova.
 router.get("/fila/:id/mensagens", protegido(2), Chamados.mensagensFila);

@@ -14,6 +14,7 @@ import {
   registrarAtividade,
   usuarioDe,
 } from "../services/mkauthTitulos";
+import notificacaoApp from "../services/NotificacaoAppService";
 
 type CategoryTotals = {
   instalacao: number;
@@ -1203,7 +1204,7 @@ class Chamados {
    * fila (chamados_prioridade) ou, sem esse registro, a abertura do chamado.
    * Os marcados como concluídos (chamados_concluidos) vão para o fim, na ordem
    * em que foram concluídos, com `concluido_em` e `concluido_por`.
-   * Os em atendimento (chamados_atendimento) ficam no lugar deles, com
+   * Os em atendimento (chamados_atendimento) vêm primeiro, com
    * `atendimento_em` e `atendimento_por`.
    * `versao` é a mesma de `versaoFila`.
    */
@@ -1266,9 +1267,7 @@ class Chamados {
           )
         : [];
       const concluidos = new Map(marcas.map((x) => [Number(x.chamado_id), x]));
-      // "" (não concluído) vem antes de qualquer data; empate mantém a ordem.
       const concluidoEm = (c: any) => concluidos.get(Number(c.id))?.em ?? "";
-      chamados.sort((a: any, b: any) => concluidoEm(a).localeCompare(concluidoEm(b)));
 
       const atendendo: { chamado_id: number; em: string; por: string }[] = chamados.length
         ? await AppDataSource.query(
@@ -1278,6 +1277,13 @@ class Chamados {
           )
         : [];
       const atendimentos = new Map(atendendo.map((x) => [Number(x.chamado_id), x]));
+
+      // Em atendimento, depois em espera, depois concluídos (na ordem em que
+      // foram concluídos). Empate mantém a ordem de prioridade da consulta.
+      const grupo = (c: any) => (concluidoEm(c) ? 2 : atendimentos.has(Number(c.id)) ? 0 : 1);
+      chamados.sort(
+        (a: any, b: any) => grupo(a) - grupo(b) || concluidoEm(a).localeCompare(concluidoEm(b)),
+      );
 
       const listaTecnicos = await MkauthSource.query(
         `SELECT f.id, f.nome,
@@ -1453,9 +1459,14 @@ class Chamados {
           await m.query(`UPDATE sis_suporte SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
           await registrarAtividade(m, req, `alterou o chamado ${c.chamado}: ${mudancas.join(", ")}`);
         }
-        return { alterado: sets.length > 0 };
+        return {
+          alterado: sets.length > 0,
+          avisar: querTecnico && Number(c.tecnico) !== tecnico,
+        };
       });
-      res.status(200).json(resultado);
+      // Técnico novo no chamado: notificação no celular dele.
+      if (resultado.avisar) void notificacaoApp.avisarTecnicoDoChamado(id);
+      res.status(200).json({ alterado: resultado.alterado });
     } catch (error) {
       if (error instanceof ErroDeUso) {
         res.status(400).json({ message: error.message });
@@ -1538,7 +1549,7 @@ class Chamados {
     }
 
     try {
-      const chamado = await MkauthSource.transaction(async (m) => {
+      const { numero: chamado, id } = await MkauthSource.transaction(async (m) => {
         const [cli] = await m.query(
           `SELECT login, nome, email, ramal, cli_ativado FROM sis_cliente WHERE login = ? LIMIT 1`,
           [login],
@@ -1563,7 +1574,7 @@ class Chamados {
 
         const atendente = usuarioDe(req);
         const abertura = agoraMk(agora);
-        await m.query(
+        const novo = await m.query(
           `INSERT INTO sis_suporte
              (uuid_suporte, assunto, abertura, visita, email, status, chamado, nome,
               login, atendente, ramal, prioridade, tecnico)
@@ -1589,8 +1600,9 @@ class Chamados {
           [numero, mensagem, cli.login, atendente, abertura],
         );
         await registrarAtividade(m, req, `abriu o chamado ${numero} (${assunto}) para ${cli.login}`);
-        return numero;
+        return { numero, id: Number(novo.insertId) };
       });
+      if (tecnico) void notificacaoApp.avisarTecnicoDoChamado(id);
       res.status(201).json({ chamado });
     } catch (error) {
       if (error instanceof ErroDeUso) {
@@ -1603,9 +1615,9 @@ class Chamados {
   }
 
   /**
-   * Marca um chamado em aberto como em atendimento (linha azul na fila, com o
-   * tempo contado de novo a partir de agora) ou desfaz a marca, e aí volta a
-   * valer a espera de antes. No MK-Auth só o log de atividades registra.
+   * Marca um chamado em aberto como em atendimento (topo da fila, linha azul e
+   * tempo contado de novo a partir de agora) ou desfaz a marca, e aí ele volta
+   * para a espera, com o tempo de antes. No MK-Auth só o log de atividades registra.
    * Corpo: `{ atendimento: boolean }`.
    */
   public async atenderFila(req: Request, res: Response) {

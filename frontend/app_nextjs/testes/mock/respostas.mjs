@@ -108,6 +108,16 @@ export const RESPOSTAS = [
   ["GET", /^\/time-tracking\/records\/\d+$/, []],
   ["GET", /^\/time-tracking\/overtime\//, []],
   ["GET", "/phone-location", []],
+  ["GET", "/notificacao-app/logins", {
+    tecnicos: [{ id: 3, nome: "Técnico Teste" }, { id: 4, nome: "Outro Técnico" }],
+    logins: [
+      { id: 1, login: "tecnico.teste", ativo: true, tecnicos: [3, 4], aparelhos: [
+        { id: 1, nome: "Samsung SM-A155M", visto_em: `${HOJE} 12:00`, conectado: true },
+        { id: 2, nome: "Motorola moto g54", visto_em: `${HOJE} 08:00`, conectado: false },
+      ] },
+      { id: 2, login: "desativado", ativo: false, tecnicos: [4], aparelhos: [] },
+    ],
+  }],
   ["GET", "/files/list", []],
 
   // ---------- xadrez ----------
@@ -125,6 +135,10 @@ export const RESPOSTAS = [
   ["GET", "/chamados/fila", {
     versao: "teste",
     chamados: [
+      { id: 4, chamado: "28102610203040", assunto: "SEM CONEXAO", login: "cliente.atendido", nome: "Cliente Atendido",
+        atendente: "admin", prioridade: "alta", tecnico: 3, tecnico_nome: "Técnico Teste",
+        abertura: "2026-10-28 10:20", visita: "2026-10-29 09:00", urgente_desde: "2026-10-28 10:20",
+        atendimento_em: "2026-10-30 12:00", atendimento_por: "admin" },
       { id: 1, chamado: "30102614581278", assunto: "SEM CONEXAO", login: "cliente.teste", nome: "Cliente Teste",
         atendente: "admin", prioridade: "alta", tecnico: 3, tecnico_nome: "Técnico Teste",
         abertura: "2026-10-30 14:58", visita: "2026-10-31 09:00",
@@ -136,10 +150,6 @@ export const RESPOSTAS = [
         atendente: "admin", prioridade: "alta", tecnico: 3, tecnico_nome: "Técnico Teste",
         abertura: "2026-10-29 10:20", visita: "2026-10-30 09:00", urgente_desde: "2026-10-29 10:20",
         concluido_em: "2026-10-30 11:00", concluido_por: "admin" },
-      { id: 4, chamado: "28102610203040", assunto: "SEM CONEXAO", login: "cliente.atendido", nome: "Cliente Atendido",
-        atendente: "admin", prioridade: "alta", tecnico: 3, tecnico_nome: "Técnico Teste",
-        abertura: "2026-10-28 10:20", visita: "2026-10-29 09:00", urgente_desde: "2026-10-28 10:20",
-        atendimento_em: "2026-10-30 12:00", atendimento_por: "admin" },
     ],
     tecnicos: [{ id: 3, nome: "Técnico Teste", abertos: 1 }],
     assuntos: ["SEM CONEXAO", "INSTALACAO"],

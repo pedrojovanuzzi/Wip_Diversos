@@ -220,8 +220,8 @@ export default function FilaChamadosClient({
       );
       showSuccess(
         atendimento
-          ? `Chamado ${c.chamado} em atendimento: o tempo recomeçou.`
-          : `Chamado ${c.chamado} saiu de atendimento.`,
+          ? `Chamado ${c.chamado} em atendimento: foi para o topo da fila e o tempo recomeçou.`
+          : `Chamado ${c.chamado} voltou para a espera.`,
       );
       startTransition(() => router.refresh());
     } catch (e: any) {
@@ -337,6 +337,8 @@ export default function FilaChamadosClient({
     return [...filtrada].sort((a, b) => {
       // Concluídos sempre no fim, em qualquer ordenação.
       if (!a.concluido_em !== !b.concluido_em) return a.concluido_em ? 1 : -1;
+      // Em atendimento sempre no topo.
+      if (!a.concluido_em && !a.atendimento_em !== !b.atendimento_em) return a.atendimento_em ? -1 : 1;
       // Empate mantém a ordem de atendimento.
       if (ordenar === "prioridade") {
         const r = urgencia(a.prioridade) - urgencia(b.prioridade);
@@ -457,7 +459,7 @@ export default function FilaChamadosClient({
           >
             {carregando
               ? "Carregando..."
-              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem de atendimento: prioridade, depois prazo, depois abertura; concluídos no fim`}
+              : `${filtrados.length} chamado(s) em aberto desde 2026, de cadastros ativos${marcados.size ? " dos técnicos marcados" : ""}${prioridades.size ? " nas prioridades marcadas" : ""} · ordem: em atendimento no topo, depois prioridade, prazo e abertura; concluídos no fim`}
           </p>
         </div>
 
@@ -824,21 +826,20 @@ export default function FilaChamadosClient({
                         {!concluido && (
                           <button
                             type="button"
-                            aria-pressed={atendendo}
                             disabled={salvandoEste}
                             onClick={() => atender(c, !atendendo)}
                             title={
                               atendendo
-                                ? "Tirar de atendimento (volta a contar a espera de antes)"
-                                : "Marcar como em atendimento: a linha fica azul e o tempo recomeça"
+                                ? "Clique para voltar para em espera (volta a contar o tempo de antes)"
+                                : "Clique para colocar em atendimento: vai para o topo, fica azul e o tempo recomeça"
                             }
-                            className={`h-[24px] px-2 mr-1.5 rounded-md border text-[12px] font-semibold disabled:opacity-50 ${
+                            className={`h-[24px] w-[112px] mr-1.5 rounded-md border text-[12px] font-semibold disabled:opacity-50 ${
                               atendendo
                                 ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:border-blue-600 dark:text-white"
                                 : "border-blue-500 bg-white text-blue-700 hover:bg-blue-50"
                             }`}
                           >
-                            Em atendimento
+                            {atendendo ? "Em atendimento" : "Em espera"}
                           </button>
                         )}
                         <button

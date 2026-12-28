@@ -1,0 +1,277 @@
+import { Response } from "express";
+import { EntityManager } from "typeorm";
+import AppDataSource from "../database/DataSource";
+import MkauthSource from "../database/MkauthSource";
+import { agoraMk } from "./mkauthTitulos";
+
+/**
+ * Avisos para o app dos técnicos (Notificacao_app), sem Firebase: cada celular
+ * mantém uma conexão aberta (Server-Sent Events) e recebe os avisos por ela.
+ *
+ * Todo aviso é gravado antes de ser enviado. O celular guarda o id do último
+ * que mostrou e manda ao reconectar, então o que saiu enquanto ele estava sem
+ * internet chega depois, sem repetir.
+ *
+ * As conexões ficam na memória: vale para um processo só (como o pm2 roda hoje).
+ */
+
+const BATIDA_MS = 25_000;
+const LOTE = 50;
+/** De quanto em quanto tempo o MK-Auth é conferido. */
+const VIGIA_MS = 10_000;
+/** Mesmo corte da fila: chamado mais antigo que ficou aberto é sobra. */
+const FILA_DESDE = "2026-01-01";
+
+interface Conexao {
+  loginId: number;
+  sessaoId: number;
+  res: Response;
+  /** id do último aviso mandado nesta conexão. */
+  ultimo: number;
+  enviando: boolean;
+  /** Chegou aviso novo durante um envio: passa de novo. */
+  denovo: boolean;
+}
+
+const PRIORIDADE: Record<string, string> = {
+  critica: "Crítica",
+  alta: "Alta",
+  normal: "Normal",
+  baixa: "Baixa",
+};
+
+class NotificacaoAppService {
+  private conexoes = new Set<Conexao>();
+  private relogio: NodeJS.Timeout | null = null;
+  private vigia: NodeJS.Timeout | null = null;
+  private vigiando = false;
+  private vigiaFalhou = false;
+  /** Conferências de técnico, uma depois da outra. */
+  private emOrdem: Promise<void> = Promise.resolve();
+
+  /** Abre o canal de um celular e já manda os avisos que ele perdeu. */
+  public conectar(loginId: number, sessaoId: number, depois: number, res: Response) {
+    res.status(200).set({
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      // Sem isto o nginx segura os avisos no buffer.
+      "X-Accel-Buffering": "no",
+    });
+    res.flushHeaders();
+    res.write(": conectado\n\n");
+
+    const c: Conexao = { loginId, sessaoId, res, ultimo: depois, enviando: false, denovo: false };
+    this.conexoes.add(c);
+    res.on("error", () => this.conexoes.delete(c));
+    res.on("close", () => {
+      this.conexoes.delete(c);
+      this.marcarVisto(sessaoId);
+    });
+    this.marcarVisto(sessaoId);
+    this.ligarRelogio();
+    void this.enviarPendentes(c);
+  }
+
+  /** Sessões com o app conectado agora. */
+  public sessoesConectadas(): Set<number> {
+    return new Set([...this.conexoes].map((c) => c.sessaoId));
+  }
+
+  /** Derruba as conexões de um login (senha trocada, desativado, excluído...). */
+  public desconectar(loginId: number, sessaoId?: number) {
+    for (const c of [...this.conexoes]) {
+      if (c.loginId === loginId && (sessaoId === undefined || c.sessaoId === sessaoId)) c.res.end();
+    }
+  }
+
+  /** Grava um aviso para um login e manda na hora aos aparelhos conectados. */
+  public async avisar(loginId: number, titulo: string, texto: string, chamado: string | null) {
+    await this.gravar(AppDataSource, loginId, titulo, texto, chamado);
+    await this.empurrar(loginId);
+  }
+
+  /**
+   * Confere o técnico atual do chamado e, se ele mudou desde a última vez,
+   * avisa os logins ativos atrelados ao técnico novo. Nunca lança: o aviso não
+   * pode derrubar a alteração do chamado.
+   *
+   * Um chamado por vez, porque a fila do painel e a vigia do MK-Auth podem
+   * achar a mesma troca juntas: só a primeira avisa.
+   */
+  public avisarTecnicoDoChamado(chamadoId: number): Promise<void> {
+    this.emOrdem = this.emOrdem
+      .then(() => this.conferirTecnico(chamadoId))
+      .catch((error) => console.error("[NotificacaoApp] Falha ao avisar o técnico:", error));
+    return this.emOrdem;
+  }
+
+  /** Liga a vigia que acha o técnico trocado direto no MK-Auth. */
+  public start() {
+    if (this.vigia) return;
+    this.vigia = setInterval(() => void this.vigiarMkauth(), VIGIA_MS);
+  }
+
+  /**
+   * Compara os chamados em aberto do MK-Auth com o último técnico conhecido de
+   * cada um. O conhecido fica no banco, então a troca feita com o backend
+   * parado também é avisada quando ele volta.
+   */
+  public async vigiarMkauth() {
+    if (this.vigiando || !MkauthSource.isInitialized || !AppDataSource.isInitialized) return;
+    this.vigiando = true;
+    try {
+      const atuais: { id: number; tecnico: number }[] = await MkauthSource.query(
+        `SELECT id, COALESCE(tecnico, 0) AS tecnico FROM sis_suporte
+          WHERE status = 'aberto' AND abertura >= '${FILA_DESDE}' ORDER BY id`,
+      );
+      const linhas: { chamado_id: number; tecnico_id: number }[] = await AppDataSource.query(
+        `SELECT chamado_id, tecnico_id FROM notificacao_app_chamados`,
+      );
+      const conhecidos = new Map(linhas.map((l) => [Number(l.chamado_id), Number(l.tecnico_id)]));
+
+      // Primeira vez: só anota como está, senão avisaria todos os chamados antigos.
+      if (!conhecidos.has(0)) {
+        await AppDataSource.query(
+          `INSERT IGNORE INTO notificacao_app_chamados (chamado_id, tecnico_id) VALUES ?`,
+          [[[0, 0], ...atuais.map((c) => [c.id, c.tecnico])]],
+        );
+        this.vigiaFalhou = false;
+        return;
+      }
+      for (const c of atuais) {
+        if (conhecidos.get(Number(c.id)) !== Number(c.tecnico)) await this.avisarTecnicoDoChamado(Number(c.id));
+      }
+      this.vigiaFalhou = false;
+    } catch (error) {
+      // MK-Auth fora do ar: um registro por queda, não um a cada passada.
+      if (!this.vigiaFalhou) console.error("[NotificacaoApp] Falha ao vigiar o MK-Auth:", error);
+      this.vigiaFalhou = true;
+    } finally {
+      this.vigiando = false;
+    }
+  }
+
+  private async conferirTecnico(chamadoId: number) {
+    const [c] = await MkauthSource.query(
+      `SELECT chamado, assunto, nome, login, prioridade, COALESCE(tecnico, 0) AS tecnico,
+              DATE_FORMAT(visita, '%d/%m/%Y %H:%i') AS visita
+         FROM sis_suporte WHERE id = ? AND status = 'aberto' LIMIT 1`,
+      [chamadoId],
+    );
+    if (!c) return;
+    const tecnico = Number(c.tecnico);
+    const prioridade = String(c.prioridade || "normal");
+    const texto = [
+      `Cliente: ${c.nome || c.login || "sem nome"}${c.nome && c.login ? ` (${c.login})` : ""}`,
+      `Prioridade: ${PRIORIDADE[prioridade.toLowerCase()] ?? prioridade}`,
+      `Visita: ${c.visita || "sem data"}`,
+      `Chamado nº ${c.chamado}`,
+    ].join("\n");
+
+    // Técnico conhecido e avisos juntos: se um falhar, a próxima passada tenta de novo.
+    const avisados = await AppDataSource.transaction(async (m) => {
+      const [antes] = await m.query(
+        `SELECT tecnico_id FROM notificacao_app_chamados WHERE chamado_id = ? FOR UPDATE`,
+        [chamadoId],
+      );
+      if (antes && Number(antes.tecnico_id) === tecnico) return [];
+      await m.query(
+        `INSERT INTO notificacao_app_chamados (chamado_id, tecnico_id) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE tecnico_id = VALUES(tecnico_id)`,
+        [chamadoId, tecnico],
+      );
+      if (tecnico <= 0) return [];
+      const logins: { id: number }[] = await m.query(
+        `SELECT l.id FROM notificacao_app_logins l
+           JOIN notificacao_app_tecnicos t ON t.login_id = l.id
+          WHERE t.tecnico_id = ? AND l.ativo = 1`,
+        [tecnico],
+      );
+      for (const l of logins) {
+        await this.gravar(m, l.id, `Novo chamado: ${c.assunto || "sem assunto"}`, texto, String(c.chamado));
+      }
+      return logins;
+    });
+    for (const l of avisados) await this.empurrar(l.id);
+  }
+
+  private async gravar(
+    banco: Pick<EntityManager, "query">,
+    loginId: number,
+    titulo: string,
+    texto: string,
+    chamado: string | null,
+  ) {
+    await banco.query(
+      `INSERT INTO notificacao_app_avisos (login_id, chamado, titulo, texto, criado_em)
+       VALUES (?, ?, ?, ?, ?)`,
+      [loginId, chamado, titulo.slice(0, 300), texto, agoraMk()],
+    );
+  }
+
+  /** Manda os avisos pendentes aos aparelhos conectados do login. */
+  private async empurrar(loginId: number) {
+    await Promise.all(
+      [...this.conexoes].filter((c) => c.loginId === loginId).map((c) => this.enviarPendentes(c)),
+    );
+  }
+
+  private async enviarPendentes(c: Conexao) {
+    if (c.enviando) {
+      c.denovo = true;
+      return;
+    }
+    c.enviando = true;
+    try {
+      let cheio: boolean;
+      do {
+        c.denovo = false;
+        const avisos: any[] = await AppDataSource.query(
+          `SELECT id, chamado, titulo, texto, DATE_FORMAT(criado_em, '%Y-%m-%d %H:%i') AS criado_em
+             FROM notificacao_app_avisos WHERE login_id = ? AND id > ? ORDER BY id LIMIT ${LOTE}`,
+          [c.loginId, c.ultimo],
+        );
+        for (const a of avisos) {
+          if (!this.conexoes.has(c)) return;
+          c.res.write(`id: ${a.id}\nevent: aviso\ndata: ${JSON.stringify(a)}\n\n`);
+          c.ultimo = Number(a.id);
+        }
+        cheio = avisos.length === LOTE;
+      } while (cheio || c.denovo);
+    } catch (error) {
+      console.error("[NotificacaoApp] Falha ao enviar avisos:", error);
+    } finally {
+      c.enviando = false;
+    }
+  }
+
+  private marcarVisto(sessaoId: number) {
+    AppDataSource.query(`UPDATE notificacao_app_sessoes SET visto_em = ? WHERE id = ?`, [
+      agoraMk(),
+      sessaoId,
+    ]).catch((error) => console.error("[NotificacaoApp] Falha ao marcar a sessão:", error));
+  }
+
+  /**
+   * Batida periódica: segura a conexão aberta no nginx (que corta após 60 s
+   * parada), deixa o celular perceber que caiu e reenvia o que tenha falhado.
+   */
+  private ligarRelogio() {
+    if (this.relogio) return;
+    this.relogio = setInterval(() => {
+      if (!this.conexoes.size) {
+        clearInterval(this.relogio!);
+        this.relogio = null;
+        return;
+      }
+      for (const c of this.conexoes) {
+        c.res.write(": batida\n\n");
+        void this.enviarPendentes(c);
+      }
+    }, BATIDA_MS);
+    this.relogio.unref();
+  }
+}
+
+export default new NotificacaoAppService();

@@ -1,0 +1,8 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+# Chave que assina o APK e a senha dela: guardar em backup, nunca no git.
+assinatura/
+*.apk

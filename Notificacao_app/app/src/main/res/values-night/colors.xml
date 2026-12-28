@@ -1,0 +1,13 @@
+<resources>
+    <color name="fundo">#12161C</color>
+    <color name="cartao">#1E242D</color>
+    <color name="borda">#3B4452</color>
+    <color name="texto">#E8EBF0</color>
+    <color name="texto_fraco">#A3ACB9</color>
+    <color name="destaque">#2563EB</color>
+    <color name="sobre_destaque">#FFFFFF</color>
+    <color name="ok">#4ADE80</color>
+    <color name="erro">#FCA5A5</color>
+    <color name="alerta">#3A3118</color>
+    <color name="alerta_borda">#7A6426</color>
+</resources>

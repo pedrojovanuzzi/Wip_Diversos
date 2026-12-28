@@ -104,6 +104,7 @@ export const ROTAS: [string, Nivel][] = [
   ["/grafico-instalacoes", 2],
   ["/Create", 5],
   ["/auditoria", 5],
+  ["/notificacoes-app", 5],
 
   // Totem e documentos
   ["/TokenAutoAtendimento", "pub"],
@@ -121,5 +122,6 @@ export const BARRADAS: [string, string | null][] = [
   ["/Create", "teste-n2"],
   ["/NFSE", "teste-n1"],
   ["/auditoria", "teste-n1"],
+  ["/notificacoes-app", "teste-n2"],
   ["/chamados/ficha-tecnica", null],
 ];

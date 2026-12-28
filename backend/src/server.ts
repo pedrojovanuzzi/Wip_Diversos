@@ -9,6 +9,7 @@ import ClientMonitorService from "./services/ClientMonitorService";
 import StreamingTesteService from "./services/StreamingTesteService";
 import TvWipService from "./services/TvWipService";
 import MonitorRedeService from "./services/MonitorRedeService";
+import notificacaoApp from "./services/NotificacaoAppService";
 
 // Handler async de rota que rejeita derruba o processo inteiro no Node >= 15
 // (unhandled rejection = throw). Um erro de API externa não pode tirar o
@@ -34,4 +35,6 @@ app.server.listen(3000, () => {
   TvWipService.start();
   // Monitor de rede: testa os equipamentos cadastrados (ping/TCP/HTTP).
   MonitorRedeService.start();
+  // App dos técnicos: acha o técnico trocado direto no MK-Auth, para avisar também.
+  notificacaoApp.start();
 });

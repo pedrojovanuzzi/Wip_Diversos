@@ -48,6 +48,7 @@ const PROTECTED_PREFIXES = [
   "/mensalidades",
   "/calculadora-debitos",
   "/auditoria",
+  "/notificacoes-app",
   "/codef",
   "/tv-wip",
   "/solicitacoes-servico",

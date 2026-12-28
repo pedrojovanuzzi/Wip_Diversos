@@ -22,6 +22,7 @@ type Portaria = {
   nivel: number;
   chaveDoApp: boolean;
   sessaoTvWip: boolean;
+  sessaoNotificacao: boolean;
   assinaturaMeta: boolean;
   limite: boolean;
   upload: { campos: string[]; varios: boolean } | null;
@@ -52,6 +53,9 @@ function middlewareImportado(origem: string, nome: string): Partial<Portaria> | 
   }
   if (/middleware\/AssinaturaMeta$/.test(origem) && nome === "assinaturaMeta") {
     return { assinaturaMeta: true };
+  }
+  if (/middleware\/SessaoNotificacaoApp$/.test(origem) && nome === "sessaoNotificacaoApp") {
+    return { sessaoNotificacao: true };
   }
   return null;
 }
@@ -211,6 +215,7 @@ function lerRotas(arquivo: string): Endpoint[] {
       if (primeiro && (ts.isStringLiteral(primeiro) || ts.isNoSubstitutionTemplateLiteral(primeiro)) && resto.length) {
         const p: Portaria = {
           login: false, tokenNaUrl: false, opcional: false, nivel: 0, chaveDoApp: false, sessaoTvWip: false,
+          sessaoNotificacao: false,
           assinaturaMeta: false, limite: false, upload: null, outros: [],
         };
         resto.slice(0, -1).forEach((a) => classificar(a, p));
@@ -273,6 +278,7 @@ function descricaoDaPortaria(p: Portaria): string {
   if (p.assinaturaMeta) partes.push("pública, com assinatura X-Hub-Signature-256 da Meta");
   else if (p.chaveDoApp) partes.push("chave do app (x-api-key)");
   else if (p.sessaoTvWip) partes.push("token do cliente da TV WIP (POST /api/tv-wip/app/login)");
+  else if (p.sessaoNotificacao) partes.push("token do aparelho do app de notificação (POST /api/notificacao-app/app/login)");
   else if (p.nivel) partes.push(`login, nível ${p.nivel} ou mais`);
   else if (p.login) partes.push(p.tokenNaUrl ? "login (token no cabeçalho ou em ?token=)" : "login, qualquer nível");
   else if (p.opcional) partes.push("pública; com login mostra mais dados");
@@ -312,6 +318,8 @@ export function gerarOpenApi(raizSrc: string, versao = "1.0.0") {
           ? [{ chaveDoApp: [] }]
           : p.sessaoTvWip
             ? [{ sessaoTvWip: [] }, { tokenNaUrl: [] }]
+          : p.sessaoNotificacao
+            ? [{ sessaoNotificacao: [] }]
           : p.login
             ? p.tokenNaUrl ? [{ bearerAuth: [] }, { tokenNaUrl: [] }] : [{ bearerAuth: [] }]
             : p.opcional
@@ -319,7 +327,7 @@ export function gerarOpenApi(raizSrc: string, versao = "1.0.0") {
               : [];
 
       const responses: Record<string, { description: string }> = { "200": { description: "OK" } };
-      if (p.login || p.chaveDoApp || p.sessaoTvWip || p.assinaturaMeta) responses["401"] = { description: "Sem credencial válida" };
+      if (p.login || p.chaveDoApp || p.sessaoTvWip || p.sessaoNotificacao || p.assinaturaMeta) responses["401"] = { description: "Sem credencial válida" };
       if (p.nivel > 1) responses["403"] = { description: `Permissão insuficiente (precisa de nível ${p.nivel})` };
       if (p.limite) responses["429"] = { description: "Muitas tentativas" };
 
@@ -383,6 +391,7 @@ export function gerarOpenApi(raizSrc: string, versao = "1.0.0") {
           bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT", description: "Token do POST /api/auth/login (8 horas)." },
           tokenNaUrl: { type: "apiKey", in: "query", name: "token", description: "O mesmo token, na URL (só em <img> e downloads)." },
           sessaoTvWip: { type: "http", scheme: "bearer", bearerFormat: "JWT", description: "Token do cliente da TV WIP (POST /api/tv-wip/app/login). Também aceito em ?token=." },
+          sessaoNotificacao: { type: "http", scheme: "bearer", description: "Token do aparelho do técnico (POST /api/notificacao-app/app/login)." },
           chaveDoApp: { type: "apiKey", in: "header", name: "x-api-key", description: "Chave fixa do app da TV WIP (TV_WIP_API_KEY)." },
           assinaturaMeta: { type: "apiKey", in: "header", name: "X-Hub-Signature-256", description: "HMAC-SHA256 do corpo com o App Secret da Meta." },
         },
