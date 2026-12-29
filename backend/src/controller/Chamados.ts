@@ -1174,7 +1174,7 @@ class Chamados {
    * cada poucos segundos e só busca a fila inteira quando ela é outra.
    */
   private static async calcularVersaoFila(): Promise<string> {
-    const [[c], [p], [k], [a], [t]] = await Promise.all([
+    const [[c], [p], [k], [a], [t], [v]] = await Promise.all([
       MkauthSource.query(
         `SELECT COUNT(*) AS n,
                 COALESCE(SUM(CRC32(CONCAT_WS('|', s.id, COALESCE(s.assunto, ''),
@@ -1200,8 +1200,12 @@ class Chamados {
         `SELECT COUNT(*) AS n, COALESCE(SUM(CRC32(CONCAT_WS('|', chamado_id, tecnico_id))), 0) AS soma
            FROM chamados_tecnicos`,
       ),
+      AppDataSource.query(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(CRC32(CONCAT_WS('|', chamado_id, em, por))), 0) AS soma
+           FROM chamados_visualizar`,
+      ),
     ]);
-    return [c, p, k, a, t].map((x) => `${x.n}.${x.soma}`).join("-");
+    return [c, p, k, a, t, v].map((x) => `${x.n}.${x.soma}`).join("-");
   }
 
   /** Só a versão da fila (`{ versao }`), para a tela saber se precisa recarregar. */
@@ -1228,6 +1232,8 @@ class Chamados {
    * em que foram concluídos, com `concluido_em` e `concluido_por`.
    * Os em atendimento (chamados_atendimento) vêm primeiro, com
    * `atendimento_em` e `atendimento_por`.
+   * Os marcados como "precisa visualizar" (chamados_visualizar) trazem
+   * `visualizar_em` e `visualizar_por`; a ordem deles não muda.
    * `enderecos`: endereço completo do cadastro do cliente (e o GPS, se houver).
    * `versao` é a mesma de `versaoFila`.
    */
@@ -1325,6 +1331,15 @@ class Chamados {
         : [];
       const atendimentos = new Map(atendendo.map((x) => [Number(x.chamado_id), x]));
 
+      const aVisualizar: { chamado_id: number; em: string; por: string }[] = chamados.length
+        ? await AppDataSource.query(
+            `SELECT chamado_id, DATE_FORMAT(em, '%Y-%m-%d %H:%i') AS em, por
+               FROM chamados_visualizar WHERE chamado_id IN (?)`,
+            [chamados.map((c: any) => c.id)],
+          )
+        : [];
+      const visualizar = new Map(aVisualizar.map((x) => [Number(x.chamado_id), x]));
+
       // Em atendimento, depois em espera, depois concluídos (na ordem em que
       // foram concluídos). Empate mantém a ordem de prioridade da consulta.
       const grupo = (c: any) => (concluidoEm(c) ? 2 : atendimentos.has(Number(c.id)) ? 0 : 1);
@@ -1413,6 +1428,8 @@ class Chamados {
           concluido_por: concluidos.get(Number(c.id))?.por ?? null,
           atendimento_em: atendimentos.get(Number(c.id))?.em ?? null,
           atendimento_por: atendimentos.get(Number(c.id))?.por ?? null,
+          visualizar_em: visualizar.get(Number(c.id))?.em ?? null,
+          visualizar_por: visualizar.get(Number(c.id))?.por ?? null,
         })),
         tecnicos: listaTecnicos.map((t: any) => ({
           id: Number(t.id),
@@ -1770,6 +1787,47 @@ class Chamados {
   }
 
   /**
+   * Marca um chamado em aberto como "precisa visualizar" ou tira a marca. É só
+   * um destaque na fila do painel, para todos: não muda a ordem nem o MK-Auth.
+   * Corpo: `{ visualizar: boolean }`.
+   */
+  public async visualizarFila(req: Request, res: Response) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ message: "Chamado inválido." });
+      return;
+    }
+    const visualizar = req.body?.visualizar;
+    if (typeof visualizar !== "boolean") {
+      res.status(400).json({ message: "Informe se o chamado precisa ser visualizado." });
+      return;
+    }
+    try {
+      if (visualizar) {
+        const [c] = await MkauthSource.query(
+          `SELECT 1 FROM sis_suporte WHERE id = ? AND status = 'aberto' LIMIT 1`,
+          [id],
+        );
+        if (!c) {
+          res.status(400).json({ message: "Chamado não encontrado ou já fechado." });
+          return;
+        }
+        // Já marcado por outro PC: fica a primeira marca.
+        await AppDataSource.query(
+          `INSERT IGNORE INTO chamados_visualizar (chamado_id, em, por) VALUES (?, ?, ?)`,
+          [id, agoraMk(), usuarioDe(req)],
+        );
+      } else {
+        await AppDataSource.query(`DELETE FROM chamados_visualizar WHERE chamado_id = ?`, [id]);
+      }
+      res.status(200).json({ visualizar });
+    } catch (error) {
+      console.error("Erro ao marcar chamado para visualizar:", error);
+      res.status(500).json({ message: "Erro ao marcar o chamado." });
+    }
+  }
+
+  /**
    * Marca um chamado em aberto como concluído (vai para o fim da fila, à espera
    * de ser fechado) ou o devolve para a espera. No MK-Auth ele continua aberto; só o log
    * de atividades de lá registra. Para concluir, precisa ter técnico. Corpo: `{ concluido: boolean }`.
@@ -1917,6 +1975,7 @@ class Chamados {
         // Se reabrirem no MK-Auth, ele volta para a fila sem as marcas.
         await AppDataSource.query(`DELETE FROM chamados_concluidos WHERE chamado_id = ?`, [id]);
         await AppDataSource.query(`DELETE FROM chamados_atendimento WHERE chamado_id = ?`, [id]);
+        await AppDataSource.query(`DELETE FROM chamados_visualizar WHERE chamado_id = ?`, [id]);
       });
       // Some do app do técnico sem esperar a próxima passada da vigia.
       void notificacaoApp.vigiarMkauth();

@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState, useTransition } from "react";
 import axios from "axios";
 import Link from "next/link";
-import { FaHome } from "react-icons/fa";
+import { FaEye, FaHome } from "react-icons/fa";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
@@ -46,6 +46,9 @@ export interface ChamadoFila {
   /** Em atendimento desde quando (o tempo recomeça daqui), "aaaa-mm-dd hh:mm". */
   atendimento_em?: string | null;
   atendimento_por?: string | null;
+  /** Marcado como "precisa visualizar" (sai quando alguém abre), "aaaa-mm-dd hh:mm". */
+  visualizar_em?: string | null;
+  visualizar_por?: string | null;
   /** Endereços do cadastro do cliente (vazio = sem endereço). */
   enderecos?: { rotulo: string; texto: string; busca: string }[];
 }
@@ -234,6 +237,29 @@ export default function FilaChamadosClient({
     } finally {
       setSalvando(null);
     }
+  };
+
+  /** Marca "precisa visualizar" (destaque para todos) ou tira a marca. */
+  const marcarVisualizar = async (c: ChamadoFila, visualizar: boolean) => {
+    setSalvando(c.id);
+    try {
+      await axios.put(
+        `${process.env.REACT_APP_URL}/chamados/fila/${c.id}/visualizar`,
+        { visualizar },
+        { headers },
+      );
+      startTransition(() => router.refresh());
+    } catch (e: any) {
+      showError(e?.response?.data?.message || "Erro ao marcar o chamado.");
+    } finally {
+      setSalvando(null);
+    }
+  };
+
+  /** Abre as mensagens; quem estava marcado para visualizar passa a visto. */
+  const abrirMensagens = (c: ChamadoFila) => {
+    setVendo(c);
+    if (c.visualizar_em) void marcarVisualizar(c, false);
   };
 
   const fechar = async () => {
@@ -623,7 +649,7 @@ export default function FilaChamadosClient({
                         {ordem.get(c.id)}º
                         <button
                           type="button"
-                          onClick={() => setVendo(c)}
+                          onClick={() => abrirMensagens(c)}
                           aria-label={`Ver e responder as mensagens do chamado ${c.chamado}`}
                           title="Ver e responder as mensagens"
                           className="ml-1.5 inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border border-blue-500 text-blue-700 font-serif italic text-[10.5px] leading-none align-middle hover:bg-blue-100"
@@ -639,6 +665,33 @@ export default function FilaChamadosClient({
                         >
                           <FaHome aria-hidden />
                         </button>
+                        <button
+                          type="button"
+                          disabled={salvandoEste}
+                          aria-pressed={!!c.visualizar_em}
+                          onClick={() => marcarVisualizar(c, !c.visualizar_em)}
+                          aria-label={`Precisa visualizar o chamado ${c.chamado}`}
+                          title={
+                            c.visualizar_em
+                              ? "Clique para tirar a marca de visualizar"
+                              : "Marcar que precisa visualizar: fica destacado para todos até alguém abrir as mensagens"
+                          }
+                          className={`ml-1 inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border text-[10.5px] leading-none align-middle disabled:opacity-50 ${
+                            c.visualizar_em
+                              ? "cor-fixa border-amber-500 bg-amber-400 text-black"
+                              : "border-blue-500 text-blue-700 hover:bg-blue-100"
+                          }`}
+                        >
+                          <FaEye aria-hidden />
+                        </button>
+                        {c.visualizar_em && (
+                          <span
+                            className="cor-fixa block w-fit mt-1 px-1.5 rounded bg-amber-400 text-black text-[10.5px] font-bold uppercase motion-safe:animate-pulse"
+                            title={`Marcado em ${dataHoraBr(c.visualizar_em)}${c.visualizar_por ? `, por ${c.visualizar_por}` : ""}`}
+                          >
+                            Visualizar
+                          </span>
+                        )}
                       </td>
                       <td className="px-2 py-1">
                         <select
@@ -853,7 +906,7 @@ export default function FilaChamadosClient({
           carregando={carregando}
           chip={chip}
           aoEscolher={escolherVerTecnicos}
-          aoAbrir={setVendo}
+          aoAbrir={abrirMensagens}
           salvando={salvando}
           arrastando={arrastando}
           setArrastando={setArrastando}

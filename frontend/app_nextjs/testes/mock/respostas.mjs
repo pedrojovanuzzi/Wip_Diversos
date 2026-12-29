@@ -152,7 +152,7 @@ export const RESPOSTAS = [
       { id: 1, chamado: "30102614581278", assunto: "SEM CONEXAO", login: "cliente.teste", nome: "Cliente Teste",
         atendente: "admin", prioridade: "alta", tecnico: 3, tecnico_nome: "Técnico Teste", tecnicos: [{ id: 3, nome: "Técnico Teste" }],
         abertura: "2026-10-30 14:58", visita: "2026-10-31 09:00",
-        urgente_desde: "2026-10-30 16:20" },
+        urgente_desde: "2026-10-30 16:20", visualizar_em: "2026-10-30 17:00", visualizar_por: "admin" },
       { id: 2, chamado: "30102615034840", assunto: "INSTALACAO", login: "outro.cliente", nome: "Outro Cliente",
         atendente: "admin", prioridade: "normal", tecnico: 0, tecnico_nome: null, tecnicos: [],
         abertura: "2026-10-30 15:03", visita: null, urgente_desde: null },

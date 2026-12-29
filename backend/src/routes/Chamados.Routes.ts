@@ -33,6 +33,9 @@ router.put("/fila/:id/concluido", protegido(2), Chamados.concluirFila);
 // Marca um chamado em aberto como em atendimento (topo da fila, linha azul e
 // tempo contado de novo a partir da marca) ou o devolve para a espera. Corpo: { atendimento: boolean }.
 router.put("/fila/:id/atendimento", protegido(2), Chamados.atenderFila);
+// Marca um chamado em aberto como "precisa visualizar" (destaque na fila de todos) ou tira a
+// marca; a tela tira sozinha quando alguém abre as mensagens dele. Corpo: { visualizar: boolean }.
+router.put("/fila/:id/visualizar", protegido(2), Chamados.visualizarFila);
 // Mensagens (respostas) de um chamado, da mais antiga para a mais nova.
 router.get("/fila/:id/mensagens", protegido(2), Chamados.mensagensFila);
 // Responde um chamado em aberto (grava no sis_msg do MK-Auth como provedor).
