@@ -18,6 +18,10 @@ class TimeRecordController {
     // Check Sunday (0)
     if (date.getDay() === 0) return true;
 
+    // 24/12 não é feriado: a lib marca "Noite de Natal" (facultativo) a partir
+    // das 14h, mas a hora extra do dia é 50%. Se cair no domingo, segue 100%.
+    if (date.getMonth() === 11 && date.getDate() === 24) return false;
+
     // Use date-holidays for BR/SP/Arealva
     const hd = new Holidays("BR", "SP", "Arealva");
     const holiday = hd.isHoliday(date);
