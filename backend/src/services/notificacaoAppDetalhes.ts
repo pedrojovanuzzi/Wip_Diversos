@@ -75,6 +75,28 @@ function coordenadas(v: unknown) {
   return m && (Number(m[1]) || Number(m[2])) ? `${m[1]},${m[2]}` : null;
 }
 
+export interface EnderecoDoCliente {
+  rotulo: string;
+  /** Endereço completo, uma parte por linha. */
+  texto: string;
+  /** O que procurar no Google Maps. */
+  busca: string;
+}
+
+/** Endereços do cadastro: o principal, o outro (se for diferente) e o GPS. */
+export function enderecosDoCliente(c: Record<string, unknown>): EnderecoDoCliente[] {
+  const principal = endereco(c, "");
+  const outro = endereco(c, "_res");
+  const gps = coordenadas(c.coordenadas);
+  const lista: EnderecoDoCliente[] = [];
+  if (principal) lista.push({ rotulo: "Endereço", ...principal });
+  if (outro && outro.busca.toLowerCase() !== principal?.busca.toLowerCase()) {
+    lista.push({ rotulo: principal ? "Outro endereço do cadastro" : "Endereço", ...outro });
+  }
+  if (gps) lista.push({ rotulo: "Localização (GPS)", texto: gps, busca: gps });
+  return lista;
+}
+
 export function secoesDoChamado(
   chamado: Record<string, unknown>,
   cliente: Record<string, unknown> | null,
@@ -103,17 +125,9 @@ export function secoesDoChamado(
 
   if (cliente) {
     const c = cliente;
-    const principal = endereco(c, "");
-    const outro = endereco(c, "_res");
-    const gps = coordenadas(c.coordenadas);
-    const mapa = (rotulo: string, valor: string, alvo: string): CampoDoApp => ({ rotulo, valor, tipo: "mapa", alvo });
-
-    const enderecos: CampoDoApp[] = [];
-    if (principal) enderecos.push(mapa("Endereço", principal.texto, principal.busca));
-    if (outro && outro.busca.toLowerCase() !== principal?.busca.toLowerCase()) {
-      enderecos.push(mapa(principal ? "Outro endereço do cadastro" : "Endereço", outro.texto, outro.busca));
-    }
-    if (gps) enderecos.push(mapa("Localização (GPS)", gps, gps));
+    const enderecos = enderecosDoCliente(c).map(
+      (e): CampoDoApp => ({ rotulo: e.rotulo, valor: e.texto, tipo: "mapa", alvo: e.busca }),
+    );
 
     const fones = new Map<string, CampoDoApp>();
     for (const [rotulo, v] of [["Celular", c.celular], ["Celular 2", c.celular2], ["Telefone", c.fone]] as const) {

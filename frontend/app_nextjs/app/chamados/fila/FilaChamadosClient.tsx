@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState, useTransition } from "react";
 import axios from "axios";
 import Link from "next/link";
+import { FaHome } from "react-icons/fa";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
@@ -11,6 +12,7 @@ import { agoraLocal } from "@/lib/hora";
 import { NovoChamado } from "./NovoChamado";
 import { CampoAssunto } from "./CampoAssunto";
 import { MensagensChamado } from "./MensagensChamado";
+import { EnderecoChamado } from "./EnderecoChamado";
 import { GraficoAssuntos, type PeriodoFechados } from "./GraficoAssuntos";
 import { ChamadosPorTecnico } from "./ChamadosPorTecnico";
 import { BARRA_CRITICO, PRIORIDADES, criticoPendente, prioridadeDe } from "./prioridades";
@@ -41,6 +43,8 @@ export interface ChamadoFila {
   /** Em atendimento desde quando (o tempo recomeça daqui), "aaaa-mm-dd hh:mm". */
   atendimento_em?: string | null;
   atendimento_por?: string | null;
+  /** Endereços do cadastro do cliente (vazio = sem endereço). */
+  enderecos?: { rotulo: string; texto: string; busca: string }[];
 }
 
 export interface TecnicoFila {
@@ -135,6 +139,8 @@ export default function FilaChamadosClient({
   const [motivo, setMotivo] = useState("");
   // chamado com a janela de mensagens aberta
   const [vendo, setVendo] = useState<ChamadoFila | null>(null);
+  // chamado com a janela de endereço aberta
+  const [vendoEndereco, setVendoEndereco] = useState<ChamadoFila | null>(null);
   const [criando, setCriando] = useState(false);
   // chamado sendo arrastado para um técnico (a lista não recarrega no meio)
   const [arrastando, setArrastando] = useState<ChamadoFila | null>(null);
@@ -626,6 +632,15 @@ export default function FilaChamadosClient({
                         >
                           i
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setVendoEndereco(c)}
+                          aria-label={`Ver o endereço do cliente do chamado ${c.chamado}`}
+                          title="Ver o endereço do cliente"
+                          className="ml-1 inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border border-blue-500 text-blue-700 text-[10.5px] leading-none align-middle hover:bg-blue-100"
+                        >
+                          <FaHome aria-hidden />
+                        </button>
                       </td>
                       <td className="px-2 py-1">
                         <select
@@ -938,6 +953,10 @@ export default function FilaChamadosClient({
 
       {vendo && (
         <MensagensChamado token={user.token} chamado={vendo} onFechar={() => setVendo(null)} />
+      )}
+
+      {vendoEndereco && (
+        <EnderecoChamado chamado={vendoEndereco} onFechar={() => setVendoEndereco(null)} />
       )}
 
       {criando && (

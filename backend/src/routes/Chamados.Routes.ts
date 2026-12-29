@@ -13,7 +13,8 @@ const router: Router = Router();
 // mais alta, depois prazo, depois abertura.
 // Os marcados como concluídos vêm no fim, com `concluido_em` e `concluido_por`.
 // Os em atendimento trazem `atendimento_em` e `atendimento_por`.
-// Nível 2: mostra login e nome dos clientes.
+// `enderecos` traz o endereço completo do cadastro do cliente.
+// Nível 2: mostra login, nome e endereço dos clientes.
 router.get("/fila", protegido(2), Chamados.fila);
 // Versão da fila: muda quando algum chamado em aberto muda (aqui ou no MK-Auth).
 // A tela consulta a cada 5 segundos e só recarrega quando ela é outra.

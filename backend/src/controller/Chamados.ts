@@ -17,6 +17,7 @@ import {
 } from "../services/mkauthTitulos";
 import { marcarConcluido } from "../services/chamadoConcluido";
 import notificacaoApp from "../services/NotificacaoAppService";
+import { enderecosDoCliente } from "../services/notificacaoAppDetalhes";
 
 type CategoryTotals = {
   instalacao: number;
@@ -1215,6 +1216,7 @@ class Chamados {
    * em que foram concluídos, com `concluido_em` e `concluido_por`.
    * Os em atendimento (chamados_atendimento) vêm primeiro, com
    * `atendimento_em` e `atendimento_por`.
+   * `enderecos`: endereço completo do cadastro do cliente (e o GPS, se houver).
    * `versao` é a mesma de `versaoFila`.
    */
   public async fila(req: Request, res: Response) {
@@ -1265,6 +1267,19 @@ class Chamados {
           LIMIT 2000`,
         params,
       );
+
+      // Endereço dos clientes, pelo login (sem diferenciar maiúsculas, como o MySQL).
+      const chaveLogin = (login: unknown) => String(login ?? "").trim().toLowerCase();
+      const logins = [...new Set(chamados.map((c: any) => c.login).filter(Boolean))];
+      const cadastros: any[] = logins.length
+        ? await MkauthSource.query(
+            `SELECT login, endereco, numero, complemento, bairro, cidade, estado, cep, coordenadas,
+                    endereco_res, numero_res, complemento_res, bairro_res, cidade_res, estado_res, cep_res
+               FROM sis_cliente WHERE cli_ativado = 's' AND login IN (?)`,
+            [logins],
+          )
+        : [];
+      const enderecos = new Map(cadastros.map((c) => [chaveLogin(c.login), enderecosDoCliente(c)]));
 
       const urgentes = chamados.filter((c: any) => ehUrgente(c.prioridade)).map((c: any) => c.id);
       const registros: { chamado_id: number; desde: string }[] = urgentes.length
@@ -1357,6 +1372,7 @@ class Chamados {
         chamados: chamados.map((c: any) => ({
           ...c,
           tecnico: Number(c.tecnico) || 0,
+          enderecos: enderecos.get(chaveLogin(c.login)) ?? [],
           urgente_desde: ehUrgente(c.prioridade) ? (desde.get(Number(c.id)) ?? c.abertura) : null,
           concluido_em: concluidoEm(c).slice(0, 16) || null,
           concluido_por: concluidos.get(Number(c.id))?.por ?? null,
