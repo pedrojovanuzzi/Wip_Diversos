@@ -89,14 +89,12 @@ function isOnline(iso: string | null): boolean {
 
 const OCULTAR_APOS_MS = 12 * 60 * 60_000;
 
-/**
- * Tira da tela quem está há mais de 12 horas sem mandar posição; volta sozinho
- * na próxima que chegar. Quem nunca mandou conta desde o cadastro.
- */
-const soRecentes = (lista: PhoneDevice[]) =>
-  lista.filter(
-    (d) => Date.now() - new Date(d.last_position_at ?? d.created_at).getTime() < OCULTAR_APOS_MS,
-  );
+/** Mais de 12 horas sem mandar posição (quem nunca mandou conta desde o cadastro). */
+const semConectar = (d: PhoneDevice) =>
+  Date.now() - new Date(d.last_position_at ?? d.created_at).getTime() >= OCULTAR_APOS_MS;
+
+/** Muda a cada posição: o "mostrar assim mesmo" só vale até o celular voltar. */
+const chaveParado = (d: PhoneDevice) => `${d.device_id}|${d.last_position_at}`;
 
 function buildMarkerIcon(name: string, online: boolean): L.DivIcon {
   const initials = getInitials(name);
@@ -205,10 +203,18 @@ export default function PhoneLocationMap({
   user: User;
   iniciais: PhoneDevice[];
 }) {
-  const [devices, setDevices] = useState<PhoneDevice[]>(() => soRecentes(iniciais));
+  const [devices, setDevices] = useState<PhoneDevice[]>(iniciais);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(() => loadHidden());
+  // Parados há mais de 12 h que a pessoa abriu no olhinho mesmo assim.
+  const [mostrados, setMostrados] = useState<Set<string>>(new Set());
+  // Oculto pela pessoa ou, sozinho, por estar há mais de 12 h sem conectar.
+  const estaOculto = useCallback(
+    (d: PhoneDevice) =>
+      hidden.has(d.device_id) || (semConectar(d) && !mostrados.has(chaveParado(d))),
+    [hidden, mostrados],
+  );
 
   const mapRef = useRef<L.Map | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -223,23 +229,31 @@ export default function PhoneLocationMap({
   // Uma atualização que já estava a caminho não traz de volta o removido.
   const removidosRef = useRef<Set<number>>(new Set());
 
-  const toggleHidden = useCallback((deviceId: string) => {
-    setHidden((prev) => {
-      const next = new Set(prev);
-      if (next.has(deviceId)) next.delete(deviceId);
-      else next.add(deviceId);
+  const alternarOculto = (d: PhoneDevice) => {
+    const mostrar = estaOculto(d);
+    const parado = semConectar(d);
+    if (parado) {
+      const next = new Set(mostrados);
+      if (mostrar) next.add(chaveParado(d));
+      else next.delete(chaveParado(d));
+      setMostrados(next);
+    }
+    // Ocultar um parado não entra aqui: ele tem que voltar sozinho ao conectar.
+    if (mostrar || !parado) {
+      const next = new Set(hidden);
+      if (mostrar) next.delete(d.device_id);
+      else next.add(d.device_id);
       saveHidden(next);
-      return next;
-    });
-  }, []);
+      setHidden(next);
+    }
+  };
 
-  const showAll = useCallback(() => {
-    setHidden(() => {
-      const next = new Set<string>();
-      saveHidden(next);
-      return next;
-    });
-  }, []);
+  const showAll = () => {
+    const next = new Set<string>();
+    saveHidden(next);
+    setHidden(next);
+    setMostrados(new Set(devices.filter(semConectar).map(chaveParado)));
+  };
 
   const api = useMemo(
     () => `${process.env.REACT_APP_URL}/phone-location`,
@@ -253,7 +267,7 @@ export default function PhoneLocationMap({
       const res = await axios.get<PhoneDevice[]>(api, {
         headers: { Authorization: `Bearer ${user.token}` },
       });
-      setDevices(soRecentes(res.data).filter((d) => !removidosRef.current.has(d.id)));
+      setDevices(res.data.filter((d) => !removidosRef.current.has(d.id)));
       setError(null);
     } catch (err) {
       console.error(err);
@@ -362,7 +376,7 @@ export default function PhoneLocationMap({
 
     devices.forEach((d) => {
       if (d.latitude == null || d.longitude == null) return;
-      if (hidden.has(d.device_id)) return;
+      if (estaOculto(d)) return;
       seen.add(d.device_id);
 
       const online = isOnline(d.last_position_at);
@@ -439,7 +453,7 @@ export default function PhoneLocationMap({
       .filter((d) => seen.has(d.device_id))
       .sort((a, b) => a.id - b.id);
     posicionar();
-  }, [devices, hidden, posicionar]);
+  }, [devices, estaOculto, posicionar]);
 
   return (
     <>
@@ -612,9 +626,9 @@ export default function PhoneLocationMap({
 
         <div className="flex items-center justify-between px-2.5 pt-1.5 pb-1">
           <h2 className="text-[11px] font-semibold">
-            Funcionários ({devices.filter((d) => !hidden.has(d.device_id)).length}/{devices.length})
+            Funcionários ({devices.filter((d) => !estaOculto(d)).length}/{devices.length})
           </h2>
-          {devices.some((d) => hidden.has(d.device_id)) && (
+          {devices.some(estaOculto) && (
             <button onClick={showAll} className="text-[10.5px] text-blue-600 hover:underline">
               Mostrar todos
             </button>
@@ -622,13 +636,13 @@ export default function PhoneLocationMap({
         </div>
         {devices.length === 0 && (
           <p className="px-2.5 pb-2 text-[11px] text-gray-500">
-            Nenhum funcionário conectado nas últimas 12 horas. Cada um aparece
-            sozinho quando o aplicativo envia a posição.
+            Nenhum funcionário registrado ainda. O registro é feito
+            automaticamente quando o aplicativo envia a primeira posição.
           </p>
         )}
         <ul className="divide-y divide-gray-100 pb-1">
           {devices.map((d) => {
-            const isHidden = hidden.has(d.device_id);
+            const isHidden = estaOculto(d);
             const online = isOnline(d.last_position_at);
             const semPosicao = d.latitude == null || d.longitude == null;
             return (
@@ -654,7 +668,7 @@ export default function PhoneLocationMap({
                   {tempoCurto(d.last_position_at)}
                 </span>
                 <button
-                  onClick={() => toggleHidden(d.device_id)}
+                  onClick={() => alternarOculto(d)}
                   title={isHidden ? "Mostrar no mapa" : "Ocultar do mapa"}
                   className={`shrink-0 text-[13px] leading-none p-0.5 rounded hover:bg-gray-100 ${
                     isHidden ? "text-gray-400" : "text-gray-700"
