@@ -66,7 +66,7 @@ export interface DadosFila {
 }
 
 /** Colunas que o cabeçalho ordena ("" = ordem de atendimento). */
-const ORDENACOES = ["", "prioridade", "assunto", "visita", "abertura"] as const;
+const ORDENACOES = ["", "prioridade", "assunto", "abertura"] as const;
 type Ordenacao = (typeof ORDENACOES)[number];
 
 /** Posição na ordem de urgência (0 = crítica); desconhecida vale como normal. */
@@ -130,8 +130,6 @@ export default function FilaChamadosClient({
   const { showError, showSuccess } = useNotification();
   // id do chamado sendo salvo (trava os campos da linha)
   const [salvando, setSalvando] = useState<number | null>(null);
-  // data de visita em edição: id do chamado e valor do datetime-local
-  const [editandoVisita, setEditandoVisita] = useState<{ id: number; valor: string } | null>(null);
   // assunto em edição: id do chamado e o texto
   const [editandoAssunto, setEditandoAssunto] = useState<{ id: number; valor: string } | null>(null);
   // chamado com a janela de fechar aberta, e o motivo digitado
@@ -159,7 +157,7 @@ export default function FilaChamadosClient({
 
   const alterar = async (
     c: ChamadoFila,
-    mudanca: { tecnico?: number; prioridade?: string; visita?: string; assunto?: string },
+    mudanca: { tecnico?: number; prioridade?: string; assunto?: string },
     /** Quem chamou mostra o sucesso (sem a janela, que pede um Ok). */
     semJanela = false,
   ): Promise<boolean> => {
@@ -169,13 +167,10 @@ export default function FilaChamadosClient({
       if (!semJanela) showSuccess(
         mudanca.tecnico !== undefined
           ? `Técnico do chamado ${c.chamado} alterado.`
-          : mudanca.visita !== undefined
-            ? `Data de visita do chamado ${c.chamado} alterada.`
-            : mudanca.assunto !== undefined
-              ? `Assunto do chamado ${c.chamado} alterado.`
-              : `Prioridade do chamado ${c.chamado} alterada.`,
+          : mudanca.assunto !== undefined
+            ? `Assunto do chamado ${c.chamado} alterado.`
+            : `Prioridade do chamado ${c.chamado} alterada.`,
       );
-      setEditandoVisita(null);
       setEditandoAssunto(null);
       // A ordem e as contagens mudam: o servidor manda a lista nova.
       startTransition(() => router.refresh());
@@ -475,7 +470,7 @@ export default function FilaChamadosClient({
           </div>
           <p
             className="text-[12px] text-gray-500"
-            title="Técnico, prioridade, data de visita e assunto mudam direto na lista. Clique em Prioridade, Concluir até, Assunto ou Aberto em para ordenar."
+            title="Técnico, prioridade e assunto mudam direto na lista. Clique em Prioridade, Assunto ou Aberto em para ordenar."
           >
             {carregando
               ? "Carregando..."
@@ -594,7 +589,7 @@ export default function FilaChamadosClient({
                 <tr className="bg-gray-50 border-b border-gray-200 text-left text-[10.5px] uppercase tracking-wide text-gray-500">
                   {cabecalho("", "Ordem")}
                   {cabecalho("prioridade", "Prioridade")}
-                  {cabecalho("visita", "Concluir até")}
+                  <th className="px-2 py-1">Endereço</th>
                   <th className="px-2 py-1">PPPoE</th>
                   <th className="px-2 py-1">Cliente</th>
                   {cabecalho("assunto", "Assunto")}
@@ -676,78 +671,15 @@ export default function FilaChamadosClient({
                           </span>
                         )}
                       </td>
-                      <td className="px-2 py-1 whitespace-nowrap">
-                        {editandoVisita?.id === c.id ? (
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              alterar(c, { visita: editandoVisita.valor });
-                            }}
-                            className="flex flex-col gap-1"
+                      <td className="px-2 py-1 min-w-[190px] max-w-[300px] text-gray-800">
+                        {c.enderecos?.[0]?.texto.split("\n").join(", ") || <span className="text-gray-400">—</span>}
+                        {atraso > 0 && (
+                          <span
+                            className="block text-[10.5px] font-bold text-red-700"
+                            title={`Era para concluir até ${dataHoraBr(c.visita)}`}
                           >
-                            <input
-                              type="datetime-local"
-                              required
-                              autoFocus
-                              aria-label={`Nova data de visita do chamado ${c.chamado}`}
-                              value={editandoVisita.valor}
-                              onChange={(e) => setEditandoVisita({ id: c.id, valor: e.target.value })}
-                              onKeyDown={(e) => e.key === "Escape" && setEditandoVisita(null)}
-                              disabled={salvandoEste}
-                              className="h-[30px] px-2 rounded-md border border-gray-300 bg-white text-gray-800 text-[13px]"
-                            />
-                            <span className="flex gap-2 text-[12px]">
-                              <button
-                                type="submit"
-                                disabled={salvandoEste || !editandoVisita.valor}
-                                className="font-bold text-blue-700 hover:underline disabled:opacity-50"
-                              >
-                                {salvandoEste ? "salvando..." : "salvar"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditandoVisita(null)}
-                                className="text-gray-500 hover:underline"
-                              >
-                                cancelar
-                              </button>
-                            </span>
-                          </form>
-                        ) : (
-                          <>
-                            <span className={atraso ? "text-red-700 font-semibold" : "text-gray-800"}>
-                              {dataHoraBr(c.visita)}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={salvandoEste}
-                              onClick={() =>
-                                setEditandoVisita({
-                                  id: c.id,
-                                  // "aaaa-mm-dd hh:mm" -> formato do datetime-local
-                                  valor: (c.visita || `${hoje} 08:00`).replace(" ", "T"),
-                                })
-                              }
-                              className="ml-1.5 text-[10.5px] text-blue-700 hover:underline disabled:opacity-50"
-                              title="Mudar a data de visita"
-                            >
-                              alterar
-                            </button>
-                            {atraso > 0 && (
-                              <span className="block text-[10.5px] font-bold text-red-700">
-                                atrasado há {atraso} dia{atraso > 1 ? "s" : ""}
-                              </span>
-                            )}
-                            {concluido && (
-                              <span className="block text-[10.5px] font-bold text-green-800">
-                                concluído em {dataHoraBr(c.concluido_em ?? null)}
-                                {c.concluido_por && <span className="block">por {c.concluido_por}</span>}
-                              </span>
-                            )}
-                            {!concluido && dia === hoje && (
-                              <span className="block text-[10.5px] font-bold text-blue-700">hoje</span>
-                            )}
-                          </>
+                            atrasado há {atraso} dia{atraso > 1 ? "s" : ""}
+                          </span>
                         )}
                       </td>
                       <td className="px-2 py-1 font-mono text-[12px]">
@@ -878,7 +810,7 @@ export default function FilaChamadosClient({
                           onClick={() => concluir(c, !concluido)}
                           title={
                             concluido
-                              ? "Tirar de concluído: volta para a fila, em espera"
+                              ? `Concluído em ${dataHoraBr(c.concluido_em ?? null)}${c.concluido_por ? `, por ${c.concluido_por}` : ""}. Clique para tirar de concluído: volta para a fila, em espera`
                               : "Marcar como concluído: vai para o fim da fila, aguardando ser fechado"
                           }
                           className={`h-[24px] px-2 mr-1.5 rounded-md border text-[12px] font-semibold disabled:opacity-50 ${
