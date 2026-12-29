@@ -4,6 +4,7 @@ import { Request, Response } from "express";
 import AppDataSource from "../database/DataSource";
 import MkauthSource from "../database/MkauthSource";
 import { hashDoToken } from "../middleware/SessaoNotificacaoApp";
+import { juntarTecnicos, outrosTecnicos } from "../services/chamadoTecnicos";
 import { marcarConcluido } from "../services/chamadoConcluido";
 import { agoraMk, autorDe, ErroDeUso } from "../services/mkauthTitulos";
 import { COLUNAS_DO_CLIENTE, secoesDoChamado } from "../services/notificacaoAppDetalhes";
@@ -67,7 +68,7 @@ function responderErro(res: Response, error: any, mensagem: string) {
 
 /**
  * Chamado do aviso `:id`. Lança se o aviso não é do login, se o chamado foi
- * concluído ou fechado ou se o técnico atual dele não está mais atrelado ao login.
+ * concluído ou fechado ou se nenhum dos técnicos atuais dele está atrelado ao login.
  */
 async function chamadoDoAviso(req: Request) {
   const { loginId } = req.sessaoApp!;
@@ -85,9 +86,11 @@ async function chamadoDoAviso(req: Request) {
   );
   if (!c) throw new ErroDeUso("Este chamado não existe mais no MK-Auth.");
   if (c.status !== "aberto") throw new ErroDeUso("Este chamado já foi fechado.");
+  const id = Number(c.id);
+  const tecnicos = juntarTecnicos(c.tecnico, (await outrosTecnicos([id])).get(id));
   const [meu] = await AppDataSource.query(
-    `SELECT 1 FROM notificacao_app_tecnicos WHERE login_id = ? AND tecnico_id = ? LIMIT 1`,
-    [loginId, c.tecnico],
+    `SELECT 1 FROM notificacao_app_tecnicos WHERE login_id = ? AND tecnico_id IN (?) LIMIT 1`,
+    [loginId, tecnicos.length ? tecnicos : [0]],
   );
   if (!meu) throw new ErroDeUso("Este chamado não está mais com você.");
   const [marca] = await AppDataSource.query(`SELECT 1 FROM chamados_concluidos WHERE chamado_id = ?`, [c.id]);

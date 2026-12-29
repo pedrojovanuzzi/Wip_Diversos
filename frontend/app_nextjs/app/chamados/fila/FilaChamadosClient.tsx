@@ -11,10 +11,11 @@ import { useNotification } from "@/lib/NotificationContext";
 import { agoraLocal } from "@/lib/hora";
 import { NovoChamado } from "./NovoChamado";
 import { CampoAssunto } from "./CampoAssunto";
+import { CampoTecnicos } from "./CampoTecnicos";
 import { MensagensChamado } from "./MensagensChamado";
 import { EnderecoChamado } from "./EnderecoChamado";
 import { GraficoAssuntos, type PeriodoFechados } from "./GraficoAssuntos";
-import { ChamadosPorTecnico } from "./ChamadosPorTecnico";
+import { ChamadosPorTecnico, type Arrastado } from "./ChamadosPorTecnico";
 import { BARRA_CRITICO, PRIORIDADES, criticoPendente, prioridadeDe } from "./prioridades";
 import { useFilaAoVivo } from "./useFilaAoVivo";
 import { ConsultasCpf, type TotalConsultasCpf } from "./ConsultasCpf";
@@ -28,9 +29,11 @@ export interface ChamadoFila {
   nome: string | null;
   atendente: string | null;
   prioridade: string | null;
-  /** id do sis_func; 0 = sem técnico. */
+  /** Técnico principal, o do MK-Auth (id do sis_func); 0 = sem técnico. */
   tecnico: number;
   tecnico_nome: string | null;
+  /** Todos os técnicos do chamado, o principal primeiro. */
+  tecnicos: { id: number; nome: string }[];
   /** "aaaa-mm-dd hh:mm" */
   abertura: string | null;
   /** Data de visita (prazo para concluir), "aaaa-mm-dd hh:mm". */
@@ -141,7 +144,7 @@ export default function FilaChamadosClient({
   const [vendoEndereco, setVendoEndereco] = useState<ChamadoFila | null>(null);
   const [criando, setCriando] = useState(false);
   // chamado sendo arrastado para um técnico (a lista não recarrega no meio)
-  const [arrastando, setArrastando] = useState<ChamadoFila | null>(null);
+  const [arrastando, setArrastando] = useState<Arrastado | null>(null);
   // relógio do tempo de espera dos chamados altos e críticos
   const [agora, setAgora] = useState(agoraInicial);
   useEffect(() => {
@@ -157,7 +160,7 @@ export default function FilaChamadosClient({
 
   const alterar = async (
     c: ChamadoFila,
-    mudanca: { tecnico?: number; prioridade?: string; assunto?: string },
+    mudanca: { tecnicos?: number[]; prioridade?: string; assunto?: string },
     /** Quem chamou mostra o sucesso (sem a janela, que pede um Ok). */
     semJanela = false,
   ): Promise<boolean> => {
@@ -165,8 +168,8 @@ export default function FilaChamadosClient({
     try {
       await axios.put(`${process.env.REACT_APP_URL}/chamados/fila/${c.id}`, mudanca, { headers });
       if (!semJanela) showSuccess(
-        mudanca.tecnico !== undefined
-          ? `Técnico do chamado ${c.chamado} alterado.`
+        mudanca.tecnicos !== undefined
+          ? `Técnicos do chamado ${c.chamado} alterados.`
           : mudanca.assunto !== undefined
             ? `Assunto do chamado ${c.chamado} alterado.`
             : `Prioridade do chamado ${c.chamado} alterada.`,
@@ -750,32 +753,13 @@ export default function FilaChamadosClient({
                         <span className="block text-[10.5px] text-gray-400 font-mono">nº {c.chamado}</span>
                       </td>
                       <td className="px-2 py-1">
-                        <select
-                          aria-label={`Técnico do chamado ${c.chamado}`}
-                          required
-                          aria-invalid={!c.tecnico}
-                          value={c.tecnico || ""}
+                        <CampoTecnicos
+                          chamado={c.chamado}
+                          atuais={c.tecnicos}
+                          tecnicos={dados.tecnicos}
                           disabled={salvandoEste}
-                          onChange={(e) => alterar(c, { tecnico: Number(e.target.value) })}
-                          className={`h-[24px] max-w-[180px] pl-2 py-0 rounded-md border bg-white text-[12px] cursor-pointer disabled:opacity-50 ${
-                            c.tecnico ? "border-gray-300 text-gray-800" : "border-red-500 text-red-700 font-semibold"
-                          }`}
-                        >
-                          {!c.tecnico && (
-                            <option value="" disabled>
-                              Escolha o técnico *
-                            </option>
-                          )}
-                          {/* técnico que não está mais na lista continua aparecendo */}
-                          {c.tecnico > 0 && !dados.tecnicos.some((t) => t.id === c.tecnico) && (
-                            <option value={c.tecnico}>{c.tecnico_nome || `#${c.tecnico}`}</option>
-                          )}
-                          {dados.tecnicos.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.nome}
-                            </option>
-                          ))}
-                        </select>
+                          onSalvar={(tecnicos) => alterar(c, { tecnicos })}
+                        />
                         {salvandoEste && (
                           <span className="block text-[10.5px] text-gray-500 mt-0.5">salvando...</span>
                         )}
@@ -873,7 +857,7 @@ export default function FilaChamadosClient({
           salvando={salvando}
           arrastando={arrastando}
           setArrastando={setArrastando}
-          aoAtribuir={(c, tecnico) => alterar(c, { tecnico }, true)}
+          aoAtribuir={(c, tecnicos) => alterar(c, { tecnicos }, true)}
         />
 
         {/* Consultas de CPF (Consult Center) no mês escolhido */}

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useNotification } from "@/lib/NotificationContext";
 import { CampoAssunto } from "./CampoAssunto";
+import { ListaTecnicos } from "./CampoTecnicos";
 import type { TecnicoFila } from "./FilaChamadosClient";
 
 interface ClienteBusca {
@@ -47,7 +48,7 @@ export function NovoChamado({
   const [assunto, setAssunto] = useState("");
   const [mensagem, setMensagem] = useState("");
   const [prioridade, setPrioridade] = useState("normal");
-  const [tecnico, setTecnico] = useState(0);
+  const [marcados, setMarcados] = useState<number[]>([]);
   const [visita, setVisita] = useState("");
   const [enviando, setEnviando] = useState(false);
 
@@ -96,7 +97,7 @@ export function NovoChamado({
           assunto: assunto.trim(),
           mensagem: mensagem.trim(),
           prioridade,
-          tecnico,
+          tecnicos: marcados,
           ...(visita ? { visita } : {}),
         },
         { headers },
@@ -237,25 +238,22 @@ export function NovoChamado({
               ))}
             </select>
           </div>
-          <div>
-            <label className={rotulo} htmlFor="novo-tecnico">
-              Técnico
-            </label>
-            <select
-              id="novo-tecnico"
-              value={tecnico}
-              onChange={(e) => setTecnico(Number(e.target.value))}
-              className={campo}
-            >
-              <option value={0}>sem técnico</option>
-              {tecnicos.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.nome}
-                </option>
-              ))}
-            </select>
+          <div className="sm:order-last sm:col-span-2">
+            <span className={rotulo}>
+              Técnicos{" "}
+              <span className="font-normal text-gray-500">
+                ({marcados.length ? `${marcados.length} marcado${marcados.length > 1 ? "s" : ""}` : "sem técnico"})
+              </span>
+            </span>
+            <ListaTecnicos
+              tecnicos={tecnicos}
+              marcados={marcados}
+              onMudar={setMarcados}
+              disabled={enviando}
+              className="max-h-[150px] rounded-md border border-gray-300 py-1"
+            />
           </div>
-          <div className="sm:col-span-2">
+          <div>
             <label className={rotulo} htmlFor="novo-visita">
               Data de visita <span className="font-normal text-gray-500">(vazio = agora)</span>
             </label>

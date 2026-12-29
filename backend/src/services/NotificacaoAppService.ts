@@ -2,6 +2,7 @@ import { Response } from "express";
 import { EntityManager } from "typeorm";
 import AppDataSource from "../database/DataSource";
 import MkauthSource from "../database/MkauthSource";
+import { juntarTecnicos, outrosTecnicos } from "./chamadoTecnicos";
 import { agoraMk } from "./mkauthTitulos";
 
 /**
@@ -63,6 +64,9 @@ const PRIORIDADE: Record<string, string> = {
   normal: "Normal",
   baixa: "Baixa",
 };
+
+/** Em notificacao_app_chamados, chamado sem técnico é uma linha com 0. */
+const comSemTecnico = (tecnicos: number[]) => (tecnicos.length ? tecnicos : [0]);
 
 class NotificacaoAppService {
   private conexoes = new Set<Conexao>();
@@ -150,7 +154,7 @@ class NotificacaoAppService {
     }
   }
 
-  /** Tira os avisos de chamado concluído, fechado ou cujo técnico atual, no MK-Auth, não é do login. */
+  /** Tira os avisos de chamado concluído, fechado ou em que nenhum dos técnicos atuais é do login. */
   private async aindaDoLogin(loginId: number, avisos: AvisoDoApp[]): Promise<AvisoDoApp[]> {
     const numeros = [...new Set(avisos.filter((a) => a.chamado).map((a) => String(a.chamado)))];
     if (!numeros.length) return avisos;
@@ -163,7 +167,10 @@ class NotificacaoAppService {
       AppDataSource.query(`SELECT tecnico_id FROM notificacao_app_tecnicos WHERE login_id = ?`, [loginId]),
     ]);
     const meus = new Set(tecnicos.map((t: any) => Number(t.tecnico_id)));
-    const doLogin = chamados.filter((c: any) => meus.has(Number(c.tecnico)));
+    const outros = await outrosTecnicos(chamados.map((c: any) => Number(c.id)));
+    const doLogin = chamados.filter((c: any) =>
+      juntarTecnicos(c.tecnico, outros.get(Number(c.id))).some((t) => meus.has(t)),
+    );
     const marcas = doLogin.length
       ? await AppDataSource.query(`SELECT chamado_id FROM chamados_concluidos WHERE chamado_id IN (?)`, [
           doLogin.map((c: any) => c.id),
@@ -177,9 +184,9 @@ class NotificacaoAppService {
   }
 
   /**
-   * Confere o técnico atual do chamado e, se ele mudou desde a última vez,
-   * avisa os logins ativos atrelados ao técnico novo e tira o chamado do app de
-   * quem o perdeu. Nunca lança: o aviso não
+   * Confere os técnicos atuais do chamado (o do MK-Auth e os outros marcados na
+   * fila) e, se mudaram desde a última vez, avisa os logins ativos atrelados a
+   * cada técnico que entrou e tira o chamado do app de quem o perdeu. Nunca lança: o aviso não
    * pode derrubar a alteração do chamado.
    *
    * Um chamado por vez, porque a fila do painel e a vigia do MK-Auth podem
@@ -199,8 +206,8 @@ class NotificacaoAppService {
   }
 
   /**
-   * Compara os chamados em aberto do MK-Auth com o último técnico conhecido de
-   * cada um. O conhecido fica no banco, então a troca feita com o backend
+   * Compara os técnicos dos chamados em aberto com os últimos conhecidos de
+   * cada um. Os conhecidos ficam no banco, então a troca feita com o backend
    * parado também é avisada quando ele volta. O que foi fechado, excluído ou
    * reaberto desde a última passada faz o app conferir a lista (ao religar o
    * backend não precisa: todo app confere quando reconecta).
@@ -225,7 +232,11 @@ class NotificacaoAppService {
       const linhas: { chamado_id: number; tecnico_id: number }[] = await AppDataSource.query(
         `SELECT chamado_id, tecnico_id FROM notificacao_app_chamados`,
       );
-      const conhecidos = new Map(linhas.map((l) => [Number(l.chamado_id), Number(l.tecnico_id)]));
+      const conhecidos = new Map<number, Set<number>>();
+      for (const l of linhas) {
+        const id = Number(l.chamado_id);
+        conhecidos.set(id, (conhecidos.get(id) ?? new Set()).add(Number(l.tecnico_id)));
+      }
 
       // Primeira vez: só anota como está, senão avisaria todos os chamados antigos.
       if (!conhecidos.has(0)) {
@@ -236,8 +247,14 @@ class NotificacaoAppService {
         this.vigiaFalhou = false;
         return;
       }
+      const outros = await outrosTecnicos();
       for (const c of atuais) {
-        if (conhecidos.get(Number(c.id)) !== Number(c.tecnico)) await this.avisarTecnicoDoChamado(Number(c.id));
+        const id = Number(c.id);
+        const antes = conhecidos.get(id);
+        const agora = comSemTecnico(juntarTecnicos(c.tecnico, outros.get(id)));
+        if (antes?.size !== agora.length || agora.some((t) => !antes.has(t))) {
+          await this.avisarTecnicoDoChamado(id);
+        }
       }
       this.vigiaFalhou = false;
     } catch (error) {
@@ -257,7 +274,9 @@ class NotificacaoAppService {
       [chamadoId],
     );
     if (!c) return;
-    const tecnico = Number(c.tecnico);
+    const atuais = comSemTecnico(
+      juntarTecnicos(c.tecnico, (await outrosTecnicos([chamadoId])).get(chamadoId)),
+    );
     const prioridade = String(c.prioridade || "normal");
     const texto = [
       `Cliente: ${c.nome || c.login || "sem nome"}${c.nome && c.login ? ` (${c.login})` : ""}`,
@@ -266,29 +285,40 @@ class NotificacaoAppService {
       `Chamado nº ${c.chamado}`,
     ].join("\n");
 
-    // Técnico conhecido e avisos juntos: se um falhar, a próxima passada tenta de novo.
+    // Técnicos conhecidos e avisos juntos: se um falhar, a próxima passada tenta de novo.
     const resultado = await AppDataSource.transaction(async (m) => {
-      const [antes] = await m.query(
+      const linhas: { tecnico_id: number }[] = await m.query(
         `SELECT tecnico_id FROM notificacao_app_chamados WHERE chamado_id = ? FOR UPDATE`,
         [chamadoId],
       );
-      if (antes && Number(antes.tecnico_id) === tecnico) return null;
-      await m.query(
-        `INSERT INTO notificacao_app_chamados (chamado_id, tecnico_id) VALUES (?, ?)
-         ON DUPLICATE KEY UPDATE tecnico_id = VALUES(tecnico_id)`,
-        [chamadoId, tecnico],
-      );
+      const antes = linhas.map((l) => Number(l.tecnico_id));
+      const entraram = atuais.filter((t) => !antes.includes(t));
+      const sairam = antes.filter((t) => !atuais.includes(t));
+      if (!entraram.length && !sairam.length) return null;
+      if (sairam.length) {
+        await m.query(`DELETE FROM notificacao_app_chamados WHERE chamado_id = ? AND tecnico_id IN (?)`, [
+          chamadoId,
+          sairam,
+        ]);
+      }
+      if (entraram.length) {
+        await m.query(`INSERT INTO notificacao_app_chamados (chamado_id, tecnico_id) VALUES ?`, [
+          entraram.map((t) => [chamadoId, t]),
+        ]);
+      }
       // Quem já tinha aviso deste chamado: pode ter acabado de perder ele.
       const tinham: { id: number }[] = await m.query(
         `SELECT DISTINCT login_id AS id FROM notificacao_app_avisos WHERE chamado = ?`,
         [String(c.chamado)],
       );
-      if (tecnico <= 0) return { tinham, avisados: [] };
+      const novos = entraram.filter((t) => t > 0);
+      if (!novos.length) return { tinham, avisados: [] };
+      // DISTINCT: um login com dois dos técnicos recebe um aviso só.
       const avisados: { id: number }[] = await m.query(
-        `SELECT l.id FROM notificacao_app_logins l
+        `SELECT DISTINCT l.id FROM notificacao_app_logins l
            JOIN notificacao_app_tecnicos t ON t.login_id = l.id
-          WHERE t.tecnico_id = ? AND l.ativo = 1`,
-        [tecnico],
+          WHERE t.tecnico_id IN (?) AND l.ativo = 1`,
+        [novos],
       );
       for (const l of avisados) {
         await this.gravar(m, l.id, `Novo chamado: ${c.assunto || "sem assunto"}`, texto, String(c.chamado));

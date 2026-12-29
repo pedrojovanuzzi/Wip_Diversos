@@ -4,6 +4,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import type { ChamadoFila, TecnicoFila } from "./FilaChamadosClient";
 import { BARRA_CRITICO, criticoPendente, prioridadeDe } from "./prioridades";
 
+/** Chamado sendo arrastado e o técnico do cartão de onde saiu (0 = sem técnico). */
+export interface Arrastado {
+  chamado: ChamadoFila;
+  de: number;
+}
+
 const SEM_TECNICO = "Sem técnico";
 
 /** "aaaa-mm-dd hh:mm" -> "dd/mm hh:mm". */
@@ -21,7 +27,8 @@ const situacaoDe = (c: ChamadoFila) =>
  * chamados da lista (segue os filtros do topo). `escolhidos` vazio = todos os
  * técnicos com chamado; 0 = sem técnico.
  *
- * Arrastar um chamado e soltar noutro técnico troca o técnico dele. Durante o
+ * Chamado com mais de um técnico aparece no cartão de cada um. Arrastar um
+ * chamado e soltar noutro técnico troca só o do cartão de onde saiu. Durante o
  * arraste, uma barra na janela mostra todos os técnicos, para alcançar
  * também quem está sem chamado ou fora da vista. "Sem técnico" não recebe: o
  * técnico é obrigatório no servidor.
@@ -55,10 +62,10 @@ export function ChamadosPorTecnico({
   aoAbrir: (c: ChamadoFila) => void;
   /** id do chamado sendo gravado. */
   salvando: number | null;
-  arrastando: ChamadoFila | null;
-  setArrastando: (c: ChamadoFila | null) => void;
-  /** Grava o técnico novo; false = deu erro (já mostrado). */
-  aoAtribuir: (c: ChamadoFila, tecnico: number) => Promise<boolean>;
+  arrastando: Arrastado | null;
+  setArrastando: (a: Arrastado | null) => void;
+  /** Grava os técnicos novos; false = deu erro (já mostrado). */
+  aoAtribuir: (c: ChamadoFila, tecnicos: number[]) => Promise<boolean>;
 }) {
   // Onde o chamado cairia se fosse solto agora ("cartao-3", "barra-3").
   const [sobre, setSobre] = useState("");
@@ -84,7 +91,10 @@ export function ChamadosPorTecnico({
 
   /** Eventos de quem pode receber o chamado arrastado. */
   const alvo = (local: string, tecnico: number) => {
-    if (!arrastando || !tecnico || tecnico === arrastando.tecnico) return {};
+    if (!arrastando || !tecnico) return {};
+    const { chamado, de } = arrastando;
+    const ids = chamado.tecnicos.map((t) => t.id);
+    if (ids.includes(tecnico)) return {};
     const chave = `${local}-${tecnico}`;
     return {
       onDragOver: (e: React.DragEvent) => {
@@ -102,8 +112,9 @@ export function ChamadosPorTecnico({
         setSobre("");
         setAviso("");
         const nome = tecnicos.find((t) => t.id === tecnico)?.nome ?? "outro técnico";
-        if (await aoAtribuir(arrastando, tecnico)) {
-          setAviso(`Chamado ${arrastando.chamado} agora está com ${nome}.`);
+        const novos = ids.length ? ids.map((id) => (id === de ? tecnico : id)) : [tecnico];
+        if (await aoAtribuir(chamado, novos)) {
+          setAviso(`Chamado ${chamado.chamado} agora está com ${nome}.`);
         }
       },
     };
@@ -113,11 +124,13 @@ export function ChamadosPorTecnico({
     const m = new Map<number, ChamadoFila[]>();
     // Escolhido sem chamado continua aparecendo, com zero.
     escolhidos.forEach((id) => m.set(id, []));
-    lista.forEach((c) => m.set(c.tecnico, [...(m.get(c.tecnico) ?? []), c]));
+    lista.forEach((c) =>
+      (c.tecnicos.length ? c.tecnicos : [{ id: 0 }]).forEach(({ id }) => m.set(id, [...(m.get(id) ?? []), c])),
+    );
     return Array.from(m, ([id, chamados]) => ({
       id,
       nome: id
-        ? tecnicos.find((t) => t.id === id)?.nome || chamados[0]?.tecnico_nome || `#${id}`
+        ? tecnicos.find((t) => t.id === id)?.nome || chamados[0]?.tecnicos.find((t) => t.id === id)?.nome || `#${id}`
         : SEM_TECNICO,
       chamados,
     })).sort(
@@ -129,7 +142,7 @@ export function ChamadosPorTecnico({
   }, [lista, tecnicos, escolhidos]);
 
   const visiveis = escolhidos.size ? grupos.filter((g) => escolhidos.has(g.id)) : grupos;
-  const total = visiveis.reduce((s, g) => s + g.chamados.length, 0);
+  const total = new Set(visiveis.flatMap((g) => g.chamados.map((c) => c.id))).size;
 
   const alternar = (id: number) => {
     const n = new Set(escolhidos);
@@ -154,7 +167,7 @@ export function ChamadosPorTecnico({
           </span>
         )}
         <span className="block mt-0.5 text-[12px] font-normal normal-case tracking-normal">
-          Arraste um chamado para outro técnico para trocar o técnico dele.
+          Arraste um chamado para outro técnico para trocar o técnico dele. Chamado com mais de um técnico aparece em cada um.
           <span role="status" className="ml-2 font-semibold text-green-700">
             {salvando !== null ? "Salvando..." : aviso}
           </span>
@@ -230,14 +243,14 @@ export function ChamadosPorTecnico({
                           e.dataTransfer.setData("text/plain", c.chamado);
                           setBarraEmCima(e.clientY > window.innerHeight / 2);
                           // Mudar a tela dentro do dragstart cancela o arraste no Chrome.
-                          setTimeout(() => setArrastando(c), 0);
+                          setTimeout(() => setArrastando({ chamado: c, de: g.id }), 0);
                         }}
                         onDragEnd={() => {
                           setArrastando(null);
                           setSobre("");
                         }}
                         className={`transition-opacity ${
-                          arrastando?.id === c.id || salvando === c.id ? "opacity-40" : ""
+                          arrastando?.chamado.id === c.id || salvando === c.id ? "opacity-40" : ""
                         }`}
                       >
                         <button
@@ -292,11 +305,11 @@ export function ChamadosPorTecnico({
           }`}
         >
           <p className="mb-2 text-[13px] font-semibold text-gray-800">
-            Solte o chamado nº {arrastando.chamado} no técnico:
+            Solte o chamado nº {arrastando.chamado.chamado} no técnico:
           </p>
           <div className="flex flex-wrap gap-2">
             {tecnicos
-              .filter((t) => t.id !== arrastando.tecnico)
+              .filter((t) => !arrastando.chamado.tecnicos.some((x) => x.id === t.id))
               .map((t) => (
                 <div
                   key={t.id}

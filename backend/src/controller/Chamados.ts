@@ -16,6 +16,13 @@ import {
   usuarioDe,
 } from "../services/mkauthTitulos";
 import { marcarConcluido } from "../services/chamadoConcluido";
+import {
+  chamadosComOutro,
+  gravarOutrosTecnicos,
+  juntarTecnicos,
+  outrosTecnicos,
+  tecnicosDoCorpo,
+} from "../services/chamadoTecnicos";
 import notificacaoApp from "../services/NotificacaoAppService";
 import { enderecosDoCliente } from "../services/notificacaoAppDetalhes";
 
@@ -1167,7 +1174,7 @@ class Chamados {
    * cada poucos segundos e só busca a fila inteira quando ela é outra.
    */
   private static async calcularVersaoFila(): Promise<string> {
-    const [[c], [p], [k], [a]] = await Promise.all([
+    const [[c], [p], [k], [a], [t]] = await Promise.all([
       MkauthSource.query(
         `SELECT COUNT(*) AS n,
                 COALESCE(SUM(CRC32(CONCAT_WS('|', s.id, COALESCE(s.assunto, ''),
@@ -1189,8 +1196,12 @@ class Chamados {
         `SELECT COUNT(*) AS n, COALESCE(SUM(CRC32(CONCAT_WS('|', chamado_id, em, por))), 0) AS soma
            FROM chamados_atendimento`,
       ),
+      AppDataSource.query(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(CRC32(CONCAT_WS('|', chamado_id, tecnico_id))), 0) AS soma
+           FROM chamados_tecnicos`,
+      ),
     ]);
-    return [c, p, k, a].map((x) => `${x.n}.${x.soma}`).join("-");
+    return [c, p, k, a, t].map((x) => `${x.n}.${x.soma}`).join("-");
   }
 
   /** Só a versão da fila (`{ versao }`), para a tela saber se precisa recarregar. */
@@ -1207,7 +1218,8 @@ class Chamados {
    * Fila de chamados em aberto do MK-Auth (abertos de 2026 em diante), na ordem de atendimento:
    * prioridade mais alta primeiro, depois a data de visita (prazo) mais cedo, depois o
    * aberto há mais tempo. `?tecnicos=3,7` filtra pelos técnicos marcados
-   * (0 = sem técnico). Devolve também a lista de técnicos para o filtro e a
+   * (0 = sem técnico). Cada chamado traz `tecnicos`, todos os dele, com o
+   * principal (o do MK-Auth, também em `tecnico`) primeiro. Devolve também a lista de técnicos para o filtro e a
    * contagem por assunto dos chamados fechados (`fechados30`): nos últimos 30
    * dias ou de `?fechados_de=` a `?fechados_ate=` (aaaa-mm-dd, os dois inclusos).
    * `urgente_desde` (só prioridade alta/crítica): quando ela foi colocada pela
@@ -1231,6 +1243,11 @@ class Chamados {
         .map(Number)
         .slice(0, 100);
 
+      // Vale o técnico principal (o do MK-Auth) ou qualquer outro do chamado.
+      const comoOutro = await chamadosComOutro(tecnicos);
+      const doTecnico = `(COALESCE(s.tecnico, 0) IN (?)${comoOutro.length ? " OR s.id IN (?)" : ""})`;
+      const paramsDoTecnico = comoOutro.length ? [tecnicos, comoOutro] : [tecnicos];
+
       const fechadosDe = String(req.query.fechados_de || "");
       const fechadosAte = String(req.query.fechados_ate || "");
       const temPeriodo = !!(fechadosDe || fechadosAte);
@@ -1244,10 +1261,8 @@ class Chamados {
       const where = ["s.status = 'aberto'", `s.abertura >= '${FILA_DESDE}'`, CLIENTE_ATIVO];
       const params: any[] = [];
       if (tecnicos.length) {
-        where.push(
-          `COALESCE(s.tecnico, 0) IN (${tecnicos.map(() => "?").join(",")})`,
-        );
-        params.push(...tecnicos);
+        where.push(doTecnico);
+        params.push(...paramsDoTecnico);
       }
 
       const chamados = await MkauthSource.query(
@@ -1326,6 +1341,24 @@ class Chamados {
           ORDER BY f.nome ASC`,
       );
 
+      // Os outros técnicos de cada chamado, que o MK-Auth não guarda.
+      const outros = await outrosTecnicos();
+      const abertosComOutro: { id: number; tecnico: number }[] = outros.size
+        ? await MkauthSource.query(
+            `SELECT s.id, s.tecnico FROM sis_suporte s
+              WHERE s.status = 'aberto' AND s.abertura >= '${FILA_DESDE}' AND ${CLIENTE_ATIVO}
+                AND s.id IN (?)`,
+            [[...outros.keys()]],
+          )
+        : [];
+      const abertosAMais = new Map<number, number>();
+      for (const c of abertosComOutro) {
+        for (const t of outros.get(Number(c.id)) ?? []) {
+          if (t !== Number(c.tecnico)) abertosAMais.set(t, (abertosAMais.get(t) ?? 0) + 1);
+        }
+      }
+      const nomes = new Map<number, string>(listaTecnicos.map((t: any) => [Number(t.id), t.nome]));
+
       // Opções do select de assunto (chamado novo e edição): os 200 mais usados,
       // juntando maiúsculas/minúsculas e espaços sobrando, em ordem alfabética.
       const assuntos = await MkauthSource.query(
@@ -1345,10 +1378,8 @@ class Chamados {
       ];
       const paramsFechados: any[] = temPeriodo ? [fechadosDe, fechadosAte] : [];
       if (tecnicos.length) {
-        whereFechados.push(
-          `COALESCE(s.tecnico, 0) IN (${tecnicos.map(() => "?").join(",")})`,
-        );
-        paramsFechados.push(...tecnicos);
+        whereFechados.push(doTecnico);
+        paramsFechados.push(...paramsDoTecnico);
       }
       const fechados30 = await MkauthSource.query(
         `SELECT COALESCE(NULLIF(TRIM(s.assunto), ''), 'SEM ASSUNTO') AS assunto,
@@ -1372,6 +1403,10 @@ class Chamados {
         chamados: chamados.map((c: any) => ({
           ...c,
           tecnico: Number(c.tecnico) || 0,
+          tecnicos: juntarTecnicos(c.tecnico, outros.get(Number(c.id))).map((t) => ({
+            id: t,
+            nome: nomes.get(t) ?? `#${t}`,
+          })),
           enderecos: enderecos.get(chaveLogin(c.login)) ?? [],
           urgente_desde: ehUrgente(c.prioridade) ? (desde.get(Number(c.id)) ?? c.abertura) : null,
           concluido_em: concluidoEm(c).slice(0, 16) || null,
@@ -1382,7 +1417,7 @@ class Chamados {
         tecnicos: listaTecnicos.map((t: any) => ({
           id: Number(t.id),
           nome: t.nome,
-          abertos: Number(t.abertos),
+          abertos: Number(t.abertos) + (abertosAMais.get(Number(t.id)) ?? 0),
         })),
       });
     } catch (error) {
@@ -1392,9 +1427,12 @@ class Chamados {
   }
 
   /**
-   * Muda o técnico, a prioridade, a data de visita e/ou o assunto de um chamado em aberto, gravando direto
+   * Muda os técnicos, a prioridade, a data de visita e/ou o assunto de um chamado em aberto, gravando direto
    * no sis_suporte do MK-Auth e registrando a atividade no sis_ativ.
-   * Corpo: `{ tecnico?: number (não dá para tirar o técnico), prioridade?: "baixa" | "normal" | "alta" | "Critica",
+   * O MK-Auth guarda um técnico só, o principal: continua o de antes, se ainda
+   * estiver na lista, ou vira o primeiro dela. Os outros ficam em
+   * chamados_tecnicos. Cada técnico que entra recebe o aviso no app.
+   * Corpo: `{ tecnicos?: number[] (pelo menos um; `tecnico: number` vale por uma lista de um), prioridade?: "baixa" | "normal" | "alta" | "Critica",
    * visita?: "aaaa-mm-ddThh:mm", assunto?: string }`.
    */
   public async alterarFila(req: Request, res: Response) {
@@ -1404,7 +1442,13 @@ class Chamados {
       return;
     }
     const b = req.body || {};
-    const querTecnico = b.tecnico !== undefined;
+    let tecnicos: number[] | null;
+    try {
+      tecnicos = tecnicosDoCorpo(b);
+    } catch (error: any) {
+      res.status(400).json({ message: error.message });
+      return;
+    }
     const quePrioridade = b.prioridade !== undefined;
     const querVisita = b.visita !== undefined;
     const visita = querVisita ? dataHoraMk(b.visita) : null;
@@ -1418,13 +1462,8 @@ class Chamados {
       res.status(400).json({ message: assunto ? "Assunto muito longo." : "Escreva o assunto." });
       return;
     }
-    if (!querTecnico && !quePrioridade && !querVisita && !querAssunto) {
+    if (!tecnicos && !quePrioridade && !querVisita && !querAssunto) {
       res.status(400).json({ message: "Nada para alterar." });
-      return;
-    }
-    const tecnico = querTecnico ? Number(b.tecnico) : 0;
-    if (querTecnico && (!Number.isInteger(tecnico) || tecnico <= 0)) {
-      res.status(400).json({ message: "Escolha o técnico." });
       return;
     }
     const prioridade = quePrioridade
@@ -1439,30 +1478,46 @@ class Chamados {
       const resultado = await MkauthSource.transaction(async (m) => {
         const [c] = await m.query(
           `SELECT s.id, s.chamado, s.assunto, s.prioridade, COALESCE(s.tecnico, 0) AS tecnico,
-                  f.nome AS tecnico_nome,
                   DATE_FORMAT(s.visita, '%Y-%m-%d %H:%i:%s') AS visita
-             FROM sis_suporte s LEFT JOIN sis_func f ON f.id = s.tecnico
+             FROM sis_suporte s
             WHERE s.id = ? AND s.status = 'aberto' LIMIT 1 FOR UPDATE`,
           [id],
         );
         if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
 
-        let nomeTecnico: string | null = null;
-        if (querTecnico) {
-          const [f] = await m.query(`SELECT nome FROM sis_func WHERE id = ? LIMIT 1`, [tecnico]);
-          if (!f) throw new ErroDeUso("Técnico não encontrado.");
-          nomeTecnico = f.nome;
-        }
-
         const sets: string[] = [];
         const params: any[] = [];
         const mudancas: string[] = [];
-        if (querTecnico && Number(c.tecnico) !== tecnico) {
-          sets.push("tecnico = ?");
-          params.push(tecnico);
-          mudancas.push(
-            `técnico de ${c.tecnico_nome || "nenhum"} para ${nomeTecnico || "nenhum"}`,
+        let mudouTecnicos = false;
+        if (tecnicos) {
+          const outros = (await outrosTecnicos([id])).get(id) ?? [];
+          const antes = juntarTecnicos(c.tecnico, outros);
+          const principal = tecnicos.includes(Number(c.tecnico)) ? Number(c.tecnico) : tecnicos[0];
+          const funcs: { id: number; nome: string }[] = await m.query(
+            `SELECT id, nome FROM sis_func WHERE id IN (?)`,
+            [[...new Set([...antes, ...tecnicos])]],
           );
+          const nomes = new Map(funcs.map((f) => [Number(f.id), f.nome]));
+          // Quem já estava pode ter sido excluído do MK-Auth; quem entra, não.
+          if (tecnicos.some((t) => !antes.includes(t) && !nomes.has(t))) {
+            throw new ErroDeUso("Técnico não encontrado.");
+          }
+          mudouTecnicos =
+            Number(c.tecnico) !== principal ||
+            antes.length !== tecnicos.length ||
+            tecnicos.some((t) => !antes.includes(t));
+          if (mudouTecnicos) {
+            const listar = (ids: number[]) => ids.map((t) => nomes.get(t) ?? `#${t}`).join(", ") || "nenhum";
+            const agora = juntarTecnicos(principal, tecnicos);
+            if (Number(c.tecnico) !== principal) {
+              sets.push("tecnico = ?");
+              params.push(principal);
+            }
+            await gravarOutrosTecnicos(id, agora.slice(1));
+            mudancas.push(
+              `${antes.length > 1 || agora.length > 1 ? "técnicos" : "técnico"} de ${listar(antes)} para ${listar(agora)}`,
+            );
+          }
         }
         if (prioridade && String(c.prioridade || "") !== prioridade) {
           sets.push("prioridade = ?");
@@ -1492,14 +1547,16 @@ class Chamados {
         }
         if (sets.length) {
           await m.query(`UPDATE sis_suporte SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
+        }
+        if (mudancas.length) {
           await registrarAtividade(m, req, `alterou o chamado ${c.chamado}: ${mudancas.join(", ")}`);
         }
         return {
-          alterado: sets.length > 0,
-          avisar: querTecnico && Number(c.tecnico) !== tecnico,
+          alterado: mudancas.length > 0,
+          avisar: mudouTecnicos,
         };
       });
-      // Técnico novo no chamado: notificação no celular dele.
+      // Notificação no celular de cada técnico que entrou no chamado.
       if (resultado.avisar) void notificacaoApp.avisarTecnicoDoChamado(id);
       res.status(200).json({ alterado: resultado.alterado });
     } catch (error) {
@@ -1548,7 +1605,7 @@ class Chamados {
    * Abre um chamado novo no MK-Auth, como o WhatsApp e os links de serviço já
    * fazem (criarChamadoMkauth): linha no sis_suporte + primeira mensagem no
    * sis_msg, e registro no sis_ativ. Corpo: `{ login, assunto, mensagem,
-   * prioridade?, tecnico?, visita? ("aaaa-mm-ddThh:mm"; sem ela, agora) }`.
+   * prioridade?, tecnicos?: number[] (o primeiro é o principal; ou `tecnico`, um só), visita? ("aaaa-mm-ddThh:mm"; sem ela, agora) }`.
    */
   public async criarFila(req: Request, res: Response) {
     const b = req.body || {};
@@ -1558,7 +1615,15 @@ class Chamados {
     const prioridade = PRIORIDADES_MK.find(
       (p) => p.toLowerCase() === String(b.prioridade ?? "normal").toLowerCase(),
     );
-    const tecnico = b.tecnico === undefined || b.tecnico === "" ? 0 : Number(b.tecnico);
+    // Aqui o técnico é opcional: lista vazia, 0 ou "" = sem técnico.
+    const semTecnico = Array.isArray(b.tecnicos) ? !b.tecnicos.length : !b.tecnicos && !Number(b.tecnico);
+    let tecnicos: number[] = [];
+    let erroTecnico = "";
+    try {
+      if (!semTecnico) tecnicos = tecnicosDoCorpo(b) ?? [];
+    } catch (error: any) {
+      erroTecnico = error.message;
+    }
     const visita = b.visita ? dataHoraMk(b.visita) : agoraMk();
 
     const erro = !login
@@ -1573,8 +1638,8 @@ class Chamados {
               ? "Descrição muito longa."
               : !prioridade
                 ? "Prioridade inválida."
-                : !Number.isInteger(tecnico) || tecnico < 0
-                  ? "Técnico inválido."
+                : erroTecnico
+                  ? erroTecnico
                   : !visita
                     ? "Data de visita inválida."
                     : "";
@@ -1591,9 +1656,9 @@ class Chamados {
         );
         if (!cli) throw new ErroDeUso("Cliente não encontrado.");
         if (cli.cli_ativado !== "s") throw new ErroDeUso("O cadastro deste cliente está desativado.");
-        if (tecnico) {
-          const [f] = await m.query(`SELECT id FROM sis_func WHERE id = ? LIMIT 1`, [tecnico]);
-          if (!f) throw new ErroDeUso("Técnico não encontrado.");
+        if (tecnicos.length) {
+          const achados = await m.query(`SELECT id FROM sis_func WHERE id IN (?)`, [tecnicos]);
+          if (achados.length !== tecnicos.length) throw new ErroDeUso("Técnico não encontrado.");
         }
 
         // Número no padrão do MK-Auth: DDMMAAHHmmss + 2 dígitos aleatórios.
@@ -1626,7 +1691,7 @@ class Chamados {
             atendente,
             cli.ramal || "",
             prioridade,
-            tecnico,
+            tecnicos[0] ?? 0,
           ],
         );
         await m.query(
@@ -1635,9 +1700,11 @@ class Chamados {
           [numero, mensagem, cli.login, atendente, abertura],
         );
         await registrarAtividade(m, req, `abriu o chamado ${numero} (${assunto}) para ${cli.login}`);
-        return { numero, id: Number(novo.insertId) };
+        const id = Number(novo.insertId);
+        await gravarOutrosTecnicos(id, tecnicos.slice(1));
+        return { numero, id };
       });
-      if (tecnico) void notificacaoApp.avisarTecnicoDoChamado(id);
+      if (tecnicos.length) void notificacaoApp.avisarTecnicoDoChamado(id);
       res.status(201).json({ chamado });
     } catch (error) {
       if (error instanceof ErroDeUso) {
