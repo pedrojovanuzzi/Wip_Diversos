@@ -7,9 +7,11 @@ import type { ChamadoFila } from "./FilaChamadosClient";
 export type PeriodoFechados = { de: string; ate: string; padrao: boolean };
 
 /**
- * Cores das fatias: paleta categórica validada (claro e escuro, na superfície
- * dos cartões, #fff / #1f2630), sempre na mesma ordem. Classes literais para o
+ * Cores das fatias, uma por assunto nomeado (claro e escuro, na superfície dos
+ * cartões, #fff / #1f2630), sempre na mesma ordem: as mais fáceis de distinguir
+ * primeiro, para os assuntos mais comuns. Classes literais para o
  * Tailwind achar; o dark: ganha do plugin do tema escuro.
+ * Claridade abaixo de 85%, senão o plugin toma a cor por fundo e a escurece.
  */
 const CORES = [
   { fatia: "fill-[#257de0] dark:fill-[#338ced]", marca: "bg-[#257de0] dark:bg-[#338ced]" },
@@ -18,6 +20,20 @@ const CORES = [
   { fatia: "fill-[#f2a600] dark:fill-[#d28e05]", marca: "bg-[#f2a600] dark:bg-[#d28e05]" },
   { fatia: "fill-[#ee7fac] dark:fill-[#e24d8b]", marca: "bg-[#ee7fac] dark:bg-[#e24d8b]" },
   { fatia: "fill-[#008a17] dark:fill-[#0aac23]", marca: "bg-[#008a17] dark:bg-[#0aac23]" },
+  { fatia: "fill-[#8b5cf6] dark:fill-[#9b7bf7]", marca: "bg-[#8b5cf6] dark:bg-[#9b7bf7]" },
+  { fatia: "fill-[#0e7490] dark:fill-[#22b8d4]", marca: "bg-[#0e7490] dark:bg-[#22b8d4]" },
+  { fatia: "fill-[#d92d20] dark:fill-[#ef5350]", marca: "bg-[#d92d20] dark:bg-[#ef5350]" },
+  { fatia: "fill-[#84b816] dark:fill-[#a3d130]", marca: "bg-[#84b816] dark:bg-[#a3d130]" },
+  { fatia: "fill-[#1e3a8a] dark:fill-[#93b4ff]", marca: "bg-[#1e3a8a] dark:bg-[#93b4ff]" },
+  { fatia: "fill-[#8a4b20] dark:fill-[#b07a4f]", marca: "bg-[#8a4b20] dark:bg-[#b07a4f]" },
+  { fatia: "fill-[#c026d3] dark:fill-[#d65be6]", marca: "bg-[#c026d3] dark:bg-[#d65be6]" },
+  { fatia: "fill-[#7cc4f5] dark:fill-[#a5dcff]", marca: "bg-[#7cc4f5] dark:bg-[#a5dcff]" },
+  { fatia: "fill-[#6b6b00] dark:fill-[#a8a83a]", marca: "bg-[#6b6b00] dark:bg-[#a8a83a]" },
+  { fatia: "fill-[#7f1d3f] dark:fill-[#b3476f]", marca: "bg-[#7f1d3f] dark:bg-[#b3476f]" },
+  { fatia: "fill-[#facc15] dark:fill-[#f7dc5a]", marca: "bg-[#facc15] dark:bg-[#f7dc5a]" },
+  { fatia: "fill-[#7ddfb5] dark:fill-[#8ff0c8]", marca: "bg-[#7ddfb5] dark:bg-[#8ff0c8]" },
+  { fatia: "fill-[#f7b28c] dark:fill-[#ffc7a6]", marca: "bg-[#f7b28c] dark:bg-[#ffc7a6]" },
+  { fatia: "fill-[#b9a5f0] dark:fill-[#c2aeff]", marca: "bg-[#b9a5f0] dark:bg-[#c2aeff]" },
 ];
 // "Outros" é cinza: não disputa com os assuntos nomeados.
 const COR_OUTROS = {
@@ -49,12 +65,38 @@ type Fatia = {
 
 const nomeDe = (a: string | null | undefined) => (a || "").trim() || "SEM ASSUNTO";
 
+type Cor = (typeof CORES)[number];
+
+/** Soma `n` no assunto (já com o nome limpo). */
+const somar = (m: Map<string, number>, assunto: string | null, n: number) =>
+  m.set(nomeDe(assunto), (m.get(nomeDe(assunto)) || 0) + n);
+
+/** Os assuntos mais comuns da contagem, até o limite de fatias. */
+const maisComuns = (m: Map<string, number>) =>
+  Array.from(m.entries())
+    .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
+    .slice(0, MAX_FATIAS)
+    .map(([a]) => a);
+
+/**
+ * Cor de cada assunto nomeado. Os que estão nos dois gráficos escolhem primeiro
+ * e têm a mesma cor em ambos; os outros usam as que sobraram no seu gráfico.
+ */
+function distribuirCores(abertos: string[], fechados: string[]) {
+  const comuns = abertos.filter((a) => fechados.includes(a));
+  const colorir = (nomes: string[]) =>
+    new Map<string, Cor>(
+      [...comuns, ...nomes.filter((a) => !comuns.includes(a))].map((a, i) => [a, CORES[i]]),
+    );
+  return { abertos: colorir(abertos), fechados: colorir(fechados) };
+}
+
 /** Junta as contagens fora dos assuntos nomeados em "Outros", maior primeiro. */
-function montarFatias(contagem: Map<string, number>, nomeados: string[]): Fatia[] {
+function montarFatias(contagem: Map<string, number>, cores: Map<string, Cor>): Fatia[] {
   const m = new Map<string, number>();
   const outros: { nome: string; total: number }[] = [];
   contagem.forEach((n, a) => {
-    const chave = nomeados.includes(a) ? a : OUTROS;
+    const chave = cores.has(a) ? a : OUTROS;
     m.set(chave, (m.get(chave) || 0) + n);
     if (chave === OUTROS) outros.push({ nome: a, total: n });
   });
@@ -66,17 +108,17 @@ function montarFatias(contagem: Map<string, number>, nomeados: string[]): Fatia[
     .map(([nome, total]) => ({
       nome,
       total,
-      cor: nome === OUTROS ? COR_OUTROS : CORES[nomeados.indexOf(nome)],
+      cor: cores.get(nome) ?? COR_OUTROS,
       ...(nome === OUTROS ? { itens: outros } : {}),
     }));
 }
 
 /**
  * Duas pizzas lado a lado: assuntos dos chamados em aberto mostrados na lista
- * e assuntos dos fechados no período escolhido (padrão: 30 dias). As duas usam as mesmas cores:
- * os 6 assuntos mais comuns somando a fila inteira (`base`, só o filtro de
- * técnicos) e os fechados. Assim a cor não troca ao olhar um dia só, e o
- * mesmo assunto tem a mesma cor nos dois gráficos. Passar o mouse num assunto
+ * e assuntos dos fechados no período escolhido (padrão: 30 dias). Cada uma
+ * mostra os seus 20 assuntos mais comuns e junta o resto em "Outros". Os de em
+ * aberto saem da fila inteira (`base`, só o filtro de técnicos), para a cor não
+ * trocar ao olhar um dia só. Assunto que está nas duas tem a mesma cor. Passar o mouse num assunto
  * destaca ele nos dois.
  */
 export function GraficoAssuntos({
@@ -99,27 +141,25 @@ export function GraficoAssuntos({
 }) {
   const [destaque, setDestaque] = useState<string | null>(null);
 
-  const nomeados = useMemo(() => {
-    const m = new Map<string, number>();
-    base.forEach((c) => m.set(nomeDe(c.assunto), (m.get(nomeDe(c.assunto)) || 0) + 1));
-    fechados30.forEach((f) => m.set(nomeDe(f.assunto), (m.get(nomeDe(f.assunto)) || 0) + f.total));
-    return Array.from(m.entries())
-      .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
-      .slice(0, MAX_FATIAS)
-      .map(([a]) => a);
+  const cores = useMemo(() => {
+    const abertos = new Map<string, number>();
+    base.forEach((c) => somar(abertos, c.assunto, 1));
+    const fechados = new Map<string, number>();
+    fechados30.forEach((f) => somar(fechados, f.assunto, f.total));
+    return distribuirCores(maisComuns(abertos), maisComuns(fechados));
   }, [base, fechados30]);
 
   const abertas = useMemo(() => {
     const m = new Map<string, number>();
-    lista.forEach((c) => m.set(nomeDe(c.assunto), (m.get(nomeDe(c.assunto)) || 0) + 1));
-    return montarFatias(m, nomeados);
-  }, [lista, nomeados]);
+    lista.forEach((c) => somar(m, c.assunto, 1));
+    return montarFatias(m, cores.abertos);
+  }, [lista, cores]);
 
   const fechadas = useMemo(() => {
     const m = new Map<string, number>();
-    fechados30.forEach((f) => m.set(nomeDe(f.assunto), (m.get(nomeDe(f.assunto)) || 0) + f.total));
-    return montarFatias(m, nomeados);
-  }, [fechados30, nomeados]);
+    fechados30.forEach((f) => somar(m, f.assunto, f.total));
+    return montarFatias(m, cores.fechados);
+  }, [fechados30, cores]);
 
   // Com período escolhido fica na tela mesmo vazio, senão o filtro sumiria junto.
   if (!abertas.length && !fechadas.length && periodo.padrao) return null;
@@ -240,6 +280,8 @@ function Pizza({
     angulo += (f.total / total) * Math.PI * 2;
     return { ...f, a0, a1: angulo };
   });
+  // Muitos assuntos: legenda mais apertada, para o cartão não ficar comprido demais.
+  const muitos = desenho.length > 8;
   const atual = desenho.find((f) => f.nome === destaque);
   // Só apaga as outras fatias se o assunto destacado existe neste gráfico.
   const apagar = (nome: string) => !!atual && atual.nome !== nome;
@@ -255,8 +297,8 @@ function Pizza({
       {!total ? (
         <p className="text-[13px] text-gray-500 py-6 text-center">{vazio}</p>
       ) : (
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">
-        <div className="relative w-[200px] h-[200px] shrink-0 self-center">
+      <div className={`flex flex-col sm:flex-row gap-4 sm:gap-6 ${muitos ? "sm:items-start" : "sm:items-center"}`}>
+        <div className={`relative w-[200px] h-[200px] shrink-0 self-center ${muitos ? "sm:self-start" : ""}`}>
           <svg
             viewBox="0 0 200 200"
             className="w-full h-full"
@@ -315,7 +357,7 @@ function Pizza({
               onMouseLeave={() => setDestaque(null)}
               className={`transition-opacity ${apagar(f.nome) ? "opacity-50" : ""}`}
             >
-              <div className="flex items-center gap-2 py-1.5">
+              <div className={`flex items-center gap-2 ${muitos ? "py-0.5" : "py-1.5"}`}>
                 <span aria-hidden className={`w-3 h-3 rounded-sm shrink-0 ${f.cor.marca}`} />
                 {f.itens ? (
                   <button

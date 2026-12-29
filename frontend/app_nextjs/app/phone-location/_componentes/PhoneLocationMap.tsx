@@ -33,6 +33,11 @@ export interface PhoneDevice {
 }
 
 const REFRESH_INTERVAL_MS = 10_000;
+/** Zoom com que a página abre: a cidade e as vizinhas. */
+const ZOOM_INICIAL = 12;
+
+/** Valor do meio: um celular longe dos outros não puxa o centro do mapa. */
+const mediana = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
 
 function minutesSince(iso: string | null): string {
   if (!iso) return "sem dados";
@@ -47,6 +52,16 @@ function minutesSince(iso: string | null): string {
   if (hours < 24) return `há ${hours}h ${mins}min`;
   const days = Math.floor(hours / 24);
   return `há ${days} dia${days > 1 ? "s" : ""}`;
+}
+
+/** Igual, em poucas letras, para a lista. */
+function tempoCurto(iso: string | null): string {
+  if (!iso) return "sem dados";
+  const min = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
+  if (min === 0) return "agora";
+  if (min < 60) return `${min} min`;
+  const horas = Math.floor(min / 60);
+  return horas < 24 ? `${horas} h` : `${Math.floor(horas / 24)} d`;
 }
 
 function getInitials(name: string): string {
@@ -82,7 +97,7 @@ function buildMarkerIcon(name: string, online: boolean): L.DivIcon {
   const html = `
     <div class="pl-marker">
       ${pulse}
-      <div class="pl-avatar" style="background:${bg}; box-shadow: 0 0 0 3px ${ring}, 0 2px 6px rgba(0,0,0,0.25);">
+      <div class="pl-avatar" style="background:${bg}; box-shadow: 0 0 0 2px ${ring}, 0 2px 6px rgba(0,0,0,0.25);">
         <span>${escaparHtml(initials)}</span>
       </div>
       <div class="pl-name">${escaparHtml(name)}</div>
@@ -91,10 +106,60 @@ function buildMarkerIcon(name: string, online: boolean): L.DivIcon {
   return L.divIcon({
     html,
     className: "pl-marker-wrapper",
-    iconSize: [48, 60],
-    iconAnchor: [24, 52],
-    popupAnchor: [0, -48],
+    // O centro da bolinha fica em cima da posição.
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    popupAnchor: [0, -34],
   });
+}
+
+/** Espaço de um marcador na tela (px): do alto do nome até a base da bolinha. */
+const ALTURA_MARCADOR = 58;
+/** Largura do nome na etiqueta (letra de 11px) ou da bolinha, a maior. */
+const larguraMarcador = (nome: string) => Math.max(34, nome.length * 7 + 20);
+
+/**
+ * Afasta os marcadores que se sobrepõem, em pixels, só o necessário. Quem está
+ * no mesmo ponto vai cada um para um lado, sempre na mesma ordem, para as
+ * bolinhas não trocarem de lugar a cada atualização.
+ */
+function separar(itens: { x: number; y: number; largura: number }[]) {
+  // Quem está no mesmo ponto começa numa espiral, para o grupo se abrir em
+  // volta dele e não numa fila só.
+  const p = itens.map((item, i) => {
+    const k = itens.slice(0, i).filter((o) => Math.hypot(o.x - item.x, o.y - item.y) < 4).length;
+    if (!k) return { ...item };
+    const raio = 8 * Math.sqrt(k);
+    const angulo = (k - 1) * 2.4; // ângulo áureo: não repete direção
+    return { ...item, x: item.x + raio * Math.cos(angulo), y: item.y + raio * Math.sin(angulo) };
+  });
+  for (let volta = 0; volta < 200; volta++) {
+    let mexeu = false;
+    for (let i = 0; i < p.length; i++) {
+      for (let j = i + 1; j < p.length; j++) {
+        const dx = p[j].x - p[i].x;
+        const dy = p[j].y - p[i].y;
+        const largura = (p[i].largura + p[j].largura) / 2;
+        const faltaX = largura - Math.abs(dx);
+        const faltaY = ALTURA_MARCADOR - Math.abs(dy);
+        if (faltaX <= 0.5 || faltaY <= 0.5) continue;
+        mexeu = true;
+        // Na direção em que já estão mais afastados (no mesmo ponto, lado a
+        // lado), metade para cada um.
+        if (faltaX / largura <= faltaY / ALTURA_MARCADOR) {
+          const d = ((dx < 0 ? -1 : 1) * faltaX) / 2;
+          p[i].x -= d;
+          p[j].x += d;
+        } else {
+          const d = ((dy < 0 ? -1 : 1) * faltaY) / 2;
+          p[i].y -= d;
+          p[j].y += d;
+        }
+      }
+    }
+    if (!mexeu) break;
+  }
+  return p;
 }
 
 const HIDDEN_STORAGE_KEY = "phone-location:hidden-devices";
@@ -137,7 +202,10 @@ export default function PhoneLocationMap({
   const mapRef = useRef<L.Map | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
-  const hasFitBoundsRef = useRef(false);
+  // Celulares no mapa e as linhas que ligam os afastados à posição real.
+  const noMapaRef = useRef<PhoneDevice[]>([]);
+  const linhasRef = useRef<L.LayerGroup | null>(null);
+  const centralizadoRef = useRef(false);
   const [, setTick] = useState(0);
   const podeRemover = user.permission >= 5;
   const [removendo, setRemovendo] = useState<number | null>(null);
@@ -207,6 +275,35 @@ export default function PhoneLocationMap({
     }
   };
 
+  // Põe cada marcador no lugar, afastando os que se sobrepõem no zoom atual.
+  const posicionar = useCallback(() => {
+    const map = mapRef.current;
+    const linhas = linhasRef.current;
+    if (!map || !linhas) return;
+    linhas.clearLayers();
+    const zoom = map.getZoom();
+    const reais = noMapaRef.current.map((d) => L.latLng(d.latitude!, d.longitude!));
+    const pontos = reais.map((p) => map.project(p, zoom));
+    const lugares = separar(
+      pontos.map((p, i) => ({
+        x: p.x,
+        y: p.y,
+        largura: larguraMarcador(noMapaRef.current[i].person_name),
+      })),
+    );
+    noMapaRef.current.forEach((d, i) => {
+      const afastado = Math.hypot(lugares[i].x - pontos[i].x, lugares[i].y - pontos[i].y) > 2;
+      const lugar = afastado ? map.unproject(L.point(lugares[i].x, lugares[i].y), zoom) : reais[i];
+      markersRef.current.get(d.device_id)?.setLatLng(lugar);
+      if (!afastado) return;
+      const cor = colorFromString(d.person_name);
+      L.polyline([reais[i], lugar], { color: cor, weight: 2, interactive: false }).addTo(linhas);
+      L.circleMarker(reais[i], {
+        radius: 4, color: "#fff", weight: 1.5, fillColor: cor, fillOpacity: 1, interactive: false,
+      }).addTo(linhas);
+    });
+  }, []);
+
   // init map
   useEffect(() => {
     if (mapContainerRef.current && !mapRef.current) {
@@ -221,6 +318,8 @@ export default function PhoneLocationMap({
       }).addTo(map);
 
       mapRef.current = map;
+      linhasRef.current = L.layerGroup().addTo(map);
+      map.on("zoomend", posicionar);
     }
     return () => {
       if (mapRef.current) {
@@ -228,7 +327,7 @@ export default function PhoneLocationMap({
         mapRef.current = null;
       }
     };
-  }, []);
+  }, [posicionar]);
 
   // auto-refresh (a 1ª lista já veio do servidor)
   useEffect(() => {
@@ -247,7 +346,7 @@ export default function PhoneLocationMap({
     const map = mapRef.current;
     if (!map) return;
 
-    const bounds = L.latLngBounds([]);
+    const posicoes: [number, number][] = [];
     const seen = new Set<string>();
 
     devices.forEach((d) => {
@@ -293,7 +392,6 @@ export default function PhoneLocationMap({
 
       const existing = markersRef.current.get(d.device_id);
       if (existing) {
-        existing.setLatLng([d.latitude, d.longitude]);
         existing.setIcon(buildMarkerIcon(d.person_name, online));
         existing.setPopupContent(popupHtml);
       } else {
@@ -305,7 +403,7 @@ export default function PhoneLocationMap({
         markersRef.current.set(d.device_id, marker);
       }
 
-      bounds.extend([d.latitude, d.longitude]);
+      posicoes.push([d.latitude, d.longitude]);
     });
 
     // remove dispositivos que sumiram da resposta
@@ -317,11 +415,20 @@ export default function PhoneLocationMap({
     });
 
     // centraliza apenas na primeira carga com dados
-    if (!hasFitBoundsRef.current && bounds.isValid()) {
-      map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15 });
-      hasFitBoundsRef.current = true;
+    if (!centralizadoRef.current && posicoes.length) {
+      map.setView(
+        [mediana(posicoes.map((p) => p[0])), mediana(posicoes.map((p) => p[1]))],
+        ZOOM_INICIAL,
+      );
+      centralizadoRef.current = true;
     }
-  }, [devices, hidden]);
+
+    // Ordem fixa: a da lista muda a cada posição que chega.
+    noMapaRef.current = devices
+      .filter((d) => seen.has(d.device_id))
+      .sort((a, b) => a.id - b.id);
+    posicionar();
+  }, [devices, hidden, posicionar]);
 
   return (
     <>
@@ -337,8 +444,8 @@ export default function PhoneLocationMap({
         }
         .pl-marker {
           position: relative;
-          width: 48px;
-          height: 60px;
+          width: 28px;
+          height: 28px;
           display: flex;
           flex-direction: column;
           align-items: center;
@@ -346,8 +453,9 @@ export default function PhoneLocationMap({
         }
         .pl-avatar {
           position: relative;
-          width: 40px;
-          height: 40px;
+          width: 28px;
+          height: 28px;
+          flex-shrink: 0;
           border-radius: 50%;
           display: flex;
           align-items: center;
@@ -364,7 +472,7 @@ export default function PhoneLocationMap({
         }
         .pl-name {
           position: absolute;
-          top: -22px;
+          top: -26px;
           background: rgba(17,24,39,0.92);
           color: #fff;
           font-size: 11px;
@@ -388,9 +496,9 @@ export default function PhoneLocationMap({
         }
         .pl-pulse {
           position: absolute;
-          top: 6px;
-          width: 40px;
-          height: 40px;
+          top: 0;
+          width: 28px;
+          height: 28px;
           border-radius: 50%;
           opacity: 0.6;
           animation: pl-pulse 2s ease-out infinite;
@@ -479,106 +587,86 @@ export default function PhoneLocationMap({
         />
       </div>
 
-      {/* Painel lateral */}
-      <div className="absolute top-20 right-4 z-[1000] bg-white rounded-lg shadow-lg w-80 max-h-[85vh] overflow-y-auto">
-        <div className="p-4 border-b">
-          <h1 className="text-lg font-bold">Rastreamento de Celulares</h1>
-          <p className="text-xs text-gray-500">
-            Atualiza automaticamente a cada {Math.round(REFRESH_INTERVAL_MS / 1000)}s
+      {/* Painel lateral: uma linha por celular (as coordenadas ficam no balão do mapa) */}
+      <div className="absolute top-20 right-4 z-[1000] bg-white rounded-lg shadow-lg w-52 max-h-[85vh] overflow-y-auto text-xs">
+        <div className="px-2.5 py-2 border-b">
+          <h1 className="text-[13px] font-bold">Rastreamento de Celulares</h1>
+          <p className="text-[10.5px] text-gray-500">
+            {loading
+              ? "Atualizando..."
+              : `Atualiza a cada ${Math.round(REFRESH_INTERVAL_MS / 1000)}s`}
           </p>
-          {loading && (
-            <p className="text-xs text-blue-500 mt-1">Atualizando...</p>
-          )}
-          {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+          {error && <p className="text-[11px] text-red-500">{error}</p>}
         </div>
 
-        <div className="p-4">
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="text-sm font-semibold">
-              Funcionários ({devices.filter((d) => !hidden.has(d.device_id)).length}/{devices.length})
-            </h2>
-            {hidden.size > 0 && (
-              <button
-                onClick={showAll}
-                className="text-[11px] text-blue-600 hover:underline"
-              >
-                Mostrar todos
-              </button>
-            )}
-          </div>
-          {devices.length === 0 && (
-            <p className="text-xs text-gray-500">
-              Nenhum funcionário registrado ainda. O registro é feito
-              automaticamente quando o aplicativo envia a primeira posição.
-            </p>
+        <div className="flex items-center justify-between px-2.5 pt-1.5 pb-1">
+          <h2 className="text-[11px] font-semibold">
+            Funcionários ({devices.filter((d) => !hidden.has(d.device_id)).length}/{devices.length})
+          </h2>
+          {hidden.size > 0 && (
+            <button onClick={showAll} className="text-[10.5px] text-blue-600 hover:underline">
+              Mostrar todos
+            </button>
           )}
-          <ul className="space-y-2">
-            {devices.map((d) => {
-              const isHidden = hidden.has(d.device_id);
-              const online = isOnline(d.last_position_at);
-              return (
-                <li
-                  key={d.id}
-                  className={`p-2 border rounded text-sm transition-opacity ${
-                    isHidden
-                      ? "border-gray-200 bg-gray-50 opacity-60"
-                      : "border-gray-200"
+        </div>
+        {devices.length === 0 && (
+          <p className="px-2.5 pb-2 text-[11px] text-gray-500">
+            Nenhum funcionário registrado ainda. O registro é feito
+            automaticamente quando o aplicativo envia a primeira posição.
+          </p>
+        )}
+        <ul className="divide-y divide-gray-100 pb-1">
+          {devices.map((d) => {
+            const isHidden = hidden.has(d.device_id);
+            const online = isOnline(d.last_position_at);
+            const semPosicao = d.latitude == null || d.longitude == null;
+            return (
+              <li
+                key={d.id}
+                className={`flex items-center gap-1.5 pl-2.5 pr-1.5 h-6 ${isHidden ? "bg-gray-50 opacity-60" : ""}`}
+              >
+                <span
+                  title={online ? "Online" : "Offline"}
+                  className={`w-2 h-2 rounded-full shrink-0 ${online ? "bg-green-500" : "bg-gray-400"}`}
+                />
+                <span className="sr-only">{online ? "Online" : "Offline"}</span>
+                <strong
+                  title={d.person_name}
+                  className={`flex-1 min-w-0 truncate font-semibold ${isHidden ? "line-through" : ""}`}
+                >
+                  {d.person_name}
+                </strong>
+                <span
+                  title={`${minutesSince(d.last_position_at)}${semPosicao ? ", sem localização" : ""}`}
+                  className="shrink-0 text-[10.5px] text-gray-500"
+                >
+                  {tempoCurto(d.last_position_at)}
+                </span>
+                <button
+                  onClick={() => toggleHidden(d.device_id)}
+                  title={isHidden ? "Mostrar no mapa" : "Ocultar do mapa"}
+                  className={`shrink-0 text-[13px] leading-none p-0.5 rounded hover:bg-gray-100 ${
+                    isHidden ? "text-gray-400" : "text-gray-700"
                   }`}
                 >
-                  <div className="flex justify-between items-start gap-2">
-                    <strong className={isHidden ? "line-through" : ""}>
-                      {d.person_name}
-                    </strong>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded ${
-                          online
-                            ? "bg-green-100 text-green-700"
-                            : "bg-gray-200 text-gray-600"
-                        }`}
-                      >
-                        {online ? "online" : "offline"}
-                      </span>
-                      <button
-                        onClick={() => toggleHidden(d.device_id)}
-                        title={isHidden ? "Mostrar no mapa" : "Ocultar do mapa"}
-                        className={`text-base leading-none px-1.5 py-0.5 rounded hover:bg-gray-100 ${
-                          isHidden ? "text-gray-400" : "text-gray-700"
-                        }`}
-                      >
-                        {isHidden ? "\u{1F648}" : "\u{1F441}"}
-                      </button>
-                      {podeRemover && (
-                        <button
-                          type="button"
-                          onClick={() => remover(d)}
-                          disabled={removendo !== null}
-                          title="Remover do rastreamento"
-                          aria-label={`Remover o celular de ${d.person_name}`}
-                          className="text-xs leading-none p-1.5 rounded text-red-600 hover:bg-red-50 disabled:opacity-50"
-                        >
-                          <FaTrash aria-hidden />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-xs text-gray-600">
-                    {minutesSince(d.last_position_at)}
-                  </div>
-                  {d.latitude != null && d.longitude != null ? (
-                    <div className="text-[11px] text-gray-500">
-                      {d.latitude.toFixed(4)}, {d.longitude.toFixed(4)}
-                    </div>
-                  ) : (
-                    <div className="text-[11px] text-gray-400">
-                      sem localização
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+                  {isHidden ? "\u{1F648}" : "\u{1F441}"}
+                </button>
+                {podeRemover && (
+                  <button
+                    type="button"
+                    onClick={() => remover(d)}
+                    disabled={removendo !== null}
+                    title="Remover do rastreamento"
+                    aria-label={`Remover o celular de ${d.person_name}`}
+                    className="shrink-0 text-[10px] leading-none p-1 rounded text-red-600 hover:bg-red-50 disabled:opacity-50"
+                  >
+                    <FaTrash aria-hidden />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </>
   );
