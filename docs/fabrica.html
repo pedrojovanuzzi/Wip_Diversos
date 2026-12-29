@@ -665,7 +665,7 @@ const MISSIONS = [
     S("c_phone", "Confere o aparelho", "updatePosition valida o device_token e atualiza a posição.", "controller/PhoneLocation.ts", 104),
     S("dbMain", "Posição salva", "Fica na tabela PhoneLocation.", "entities/PhoneLocation.ts", 0),
     S("c_phone", "Painel pede a lista", "A tela /phone-location (nível 2) chama GET /api/phone-location, que exige AuthGuard.", "routes/PhoneLocation.routes.ts", 14),
-    S("n_phone_location", "Técnicos no mapa", "O painel mostra onde cada técnico está.", "frontend/app_nextjs/app/phone-location/PhoneLocationClient.tsx", 0, { end: "200" }),
+    S("n_phone_location", "Técnicos no mapa", "O painel mostra onde cada técnico está. Quem passa de 12 horas sem mandar posição some da tela até o app mandar outra.", "frontend/app_nextjs/app/phone-location/PhoneLocationClient.tsx", 0, { end: "200" }),
   ]},
   { id: "avisotec", title: "Aviso para o técnico", http: "PUT /api/chamados/fila/:id", item: "AVISO", color: "#5fb0e0", steps: [
     S("n_chamados", "Atendente escolhe o técnico", "Na fila de chamados, o select Técnico chama a API com o técnico novo.", "frontend/app_nextjs/app/chamados/fila/FilaChamadosClient.tsx", 158),

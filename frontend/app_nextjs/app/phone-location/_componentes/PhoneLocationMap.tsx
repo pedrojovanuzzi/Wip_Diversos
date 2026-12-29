@@ -87,6 +87,17 @@ function isOnline(iso: string | null): boolean {
   return Date.now() - new Date(iso).getTime() < ONLINE_THRESHOLD_MS;
 }
 
+const OCULTAR_APOS_MS = 12 * 60 * 60_000;
+
+/**
+ * Tira da tela quem está há mais de 12 horas sem mandar posição; volta sozinho
+ * na próxima que chegar. Quem nunca mandou conta desde o cadastro.
+ */
+const soRecentes = (lista: PhoneDevice[]) =>
+  lista.filter(
+    (d) => Date.now() - new Date(d.last_position_at ?? d.created_at).getTime() < OCULTAR_APOS_MS,
+  );
+
 function buildMarkerIcon(name: string, online: boolean): L.DivIcon {
   const initials = getInitials(name);
   const bg = colorFromString(name);
@@ -194,7 +205,7 @@ export default function PhoneLocationMap({
   user: User;
   iniciais: PhoneDevice[];
 }) {
-  const [devices, setDevices] = useState<PhoneDevice[]>(iniciais);
+  const [devices, setDevices] = useState<PhoneDevice[]>(() => soRecentes(iniciais));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(() => loadHidden());
@@ -242,7 +253,7 @@ export default function PhoneLocationMap({
       const res = await axios.get<PhoneDevice[]>(api, {
         headers: { Authorization: `Bearer ${user.token}` },
       });
-      setDevices(res.data.filter((d) => !removidosRef.current.has(d.id)));
+      setDevices(soRecentes(res.data).filter((d) => !removidosRef.current.has(d.id)));
       setError(null);
     } catch (err) {
       console.error(err);
@@ -603,7 +614,7 @@ export default function PhoneLocationMap({
           <h2 className="text-[11px] font-semibold">
             Funcionários ({devices.filter((d) => !hidden.has(d.device_id)).length}/{devices.length})
           </h2>
-          {hidden.size > 0 && (
+          {devices.some((d) => hidden.has(d.device_id)) && (
             <button onClick={showAll} className="text-[10.5px] text-blue-600 hover:underline">
               Mostrar todos
             </button>
@@ -611,8 +622,8 @@ export default function PhoneLocationMap({
         </div>
         {devices.length === 0 && (
           <p className="px-2.5 pb-2 text-[11px] text-gray-500">
-            Nenhum funcionário registrado ainda. O registro é feito
-            automaticamente quando o aplicativo envia a primeira posição.
+            Nenhum funcionário conectado nas últimas 12 horas. Cada um aparece
+            sozinho quando o aplicativo envia a posição.
           </p>
         )}
         <ul className="divide-y divide-gray-100 pb-1">

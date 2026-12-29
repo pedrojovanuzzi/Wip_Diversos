@@ -109,7 +109,7 @@ export const RESPOSTAS = [
   ["GET", /^\/time-tracking\/overtime\//, []],
   ["GET", "/phone-location", [
     { id: 1, device_id: "cel-1", person_name: "Técnico Teste", latitude: -22.03, longitude: -48.91, accuracy: 10,
-      battery: 80, active: true, last_position_at: "2026-10-30T12:00:00.000Z",
+      battery: 80, active: true, last_position_at: new Date().toISOString(), // a tela esconde quem passa de 12 h
       created_at: "2026-10-01T12:00:00.000Z", updated_at: "2026-10-30T12:00:00.000Z" },
     { id: 2, device_id: "cel-2", person_name: "Outro Técnico", latitude: null, longitude: null, accuracy: null,
       battery: null, active: true, last_position_at: null,
