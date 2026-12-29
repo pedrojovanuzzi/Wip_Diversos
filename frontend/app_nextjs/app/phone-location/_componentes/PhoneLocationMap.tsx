@@ -6,6 +6,7 @@ import L from "leaflet";
 import axios from "axios";
 import NavBar from "@/components/NavBar";
 import type { User } from "@/lib/auth";
+import { FaTrash } from "react-icons/fa";
 import { escaparHtml } from "@/lib/escaparHtml";
 
 // Fix Leaflet default icon issue
@@ -138,6 +139,10 @@ export default function PhoneLocationMap({
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
   const hasFitBoundsRef = useRef(false);
   const [, setTick] = useState(0);
+  const podeRemover = user.permission >= 5;
+  const [removendo, setRemovendo] = useState<number | null>(null);
+  // Uma atualização que já estava a caminho não traz de volta o removido.
+  const removidosRef = useRef<Set<number>>(new Set());
 
   const toggleHidden = useCallback((deviceId: string) => {
     setHidden((prev) => {
@@ -169,7 +174,7 @@ export default function PhoneLocationMap({
       const res = await axios.get<PhoneDevice[]>(api, {
         headers: { Authorization: `Bearer ${user.token}` },
       });
-      setDevices(res.data);
+      setDevices(res.data.filter((d) => !removidosRef.current.has(d.id)));
       setError(null);
     } catch (err) {
       console.error(err);
@@ -178,6 +183,29 @@ export default function PhoneLocationMap({
       setLoading(false);
     }
   }, [api, user?.token]);
+
+  const remover = async (d: PhoneDevice) => {
+    if (
+      !window.confirm(
+        `Remover o celular de ${d.person_name} do rastreamento? Ele some do mapa para todos e as novas posições dele deixam de ser gravadas.`,
+      )
+    )
+      return;
+    setRemovendo(d.id);
+    try {
+      await axios.delete(`${api}/${d.id}`, {
+        headers: { Authorization: `Bearer ${user.token}` },
+      });
+      removidosRef.current.add(d.id);
+      setDevices((prev) => prev.filter((x) => x.id !== d.id));
+      setError(null);
+    } catch (err) {
+      console.error(err);
+      setError(`Não foi possível remover o celular de ${d.person_name}.`);
+    } finally {
+      setRemovendo(null);
+    }
+  };
 
   // init map
   useEffect(() => {
@@ -467,7 +495,7 @@ export default function PhoneLocationMap({
         <div className="p-4">
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-sm font-semibold">
-              Funcionários ({devices.length - hidden.size}/{devices.length})
+              Funcionários ({devices.filter((d) => !hidden.has(d.device_id)).length}/{devices.length})
             </h2>
             {hidden.size > 0 && (
               <button
@@ -520,6 +548,18 @@ export default function PhoneLocationMap({
                       >
                         {isHidden ? "\u{1F648}" : "\u{1F441}"}
                       </button>
+                      {podeRemover && (
+                        <button
+                          type="button"
+                          onClick={() => remover(d)}
+                          disabled={removendo !== null}
+                          title="Remover do rastreamento"
+                          aria-label={`Remover o celular de ${d.person_name}`}
+                          className="text-xs leading-none p-1.5 rounded text-red-600 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          <FaTrash aria-hidden />
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div className="text-xs text-gray-600">

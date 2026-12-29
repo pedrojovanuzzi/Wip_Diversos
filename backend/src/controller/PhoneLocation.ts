@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import crypto from "crypto";
 import AppDataSource from "../database/DataSource";
 import { PhoneLocation } from "../entities/PhoneLocation";
+import { descreverAcao } from "../utils/auditoria";
 
 class PhoneLocationController {
   private repo = AppDataSource.getRepository(PhoneLocation);
@@ -81,10 +82,17 @@ class PhoneLocationController {
     }
   };
 
+  // Desativa em vez de apagar: o app continua mandando a posição e, sem a linha,
+  // updatePosition cadastraria o mesmo celular de novo.
   delete = async (req: Request, res: Response) => {
     try {
-      const { id } = req.params;
-      await this.repo.delete(id);
+      const device = await this.repo.findOneBy({ id: Number(req.params.id) });
+      if (!device) {
+        res.status(404).json({ error: "Dispositivo não encontrado" });
+        return;
+      }
+      await this.repo.update(device.id, { active: false });
+      descreverAcao(req, `Removeu o celular de ${device.person_name} do rastreamento`);
       res.status(204).send();
     } catch (error) {
       console.error(error);
@@ -119,6 +127,12 @@ class PhoneLocationController {
       let device = await this.repo.findOne({
         where: { device_id: String(device_id) },
       });
+
+      // Removido do rastreamento: responde ok (o app não fica reenviando) e não grava.
+      if (device && !device.active) {
+        res.json({ ok: true, last_position_at: device.last_position_at });
+        return;
+      }
 
       if (!device) {
         device = this.repo.create({

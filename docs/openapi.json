@@ -8869,7 +8869,7 @@
         ],
         "summary": "PhoneLocationController.list",
         "operationId": "get_api_phone_location",
-        "description": "Endpoints administrativos (dashboard)\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/PhoneLocation.routes.ts:13` → `PhoneLocationController.list`",
+        "description": "Endpoints administrativos (dashboard)\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/PhoneLocation.routes.ts:14` → `PhoneLocationController.list`",
         "security": [
           {
             "bearerAuth": []
@@ -8892,7 +8892,7 @@
         ],
         "summary": "PhoneLocationController.register",
         "operationId": "post_api_phone_location",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/PhoneLocation.routes.ts:14` → `PhoneLocationController.register`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/PhoneLocation.routes.ts:15` → `PhoneLocationController.register`",
         "security": [
           {
             "bearerAuth": []
@@ -8928,20 +8928,23 @@
         ],
         "summary": "PhoneLocationController.update",
         "operationId": "put_api_phone_location_id",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/PhoneLocation.routes.ts:17` → `PhoneLocationController.update`",
+        "description": "Muda o nome ou ativa/desativa um celular. Nível 5, porque desativar é o mesmo\nque remover; `active: true` traz de volta um celular removido.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/PhoneLocation.routes.ts:20` → `PhoneLocationController.update`",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "x-portaria": "login, qualquer nível",
-        "x-nivel-minimo": 1,
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
         "responses": {
           "200": {
             "description": "OK"
           },
           "401": {
             "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
           }
         },
         "parameters": [
@@ -8972,20 +8975,23 @@
         ],
         "summary": "PhoneLocationController.delete",
         "operationId": "delete_api_phone_location_id",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/PhoneLocation.routes.ts:20` → `PhoneLocationController.delete`",
+        "description": "Remove um celular do rastreamento (nível 5): ele some do painel e as posições\nque o aparelho ainda mandar são ignoradas.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/PhoneLocation.routes.ts:23` → `PhoneLocationController.delete`",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "x-portaria": "login, qualquer nível",
-        "x-nivel-minimo": 1,
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
         "responses": {
           "200": {
             "description": "OK"
           },
           "401": {
             "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
           }
         },
         "parameters": [
@@ -9007,7 +9013,7 @@
         ],
         "summary": "PhoneLocationController.updatePosition",
         "operationId": "post_api_phone_location_position",
-        "description": "Endpoint público (autenticado por device_token no corpo) usado pelo celular\n\n**Portaria:** pública.\n\n**Código:** `routes/PhoneLocation.routes.ts:8` → `PhoneLocationController.updatePosition`",
+        "description": "Endpoint público (autenticado por device_token no corpo) usado pelo celular\n\n**Portaria:** pública.\n\n**Código:** `routes/PhoneLocation.routes.ts:9` → `PhoneLocationController.updatePosition`",
         "security": [],
         "x-portaria": "pública",
         "x-nivel-minimo": 0,

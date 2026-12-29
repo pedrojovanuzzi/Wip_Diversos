@@ -107,7 +107,15 @@ export const RESPOSTAS = [
   ["GET", /^\/time-tracking\/records\/date\/\d+$/, []],
   ["GET", /^\/time-tracking\/records\/\d+$/, []],
   ["GET", /^\/time-tracking\/overtime\//, []],
-  ["GET", "/phone-location", []],
+  ["GET", "/phone-location", [
+    { id: 1, device_id: "cel-1", person_name: "Técnico Teste", latitude: -22.03, longitude: -48.91, accuracy: 10,
+      battery: 80, active: true, last_position_at: "2026-10-30T12:00:00.000Z",
+      created_at: "2026-10-01T12:00:00.000Z", updated_at: "2026-10-30T12:00:00.000Z" },
+    { id: 2, device_id: "cel-2", person_name: "Outro Técnico", latitude: null, longitude: null, accuracy: null,
+      battery: null, active: true, last_position_at: null,
+      created_at: "2026-10-01T12:00:00.000Z", updated_at: "2026-10-01T12:00:00.000Z" },
+  ]],
+  ["DELETE", /^\/phone-location\/\d+$/, {}],
   ["GET", "/notificacao-app/logins", {
     tecnicos: [{ id: 3, nome: "Técnico Teste" }, { id: 4, nome: "Outro Técnico" }],
     logins: [
