@@ -642,7 +642,7 @@ export default function FilaChamadosClient({
                     <tr
                       key={c.id}
                       className={`border-b border-gray-100 last:border-b-0 align-top ${
-                        concluido ? "bg-green-100" : atendendo ? "bg-blue-100" : critico ? "bg-red-200 dark:bg-red-900/60" : atraso ? "bg-red-50" : "hover:bg-gray-50"
+                        c.visualizar_em ? "tema-claro bg-yellow-300 dark:!bg-yellow-300 text-gray-800" : concluido ? "bg-green-100" : atendendo ? "bg-blue-100" : critico ? "bg-red-200 dark:bg-red-900/60" : atraso ? "bg-red-50" : "hover:bg-gray-50"
                       }`}
                     >
                       <td className={`px-2 py-1 font-bold text-gray-800 whitespace-nowrap ${critico ? `pl-3.5 ${BARRA_CRITICO}` : ""}`}>
@@ -803,7 +803,7 @@ export default function FilaChamadosClient({
                             </button>
                           </>
                         )}
-                        <span className="block text-[10.5px] text-gray-400 font-mono">nº {c.chamado}</span>
+                        <span className={`block text-[10.5px] font-mono ${c.visualizar_em ? "text-gray-700" : "text-gray-400"}`}>nº {c.chamado}</span>
                       </td>
                       <td className="px-2 py-1">
                         <CampoTecnicos
