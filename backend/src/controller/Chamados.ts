@@ -27,7 +27,7 @@ import notificacaoApp from "../services/NotificacaoAppService";
 import { enderecosDoCliente } from "../services/notificacaoAppDetalhes";
 import Whatsapp from "./Whatsapp";
 import { modeloDoAssunto, montarTexto, numeroWhatsapp } from "../services/whatsappModelos";
-import { enviarComRegistro, erroDaMeta, ultimosAvisos } from "../services/chamadoAvisos";
+import { CHAMADOS_DESDE, enviarComRegistro, erroDaMeta, ultimosAvisos } from "../services/chamadoAvisos";
 import { limparVariavel } from "../services/monitorRedeAvisos";
 
 type CategoryTotals = {
@@ -129,7 +129,7 @@ const cancellationRate = (t: CategoryTotals): number | null =>
     : Number(((t.cancelamento / t.instalacao) * 100).toFixed(2));
 
 /** A fila de chamados considera só os abertos a partir desta data. */
-const FILA_DESDE = "2026-01-01";
+const FILA_DESDE = CHAMADOS_DESDE;
 
 /** A fila só mostra chamados de clientes com cadastro ativo no MK-Auth. */
 const CLIENTE_ATIVO = `EXISTS (SELECT 1 FROM sis_cliente ca

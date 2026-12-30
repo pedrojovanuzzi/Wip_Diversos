@@ -3,16 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const local = vi.hoisted(() => vi.fn());
 const mk = vi.hoisted(() => vi.fn());
 const enviarTemplate = vi.hoisted(() => vi.fn());
+const buscaClientes = vi.hoisted(() => vi.fn());
 vi.mock("../../database/DataSource", () => ({ default: { query: local } }));
 vi.mock("../../database/MkauthSource", () => ({
   default: {
     query: mk,
     manager: { query: mk },
     getRepository: () => ({
-      find: async () => [
+      find: async (opcoes: any) => (buscaClientes(opcoes), [
         { id: 1, login: "com.chamado", nome: "Maria", celular: "14999998888" },
         { id: 2, login: "sem.chamado", nome: "João", celular: "14999997777" },
-      ],
+      ]),
     }),
   },
 }));
@@ -171,5 +172,33 @@ describe("aviso pela fila de chamados", () => {
     preparar(chamado);
     enviarTemplate.mockRejectedValue({ response: { data: { error: { message: "template não existe" } } } });
     expect(await avisar()).toBe(502);
+  });
+});
+
+describe("filtro por assunto do chamado", () => {
+  const buscar = async (body: any) => {
+    const res = resposta();
+    await Whatsapp.searchClients({ user: { permission: 5 }, body } as any, res);
+    return res;
+  };
+  it("busca só os logins com chamado do assunto", async () => {
+    mk.mockResolvedValue([{ login: "maria" }]);
+    await buscar({ assunto: "cancelamento pela empresa", status: "s" });
+    expect(mk.mock.calls[0][1]).toEqual(["CANCELAMENTO PELA EMPRESA"]);
+    expect(buscaClientes.mock.calls[0][0].where).toMatchObject({
+      cli_ativado: "s",
+      login: { _value: ["maria"] },
+    });
+  });
+  it("não devolve todo mundo quando ninguém tem o chamado", async () => {
+    mk.mockResolvedValue([]);
+    const res = await buscar({ assunto: "INEXISTENTE" });
+    expect(res.json).toHaveBeenCalledWith([]);
+    expect(buscaClientes).not.toHaveBeenCalled();
+  });
+  it("sem assunto, não consulta os chamados", async () => {
+    await buscar({ nome: "maria" });
+    expect(mk).not.toHaveBeenCalled();
+    expect(buscaClientes).toHaveBeenCalledTimes(1);
   });
 });

@@ -25,9 +25,12 @@ const textoDoModelo = (m: ModeloWhatsapp) =>
 export default function EnviarMensagemClient({
   user,
   modelos,
+  assuntos,
 }: {
   user: User;
   modelos: ModeloWhatsapp[];
+  /** Assuntos com chamado em aberto. */
+  assuntos: string[];
 }) {
   const token = user?.token;
   const { showSuccess, showError } = useNotification();
@@ -43,6 +46,7 @@ export default function EnviarMensagemClient({
   const [searchCaixaHerm, setSearchCaixaHerm] = useState("");
   const [searchSlot, setSearchSlot] = useState("");
   const [searchPon, setSearchPon] = useState("");
+  const [searchAssunto, setSearchAssunto] = useState("");
 
   // Envia para todos os clientes da PON, sem depender da seleção da tabela
   const [enviarPonInteira, setEnviarPonInteira] = useState(false);
@@ -154,6 +158,7 @@ export default function EnviarMensagemClient({
           caixa_herm: searchCaixaHerm,
           slot: searchSlot,
           pon: searchPon,
+          assunto: searchAssunto || undefined,
         },
         {
           headers: { Authorization: `Bearer ${token}` },
@@ -415,6 +420,27 @@ export default function EnviarMensagemClient({
                     }
                     placeholder="Ex: 14"
                   />
+                </div>
+                <div className="lg:col-span-2">
+                  <label
+                    className="block text-sm font-medium text-gray-700"
+                    htmlFor="filtro-assunto"
+                  >
+                    Chamado em aberto
+                  </label>
+                  <select
+                    id="filtro-assunto"
+                    className="w-full border rounded p-2"
+                    value={searchAssunto}
+                    onChange={(e) => setSearchAssunto(e.target.value)}
+                  >
+                    <option value="">Qualquer (com ou sem chamado)</option>
+                    {assuntos.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
               <div className="mt-4 flex justify-end">

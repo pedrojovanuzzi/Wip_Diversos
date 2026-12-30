@@ -2,6 +2,9 @@ import AppDataSource from "../database/DataSource";
 import MkauthSource from "../database/MkauthSource";
 import { agoraMk } from "./mkauthTitulos";
 
+/** Os "abertos" de antes disso no MK-Auth são sobra: não contam na fila nem nos envios. */
+export const CHAMADOS_DESDE = "2026-01-01";
+
 export type SituacaoAviso = "enviando" | "enviado" | "entregue" | "lido" | "falhou";
 
 export interface AvisoChamado {
@@ -47,11 +50,31 @@ export async function chamadosAbertosDe(
   const linhas: ChamadoDoAviso[] = await MkauthSource.query(
     `SELECT id, chamado, login, DATE_FORMAT(abertura, '%d/%m/%Y') AS abertura
        FROM sis_suporte
-      WHERE status = 'aberto' AND login IN (?)${assunto ? " AND UPPER(TRIM(assunto)) = ?" : ""}
+      WHERE status = 'aberto' AND abertura >= '${CHAMADOS_DESDE}' AND login IN (?)${assunto ? " AND UPPER(TRIM(assunto)) = ?" : ""}
       ORDER BY id ASC`,
     assunto ? [logins, assunto] : [logins],
   );
   return new Map(linhas.map((l) => [String(l.login).trim().toLowerCase(), l]));
+}
+
+/** Assuntos que têm chamado em aberto, em ordem alfabética. */
+export async function assuntosEmAberto(): Promise<string[]> {
+  const linhas: { assunto: string }[] = await MkauthSource.query(
+    `SELECT DISTINCT UPPER(TRIM(assunto)) AS assunto FROM sis_suporte
+      WHERE status = 'aberto' AND abertura >= '${CHAMADOS_DESDE}' AND TRIM(assunto) <> ''`,
+  );
+  return linhas.map((l) => String(l.assunto)).sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+/** Logins com chamado em aberto deste assunto. */
+export async function loginsComChamado(assunto: string): Promise<string[]> {
+  const linhas: { login: string }[] = await MkauthSource.query(
+    `SELECT DISTINCT login FROM sis_suporte
+      WHERE status = 'aberto' AND abertura >= '${CHAMADOS_DESDE}'
+        AND UPPER(TRIM(assunto)) = ? AND TRIM(login) <> ''`,
+    [assunto.trim().toUpperCase()],
+  );
+  return linhas.map((l) => String(l.login));
 }
 
 /**

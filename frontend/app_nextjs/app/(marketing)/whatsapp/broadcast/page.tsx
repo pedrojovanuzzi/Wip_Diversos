@@ -15,9 +15,15 @@ export default async function EnviarMensagemPage() {
   if (!user) redirect("/auth/login");
 
   // Sem a lista, a tela continua servindo com o template personalizado.
-  const modelos = await apiFetch<{ modelos?: ModeloWhatsapp[] }>("/whatsapp/modelos")
-    .then((r) => r.modelos ?? [])
-    .catch(() => []);
+  // Sem os assuntos (MK-Auth fora do ar), só o filtro por chamado fica vazio.
+  const [modelos, assuntos] = await Promise.all([
+    apiFetch<{ modelos?: ModeloWhatsapp[] }>("/whatsapp/modelos")
+      .then((r) => r.modelos ?? [])
+      .catch(() => []),
+    apiFetch<{ assuntos?: string[] }>("/whatsapp/assuntos")
+      .then((r) => r.assuntos ?? [])
+      .catch(() => []),
+  ]);
 
-  return <EnviarMensagemClient user={user} modelos={modelos} />;
+  return <EnviarMensagemClient user={user} modelos={modelos} assuntos={assuntos} />;
 }

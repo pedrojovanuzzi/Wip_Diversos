@@ -10,9 +10,11 @@ import { ClientesEntities } from "../entities/ClientesEntities";
 import MkauthSource from "../database/MkauthSource";
 import { MODELOS_WHATSAPP, modeloPorNome, montarTexto } from "../services/whatsappModelos";
 import {
+  assuntosEmAberto,
   chamadosAbertosDe,
   ChamadoDoAviso,
   enviarComRegistro,
+  loginsComChamado,
   ultimosAvisos,
 } from "../services/chamadoAvisos";
 import { usuarioDe } from "../services/mkauthTitulos";
@@ -479,6 +481,16 @@ class WhatsappController {
     res.status(200).json({ modelos: MODELOS_WHATSAPP });
   };
 
+  /** Assuntos com chamado em aberto, para o filtro da tela de disparo. */
+  listarAssuntos = async (_req: Request, res: Response) => {
+    try {
+      res.status(200).json({ assuntos: await assuntosEmAberto() });
+    } catch (error) {
+      console.error("Erro ao buscar os assuntos dos chamados:", error);
+      res.status(500).json({ message: "Erro ao buscar os assuntos dos chamados." });
+    }
+  };
+
   sendBroadcast = async (req: Request, res: Response) => {
     if ((req.user?.permission ?? 0) < 5) {
       res.status(403).json({ message: "Permissão insuficiente" });
@@ -679,7 +691,7 @@ class WhatsappController {
         return;
       }
 
-      const { cpf, nome, cidade, bairro, plano, grupo, status, caixa_herm, slot, pon } =
+      const { cpf, nome, cidade, bairro, plano, grupo, status, caixa_herm, slot, pon, assunto } =
         req.body;
       const ClientRepository = MkauthSource.getRepository(ClientesEntities);
 
@@ -700,6 +712,16 @@ class WhatsappController {
       if (caixa_herm) where.caixa_herm = Like(`%${caixa_herm}%`);
       // Grupo do cadastro no MK-Auth (sis_cliente.grupo)
       if (grupo) where.grupo = Like(`%${grupo}%`);
+
+      // Só quem tem chamado em aberto com este assunto
+      if (typeof assunto === "string" && assunto.trim()) {
+        const logins = await loginsComChamado(assunto);
+        if (!logins.length) {
+          res.status(200).json([]);
+          return;
+        }
+        where.login = In(logins);
+      }
 
       // Status filter (cli_ativado)
       if (status) {

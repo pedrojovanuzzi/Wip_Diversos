@@ -341,6 +341,7 @@ export const RESPOSTAS = [
     typeof corpo?.path === "string" ? { content: "linha 1\nlinha 2" } : { invalido: "AccessFile sem path" }],
 
   // ---------- WhatsApp ----------
+  ["GET", "/whatsapp/assuntos", { assuntos: ["CANCELAMENTO PELA EMPRESA", "SEM CONEXAO"] }],
   ["GET", "/whatsapp/modelos", { modelos: [
     { nome: "cancelamento_pela_empresa", titulo: "Cancelamento pela empresa", assunto: "CANCELAMENTO PELA EMPRESA",
       parametros: ["{nome}", "{chamado}"], corpo: "Olá, {{1}}.\n\nFoi aberto o chamado nº {{2}}." },

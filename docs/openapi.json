@@ -15604,6 +15604,34 @@
         }
       }
     },
+    "/api/whatsapp/assuntos": {
+      "get": {
+        "tags": [
+          "Whatsapp"
+        ],
+        "summary": "Whatsapp.listarAssuntos",
+        "operationId": "get_api_whatsapp_assuntos",
+        "description": "Assuntos que têm chamado em aberto no MK-Auth, para o filtro da tela de disparo.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Whatsapp.Routes.ts:20` → `Whatsapp.listarAssuntos`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        }
+      }
+    },
     "/api/whatsapp/broadcast": {
       "post": {
         "tags": [
@@ -15611,7 +15639,7 @@
         ],
         "summary": "Whatsapp.sendBroadcast",
         "operationId": "post_api_whatsapp_broadcast",
-        "description": "Disparo em massa (nível 5, conferido no controller): texto livre ou template,\npara os clientes escolhidos ou uma PON inteira. Modelo ligado a um assunto de\nchamado só vai para quem tem o chamado em aberto e ainda não foi avisado.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:22` → `Whatsapp.sendBroadcast`",
+        "description": "Disparo em massa (nível 5, conferido no controller): texto livre ou template,\npara os clientes escolhidos ou uma PON inteira. Modelo ligado a um assunto de\nchamado só vai para quem tem o chamado em aberto e ainda não foi avisado.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:24` → `Whatsapp.sendBroadcast`",
         "security": [
           {
             "bearerAuth": []
@@ -15647,7 +15675,7 @@
         ],
         "summary": "Whatsapp.searchClients",
         "operationId": "post_api_whatsapp_clients",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:23` → `Whatsapp.searchClients`",
+        "description": "Busca clientes para o disparo (nível 5, conferido no controller) por cadastro, PON ou\n`assunto`: só quem tem chamado em aberto com ele.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:27` → `Whatsapp.searchClients`",
         "security": [
           {
             "bearerAuth": []
