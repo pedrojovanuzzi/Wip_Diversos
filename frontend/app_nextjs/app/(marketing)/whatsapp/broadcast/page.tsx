@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import EnviarMensagemClient from "./EnviarMensagemClient";
+import { apiFetch } from "@/lib/api";
+import EnviarMensagemClient, { type ModeloWhatsapp } from "./EnviarMensagemClient";
 
 export const metadata = {
   title: "Disparo WhatsApp — Wip Diversos",
@@ -13,5 +14,10 @@ export default async function EnviarMensagemPage() {
   const user = await requireUser(5);
   if (!user) redirect("/auth/login");
 
-  return <EnviarMensagemClient user={user} />;
+  // Sem a lista, a tela continua servindo com o template personalizado.
+  const modelos = await apiFetch<{ modelos?: ModeloWhatsapp[] }>("/whatsapp/modelos")
+    .then((r) => r.modelos ?? [])
+    .catch(() => []);
+
+  return <EnviarMensagemClient user={user} modelos={modelos} />;
 }

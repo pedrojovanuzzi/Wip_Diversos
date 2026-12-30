@@ -160,6 +160,9 @@ export const RESPOSTAS = [
         atendente: "admin", prioridade: "alta", tecnico: 3, tecnico_nome: "Técnico Teste", tecnicos: [{ id: 3, nome: "Técnico Teste" }],
         abertura: "2026-10-29 10:20", visita: "2026-10-30 09:00", urgente_desde: "2026-10-29 10:20",
         concluido_em: "2026-10-30 11:00", concluido_por: "admin" },
+      { id: 5, chamado: "30102616000000", assunto: "CANCELAMENTO PELA EMPRESA", login: "cliente.cancelado", nome: "Cliente Cancelado",
+        atendente: "admin", prioridade: "normal", tecnico: 3, tecnico_nome: "Técnico Teste", tecnicos: [{ id: 3, nome: "Técnico Teste" }],
+        abertura: "2026-10-30 16:00", visita: null, urgente_desde: null, pode_avisar: true, aviso: null },
     ],
     tecnicos: [{ id: 3, nome: "Técnico Teste", abertos: 3 }, { id: 5, nome: "Outro Técnico", abertos: 1 }],
     assuntos: ["SEM CONEXAO", "INSTALACAO"],
@@ -195,6 +198,11 @@ export const RESPOSTAS = [
   }],
   ["GET", /^\/chamados\/fila\/\d+\/mensagens$/, {
     mensagens: [{ id: 1, msg: "Sem internet desde cedo", tipo: "cliente", atendente: "", data: "2026-10-30 14:58" }],
+  }],
+  ["GET", /^\/chamados\/fila\/\d+\/aviso$/, {
+    texto: "Olá, Cliente Cancelado.\n\nInformamos que foi aberto o chamado nº 30102616000000.", numero: "5514999998888",
+    modelo: "cancelamento_pela_empresa",
+    ultimo: { numero: "5514999998888", situacao: "entregue", erro: null, em: "2026-10-30 17:00", por: "admin" },
   }],
   ["GET", "/chamados/fila/clientes", {
     clientes: [{ login: "cliente.teste", nome: "Cliente Teste", ativo: true }],
@@ -333,6 +341,11 @@ export const RESPOSTAS = [
     typeof corpo?.path === "string" ? { content: "linha 1\nlinha 2" } : { invalido: "AccessFile sem path" }],
 
   // ---------- WhatsApp ----------
+  ["GET", "/whatsapp/modelos", { modelos: [
+    { nome: "cancelamento_pela_empresa", titulo: "Cancelamento pela empresa", assunto: "CANCELAMENTO PELA EMPRESA",
+      parametros: ["{nome}", "{chamado}"], corpo: "Olá, {{1}}.\n\nFoi aberto o chamado nº {{2}}." },
+    { nome: "bem_vindo", titulo: "Boas-vindas", parametros: [], corpo: null },
+  ] }],
   ["GET", "/whatsapp/conversations", { conversations: [conversaWhatsapp] }],
   ["GET", "/whatsapp/Lastconversation", [conversaWhatsapp]],
   ["POST", "/whatsapp/conversation", (req, corpo) =>

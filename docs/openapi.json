@@ -1165,7 +1165,7 @@
         ],
         "summary": "Chamados.showMonth",
         "operationId": "get_api_chamados",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:48` → `Chamados.showMonth`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:54` → `Chamados.showMonth`",
         "security": [
           {
             "bearerAuth": []
@@ -1400,7 +1400,7 @@
         ],
         "summary": "Chamados.showAll",
         "operationId": "get_api_chamados_all",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:50` → `Chamados.showAll`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:56` → `Chamados.showAll`",
         "security": [
           {
             "bearerAuth": []
@@ -1425,7 +1425,7 @@
         ],
         "summary": "Chamados.getAgentStats",
         "operationId": "get_api_chamados_analytics_agents",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:64` → `Chamados.getAgentStats`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:70` → `Chamados.getAgentStats`",
         "security": [
           {
             "bearerAuth": []
@@ -1450,7 +1450,7 @@
         ],
         "summary": "Chamados.getClientesAtivadosComparison",
         "operationId": "get_api_chamados_analytics_clientes_ativados",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:65` → `Chamados.getClientesAtivadosComparison`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:71` → `Chamados.getClientesAtivadosComparison`",
         "security": [
           {
             "bearerAuth": []
@@ -1475,7 +1475,7 @@
         ],
         "summary": "Chamados.getClientesAtivadosMensal",
         "operationId": "get_api_chamados_analytics_clientes_mensal",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:80` → `Chamados.getClientesAtivadosMensal`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:86` → `Chamados.getClientesAtivadosMensal`",
         "security": [
           {
             "bearerAuth": []
@@ -1500,7 +1500,7 @@
         ],
         "summary": "Chamados.getInstallationStats",
         "operationId": "get_api_chamados_analytics_instalacoes",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:53` → `Chamados.getInstallationStats`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:59` → `Chamados.getInstallationStats`",
         "security": [
           {
             "bearerAuth": []
@@ -1525,7 +1525,7 @@
         ],
         "summary": "Chamados.getInstallationYearlyComparison",
         "operationId": "get_api_chamados_analytics_instalacoes_anos",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:59` → `Chamados.getInstallationYearlyComparison`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:65` → `Chamados.getInstallationYearlyComparison`",
         "security": [
           {
             "bearerAuth": []
@@ -1550,7 +1550,7 @@
         ],
         "summary": "Chamados.getInstallationAssuntosBreakdown",
         "operationId": "get_api_chamados_analytics_instalacoes_diagnostico",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:70` → `Chamados.getInstallationAssuntosBreakdown`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:76` → `Chamados.getInstallationAssuntosBreakdown`",
         "security": [
           {
             "bearerAuth": []
@@ -1575,7 +1575,7 @@
         ],
         "summary": "Chamados.getInstallationMonthlyHistory",
         "operationId": "get_api_chamados_analytics_instalacoes_historico_mensal",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:75` → `Chamados.getInstallationMonthlyHistory`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:81` → `Chamados.getInstallationMonthlyHistory`",
         "security": [
           {
             "bearerAuth": []
@@ -1600,7 +1600,7 @@
         ],
         "summary": "Chamados.getInstallationMonthlyTrend",
         "operationId": "get_api_chamados_analytics_instalacoes_trend",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:54` → `Chamados.getInstallationMonthlyTrend`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:60` → `Chamados.getInstallationMonthlyTrend`",
         "security": [
           {
             "bearerAuth": []
@@ -1781,6 +1781,91 @@
         }
       }
     },
+    "/api/chamados/fila/{id}/aviso": {
+      "get": {
+        "tags": [
+          "Chamados"
+        ],
+        "summary": "Chamados.previaAvisoFila",
+        "operationId": "get_api_chamados_fila_id_aviso",
+        "description": "Prévia do aviso por WhatsApp ao cliente do chamado: texto pronto, número e o último aviso\nmandado. Só para assunto que tem modelo (ex.: CANCELAMENTO PELA EMPRESA).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:45` → `Chamados.previaAvisoFila`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 2 ou mais",
+        "x-nivel-minimo": 2,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 2)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Chamados"
+        ],
+        "summary": "Chamados.avisarFila",
+        "operationId": "post_api_chamados_fila_id_aviso",
+        "description": "Manda o aviso por WhatsApp (template da Meta) e guarda quem mandou, o texto e a situação da\nentrega. Quem já foi avisado só recebe de novo com { reenviar: true }.\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:48` → `Chamados.avisarFila`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 2 ou mais",
+        "x-nivel-minimo": 2,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 2)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/chamados/fila/{id}/concluido": {
       "put": {
         "tags": [
@@ -1837,7 +1922,7 @@
         ],
         "summary": "Chamados.fecharFila",
         "operationId": "post_api_chamados_fila_id_fechar",
-        "description": "Fecha um chamado em aberto, que já tenha técnico, com o motivo (grava no MK-Auth e registra no log\nde atividades dele).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:45` → `Chamados.fecharFila`",
+        "description": "Fecha um chamado em aberto, que já tenha técnico, com o motivo (grava no MK-Auth e registra no log\nde atividades dele).\n\n**Portaria:** login, nível 2 ou mais.\n\n**Código:** `routes/Chamados.Routes.ts:51` → `Chamados.fecharFila`",
         "security": [
           {
             "bearerAuth": []
@@ -2076,7 +2161,7 @@
         ],
         "summary": "Chamados.returnMonth",
         "operationId": "get_api_chamados_returns_month",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:51` → `Chamados.returnMonth`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:57` → `Chamados.returnMonth`",
         "security": [
           {
             "bearerAuth": []
@@ -2101,7 +2186,7 @@
         ],
         "summary": "Chamados.returnYear",
         "operationId": "get_api_chamados_returns_year",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:52` → `Chamados.returnYear`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:58` → `Chamados.returnYear`",
         "security": [
           {
             "bearerAuth": []
@@ -2126,7 +2211,7 @@
         ],
         "summary": "Chamados.showYear",
         "operationId": "get_api_chamados_year",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:49` → `Chamados.showYear`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Chamados.Routes.ts:55` → `Chamados.showYear`",
         "security": [
           {
             "bearerAuth": []
@@ -15526,7 +15611,7 @@
         ],
         "summary": "Whatsapp.sendBroadcast",
         "operationId": "post_api_whatsapp_broadcast",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:15` → `Whatsapp.sendBroadcast`",
+        "description": "Disparo em massa (nível 5, conferido no controller): texto livre ou template,\npara os clientes escolhidos ou uma PON inteira. Modelo ligado a um assunto de\nchamado só vai para quem tem o chamado em aberto e ainda não foi avisado.\n\n**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:22` → `Whatsapp.sendBroadcast`",
         "security": [
           {
             "bearerAuth": []
@@ -15562,7 +15647,7 @@
         ],
         "summary": "Whatsapp.searchClients",
         "operationId": "post_api_whatsapp_clients",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:16` → `Whatsapp.searchClients`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:23` → `Whatsapp.searchClients`",
         "security": [
           {
             "bearerAuth": []
@@ -15598,7 +15683,7 @@
         ],
         "summary": "Whatsapp.receiveUser",
         "operationId": "post_api_whatsapp_conversation",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:12` → `Whatsapp.receiveUser`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:13` → `Whatsapp.receiveUser`",
         "security": [
           {
             "bearerAuth": []
@@ -15634,7 +15719,7 @@
         ],
         "summary": "Whatsapp.receiveUsers",
         "operationId": "get_api_whatsapp_conversations",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:9` → `Whatsapp.receiveUsers`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:10` → `Whatsapp.receiveUsers`",
         "security": [
           {
             "bearerAuth": []
@@ -15657,7 +15742,7 @@
         ],
         "summary": "Whatsapp.changeName",
         "operationId": "post_api_whatsapp_conversations",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:10` → `Whatsapp.changeName`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:11` → `Whatsapp.changeName`",
         "security": [
           {
             "bearerAuth": []
@@ -15693,7 +15778,7 @@
         ],
         "summary": "Whatsapp.getLastMessages",
         "operationId": "get_api_whatsapp_Lastconversation",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:13` → `Whatsapp.getLastMessages`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:14` → `Whatsapp.getLastMessages`",
         "security": [
           {
             "bearerAuth": []
@@ -15711,6 +15796,34 @@
         }
       }
     },
+    "/api/whatsapp/modelos": {
+      "get": {
+        "tags": [
+          "Whatsapp"
+        ],
+        "summary": "Whatsapp.listarModelos",
+        "operationId": "get_api_whatsapp_modelos",
+        "description": "Modelos de template prontos (nome na Meta, texto e variáveis), para a tela de\ndisparo. Os modelos ficam em services/whatsappModelos.ts.\n\n**Portaria:** login, nível 5 ou mais.\n\n**Código:** `routes/Whatsapp.Routes.ts:18` → `Whatsapp.listarModelos`",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-portaria": "login, nível 5 ou mais",
+        "x-nivel-minimo": 5,
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sem credencial válida"
+          },
+          "403": {
+            "description": "Permissão insuficiente (precisa de nível 5)"
+          }
+        }
+      }
+    },
     "/api/whatsapp/sendMsg": {
       "post": {
         "tags": [
@@ -15718,7 +15831,7 @@
         ],
         "summary": "Whatsapp.sendMessage",
         "operationId": "post_api_whatsapp_sendMsg",
-        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:14` → `Whatsapp.sendMessage`",
+        "description": "**Portaria:** login, qualquer nível.\n\n**Código:** `routes/Whatsapp.Routes.ts:15` → `Whatsapp.sendMessage`",
         "security": [
           {
             "bearerAuth": []

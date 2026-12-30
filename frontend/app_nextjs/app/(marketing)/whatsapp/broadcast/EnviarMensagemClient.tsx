@@ -6,7 +6,29 @@ import React, { useState } from "react";
 import axios from "axios";
 import { useNotification } from "@/lib/NotificationContext";
 
-export default function EnviarMensagemClient({ user }: { user: User }) {
+/** Template pronto (backend/src/services/whatsappModelos.ts). */
+export interface ModeloWhatsapp {
+  /** Nome do template na Meta. */
+  nome: string;
+  titulo: string;
+  corpo: string | null;
+  /** Valor de {{1}}, {{2}}..., com os coringas. */
+  parametros: string[];
+  /** Só vai para quem tem chamado em aberto com este assunto. */
+  assunto?: string;
+}
+
+const textoDoModelo = (m: ModeloWhatsapp) =>
+  m.corpo?.replace(/\{\{(\d+)\}\}/g, (original, n) => m.parametros[Number(n) - 1] ?? original) ??
+  "O texto deste template está só no Gerenciador do WhatsApp.";
+
+export default function EnviarMensagemClient({
+  user,
+  modelos,
+}: {
+  user: User;
+  modelos: ModeloWhatsapp[];
+}) {
   const token = user?.token;
   const { showSuccess, showError } = useNotification();
 
@@ -31,6 +53,9 @@ export default function EnviarMensagemClient({ user }: { user: User }) {
   // --- Message States ---
   const [messageMode, setMessageMode] = useState<"text" | "template">("text");
   const [messageText, setMessageText] = useState("");
+  // Modelo pronto escolhido ("" = personalizado, com o nome digitado)
+  const [modeloNome, setModeloNome] = useState("");
+  const modelo = modelos.find((m) => m.nome === modeloNome);
   const [templateName, setTemplateName] = useState("");
   // Valores das variáveis do template, na ordem: {{1}}, {{2}}, ...
   const [templateParams, setTemplateParams] = useState<string[]>([]);
@@ -181,18 +206,23 @@ export default function EnviarMensagemClient({ user }: { user: User }) {
       return;
     }
 
-    if (messageMode === "template" && !templateName.trim()) {
+    if (messageMode === "template" && !modelo && !templateName.trim()) {
       showError("Digite o nome do template.");
       return;
     }
 
     if (
       messageMode === "template" &&
+      !modelo &&
       [...templateHeaderParams, ...templateParams].some((p) => !p.trim())
     ) {
       showError("Preencha todas as variáveis do template.");
       return;
     }
+
+    const nomeEnviado = modelo ? modelo.nome : templateName.trim();
+    const corpoEnviado = modelo ? modelo.parametros : templateParams;
+    const cabecalhoEnviado = modelo ? [] : templateHeaderParams;
 
     try {
       setLoading(true);
@@ -206,14 +236,14 @@ export default function EnviarMensagemClient({ user }: { user: User }) {
         pon: enviarPonInteira ? searchPon : undefined,
         status: enviarPonInteira ? searchStatus : undefined,
         message: messageMode === "text" ? messageText : undefined,
-        templateName: messageMode === "template" ? templateName : undefined,
+        templateName: messageMode === "template" ? nomeEnviado : undefined,
         templateParams:
-          messageMode === "template" && templateParams.length > 0
-            ? templateParams
+          messageMode === "template" && corpoEnviado.length > 0
+            ? corpoEnviado
             : undefined,
         templateHeaderParams:
-          messageMode === "template" && templateHeaderParams.length > 0
-            ? templateHeaderParams
+          messageMode === "template" && cabecalhoEnviado.length > 0
+            ? cabecalhoEnviado
             : undefined,
       };
 
@@ -514,6 +544,47 @@ export default function EnviarMensagemClient({ user }: { user: User }) {
                 </div>
               ) : (
                 <div>
+                  <label
+                    className="block text-sm font-medium mb-1"
+                    htmlFor="modelo-template"
+                  >
+                    Modelo
+                  </label>
+                  <select
+                    id="modelo-template"
+                    className="w-full border rounded p-2 mb-3"
+                    value={modeloNome}
+                    onChange={(e) => setModeloNome(e.target.value)}
+                  >
+                    <option value="">Personalizado (digitar o nome)</option>
+                    {modelos.map((m) => (
+                      <option key={m.nome} value={m.nome}>
+                        {m.titulo}
+                      </option>
+                    ))}
+                  </select>
+
+                  {modelo ? (
+                    <div>
+                      <p className="whitespace-pre-wrap break-words rounded border border-green-200 bg-green-50 p-3 text-sm text-gray-800">
+                        {textoDoModelo(modelo)}
+                      </p>
+                      <p className="text-xs text-gray-500 mt-2">
+                        * Template <code>{modelo.nome}</code>. Precisa estar
+                        aprovado no Gerenciador do WhatsApp.
+                        {modelo.parametros.length > 0 &&
+                          " Os campos entre chaves são preenchidos com os dados de cada cliente."}
+                      </p>
+                      {modelo.assunto && (
+                        <p className="mt-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+                          Só recebe quem tem chamado em aberto com o assunto{" "}
+                          <strong>{modelo.assunto}</strong> e ainda não foi
+                          avisado. Os outros aparecem como falha.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <>
                   <label className="block text-sm font-medium mb-1">
                     Nome do Template
                   </label>
@@ -545,8 +616,13 @@ export default function EnviarMensagemClient({ user }: { user: User }) {
                       <code>{"{login}"}</code>, <code>{"{slot}"}</code>,{" "}
                       <code>{"{pon}"}</code> e <code>{"{slotpon}"}</code>, que
                       são substituídos pelos dados de cada cliente no envio.
+                      Com <code>{"{chamado}"}</code> ou{" "}
+                      <code>{"{abertura}"}</code> (número e data do chamado), só
+                      recebe quem tem chamado em aberto.
                     </p>
                   </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -586,7 +662,9 @@ export default function EnviarMensagemClient({ user }: { user: User }) {
                 <p>
                   Modo:{" "}
                   <strong>
-                    {messageMode === "text" ? "Texto Livre" : "Template"}
+                    {messageMode === "text"
+                      ? "Texto Livre"
+                      : `Template${modelo ? ` (${modelo.titulo})` : ""}`}
                   </strong>
                 </p>
               </div>

@@ -8,6 +8,14 @@ import { In, Like } from "typeorm";
 import axios from "axios";
 import { ClientesEntities } from "../entities/ClientesEntities";
 import MkauthSource from "../database/MkauthSource";
+import { MODELOS_WHATSAPP, modeloPorNome, montarTexto } from "../services/whatsappModelos";
+import {
+  chamadosAbertosDe,
+  ChamadoDoAviso,
+  enviarComRegistro,
+  ultimosAvisos,
+} from "../services/chamadoAvisos";
+import { usuarioDe } from "../services/mkauthTitulos";
 
 const isSandbox = process.env.SERVIDOR_HOMOLOGACAO === "true";
 
@@ -424,7 +432,12 @@ class WhatsappController {
   };
 
   // Substitui tokens do tipo {nome} pelos dados do cliente dentro das variáveis do template
-  private resolveTemplateParams = (client: any, params: string[]) => {
+  private resolveTemplateParams = (
+    client: any,
+    params: string[],
+    // Só quando o template usa o chamado em aberto do cliente
+    chamado?: ChamadoDoAviso,
+  ) => {
     const portaOlt = client?.porta_olt ?? "";
     const tokens: Record<string, string> = {
       nome: (client?.nome ?? "").trim(),
@@ -432,6 +445,7 @@ class WhatsappController {
       slot: portaOlt.substring(0, 2),
       pon: portaOlt.substring(2, 4),
       slotpon: portaOlt.substring(0, 4),
+      ...(chamado ? { chamado: chamado.chamado, abertura: chamado.abertura } : {}),
     };
 
     return params.map((param) => {
@@ -458,6 +472,11 @@ class WhatsappController {
 
     if (!s) return null;
     return p ? `${s}${p}` : s;
+  };
+
+  /** Modelos de template prontos, para a tela de disparo. */
+  listarModelos = (_req: Request, res: Response) => {
+    res.status(200).json({ modelos: MODELOS_WHATSAPP });
   };
 
   sendBroadcast = async (req: Request, res: Response) => {
@@ -532,7 +551,43 @@ class WhatsappController {
         return;
       }
 
+      // Modelo ligado a um assunto de chamado (ou variável com {chamado} ou
+      // {abertura}): só vai para quem tem o chamado em aberto.
+      const modelo = modeloPorNome(templateName);
+      const usaChamado =
+        !!templateName &&
+        (!!modelo?.assunto ||
+          [...bodyParams, ...headerParams].some((p) => /\{(chamado|abertura)\}/i.test(p)));
+      const chamados = usaChamado
+        ? await chamadosAbertosDe(
+            clients.map((c) => c.login).filter((l): l is string => !!l),
+            modelo?.assunto,
+          )
+        : new Map<string, ChamadoDoAviso>();
+      const avisados = modelo?.assunto
+        ? await ultimosAvisos([...chamados.values()].map((c) => Number(c.id)))
+        : new Map();
+
       for (const client of clients) {
+        const chamado = chamados.get(String(client.login ?? "").trim().toLowerCase());
+        if (usaChamado && !chamado) {
+          failureCount++;
+          errors.push({
+            clientId: client.id,
+            error: `${client.login}: sem chamado em aberto${modelo?.assunto ? ` com o assunto ${modelo.assunto}` : ""}`,
+          });
+          continue;
+        }
+        const avisado = chamado && avisados.get(Number(chamado.id));
+        if (avisado && avisado.situacao !== "falhou") {
+          failureCount++;
+          errors.push({
+            clientId: client.id,
+            error: `${client.login}: já avisado do chamado ${chamado.chamado}. Para mandar de novo, use a fila de chamados`,
+          });
+          continue;
+        }
+
         // Prioritize cellphone, then landline, clean up non-digits
         let phone = client.celular || client.fone;
         if (!phone) {
@@ -560,13 +615,29 @@ class WhatsappController {
 
         try {
           if (templateName) {
-            await this.MensagemTemplate(
-              cleanPhone,
-              templateName,
-              templateLanguage || "pt_BR",
-              this.resolveTemplateParams(client, bodyParams),
-              this.resolveTemplateParams(client, headerParams),
-            );
+            const valores = this.resolveTemplateParams(client, bodyParams, chamado);
+            const enviar = () =>
+              this.MensagemTemplate(
+                cleanPhone,
+                templateName,
+                templateLanguage || "pt_BR",
+                valores,
+                this.resolveTemplateParams(client, headerParams, chamado),
+              );
+            if (chamado && modelo?.assunto) {
+              await enviarComRegistro(
+                {
+                  chamado_id: Number(chamado.id),
+                  modelo: modelo.nome,
+                  numero: cleanPhone,
+                  texto: montarTexto(modelo.corpo ?? "", valores),
+                  por: usuarioDe(req),
+                },
+                enviar,
+              );
+            } else {
+              await enviar();
+            }
           } else {
             await this.MensagensComuns(cleanPhone, message);
           }

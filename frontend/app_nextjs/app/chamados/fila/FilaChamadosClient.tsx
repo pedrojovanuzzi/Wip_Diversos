@@ -14,6 +14,7 @@ import { CampoAssunto } from "./CampoAssunto";
 import { CampoTecnicos } from "./CampoTecnicos";
 import { MensagensChamado } from "./MensagensChamado";
 import { EnderecoChamado } from "./EnderecoChamado";
+import { AvisarCliente, SITUACAO_AVISO, type AvisoChamado } from "./AvisarCliente";
 import { GraficoAssuntos, type PeriodoFechados } from "./GraficoAssuntos";
 import { ChamadosPorTecnico, type Arrastado } from "./ChamadosPorTecnico";
 import { BARRA_CRITICO, PRIORIDADES, criticoPendente, prioridadeDe } from "./prioridades";
@@ -49,6 +50,10 @@ export interface ChamadoFila {
   /** Marcado como "precisa visualizar" (sai quando alguém abre), "aaaa-mm-dd hh:mm". */
   visualizar_em?: string | null;
   visualizar_por?: string | null;
+  /** O assunto tem aviso pronto de WhatsApp para o cliente. */
+  pode_avisar?: boolean;
+  /** Último aviso mandado. */
+  aviso?: AvisoChamado | null;
   /** Endereços do cadastro do cliente (vazio = sem endereço). */
   enderecos?: { rotulo: string; texto: string; busca: string }[];
 }
@@ -145,6 +150,8 @@ export default function FilaChamadosClient({
   const [vendo, setVendo] = useState<ChamadoFila | null>(null);
   // chamado com a janela de endereço aberta
   const [vendoEndereco, setVendoEndereco] = useState<ChamadoFila | null>(null);
+  // chamado com a janela do aviso por WhatsApp aberta
+  const [avisando, setAvisando] = useState<ChamadoFila | null>(null);
   const [criando, setCriando] = useState(false);
   // chamado sendo arrastado para um técnico (a lista não recarrega no meio)
   const [arrastando, setArrastando] = useState<Arrastado | null>(null);
@@ -804,6 +811,27 @@ export default function FilaChamadosClient({
                           </>
                         )}
                         <span className={`block text-[10.5px] font-mono ${c.visualizar_em ? "text-gray-700" : "text-gray-400"}`}>nº {c.chamado}</span>
+                        {c.pode_avisar && (
+                          <button
+                            type="button"
+                            disabled={salvandoEste}
+                            onClick={() => setAvisando(c)}
+                            title={
+                              c.aviso
+                                ? `Aviso de ${dataHoraBr(c.aviso.em)}, por ${c.aviso.por}${c.aviso.erro ? `: ${c.aviso.erro}` : ""}`
+                                : "Mandar o aviso deste assunto ao cliente, pelo WhatsApp"
+                            }
+                            className={`mt-1 h-[22px] px-2 rounded-md border bg-white text-[11px] font-semibold whitespace-nowrap disabled:opacity-50 ${
+                              c.aviso?.situacao === "falhou"
+                                ? "border-red-400 text-red-700 hover:bg-red-50"
+                                : "border-green-600 text-green-700 hover:bg-green-50"
+                            }`}
+                          >
+                            {c.aviso
+                              ? `Aviso: ${(SITUACAO_AVISO[c.aviso.situacao] ?? c.aviso.situacao).toLowerCase()}`
+                              : "Avisar cliente"}
+                          </button>
+                        )}
                       </td>
                       <td className="px-2 py-1">
                         <CampoTecnicos
@@ -926,6 +954,19 @@ export default function FilaChamadosClient({
 
       {vendoEndereco && (
         <EnderecoChamado chamado={vendoEndereco} onFechar={() => setVendoEndereco(null)} />
+      )}
+
+      {avisando && (
+        <AvisarCliente
+          token={user.token}
+          chamado={avisando}
+          onFechar={() => setAvisando(null)}
+          onEnviado={() => {
+            showSuccess(`Aviso do chamado ${avisando.chamado} enviado.`);
+            setAvisando(null);
+            startTransition(() => router.refresh());
+          }}
+        />
       )}
 
       {criando && (

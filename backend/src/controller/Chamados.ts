@@ -25,6 +25,10 @@ import {
 } from "../services/chamadoTecnicos";
 import notificacaoApp from "../services/NotificacaoAppService";
 import { enderecosDoCliente } from "../services/notificacaoAppDetalhes";
+import Whatsapp from "./Whatsapp";
+import { modeloDoAssunto, montarTexto, numeroWhatsapp } from "../services/whatsappModelos";
+import { enviarComRegistro, erroDaMeta, ultimosAvisos } from "../services/chamadoAvisos";
+import { limparVariavel } from "../services/monitorRedeAvisos";
 
 type CategoryTotals = {
   instalacao: number;
@@ -1174,7 +1178,7 @@ class Chamados {
    * cada poucos segundos e só busca a fila inteira quando ela é outra.
    */
   private static async calcularVersaoFila(): Promise<string> {
-    const [[c], [p], [k], [a], [t], [v]] = await Promise.all([
+    const [[c], [p], [k], [a], [t], [v], [w]] = await Promise.all([
       MkauthSource.query(
         `SELECT COUNT(*) AS n,
                 COALESCE(SUM(CRC32(CONCAT_WS('|', s.id, COALESCE(s.assunto, ''),
@@ -1204,8 +1208,12 @@ class Chamados {
         `SELECT COUNT(*) AS n, COALESCE(SUM(CRC32(CONCAT_WS('|', chamado_id, em, por))), 0) AS soma
            FROM chamados_visualizar`,
       ),
+      AppDataSource.query(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(CRC32(CONCAT_WS('|', id, situacao))), 0) AS soma
+           FROM chamados_avisos`,
+      ),
     ]);
-    return [c, p, k, a, t, v].map((x) => `${x.n}.${x.soma}`).join("-");
+    return [c, p, k, a, t, v, w].map((x) => `${x.n}.${x.soma}`).join("-");
   }
 
   /** Só a versão da fila (`{ versao }`), para a tela saber se precisa recarregar. */
@@ -1234,6 +1242,7 @@ class Chamados {
    * `atendimento_em` e `atendimento_por`.
    * Os marcados como "precisa visualizar" (chamados_visualizar) trazem
    * `visualizar_em` e `visualizar_por`; a ordem deles não muda.
+   * `pode_avisar`: o assunto tem aviso pronto de WhatsApp; `aviso` é o último mandado.
    * `enderecos`: endereço completo do cadastro do cliente (e o GPS, se houver).
    * `versao` é a mesma de `versaoFila`.
    */
@@ -1339,6 +1348,7 @@ class Chamados {
           )
         : [];
       const visualizar = new Map(aVisualizar.map((x) => [Number(x.chamado_id), x]));
+      const avisos = await ultimosAvisos(chamados.map((c: any) => Number(c.id)));
 
       // Em atendimento, depois em espera, depois concluídos (na ordem em que
       // foram concluídos). Empate mantém a ordem de prioridade da consulta.
@@ -1430,6 +1440,8 @@ class Chamados {
           atendimento_por: atendimentos.get(Number(c.id))?.por ?? null,
           visualizar_em: visualizar.get(Number(c.id))?.em ?? null,
           visualizar_por: visualizar.get(Number(c.id))?.por ?? null,
+          pode_avisar: !!modeloDoAssunto(c.assunto),
+          aviso: avisos.get(Number(c.id)) ?? null,
         })),
         tecnicos: listaTecnicos.map((t: any) => ({
           id: Number(t.id),
@@ -1987,6 +1999,114 @@ class Chamados {
       }
       console.error("Erro ao fechar chamado:", error);
       res.status(500).json({ message: "Erro ao fechar o chamado." });
+    }
+  }
+
+  /** O que vai no aviso de um chamado em aberto. Lança ErroDeUso se não dá para avisar. */
+  private static async montarAviso(id: number) {
+    const [c] = await MkauthSource.query(
+      `SELECT id, chamado, assunto, login, nome, DATE_FORMAT(abertura, '%d/%m/%Y') AS abertura
+         FROM sis_suporte WHERE id = ? AND status = 'aberto' LIMIT 1`,
+      [id],
+    );
+    if (!c) throw new ErroDeUso("Chamado não encontrado ou já fechado.");
+    const modelo = modeloDoAssunto(c.assunto);
+    if (!modelo?.corpo) throw new ErroDeUso("Este assunto não tem aviso pronto de WhatsApp.");
+    // Pelo login: é o cadastro do titular que recebe, não um número digitado.
+    const [cliente] = await MkauthSource.query(
+      `SELECT nome, celular, fone FROM sis_cliente WHERE login = ?
+        ORDER BY cli_ativado = 's' DESC LIMIT 1`,
+      [c.login],
+    );
+    const numero = numeroWhatsapp(cliente?.celular, cliente?.fone);
+    if (!numero) throw new ErroDeUso("O cliente não tem celular válido no cadastro.");
+    const dados: Record<string, unknown> = {
+      nome: cliente?.nome || c.nome,
+      login: c.login,
+      chamado: c.chamado,
+      abertura: c.abertura,
+    };
+    const valores = modelo.parametros.map((p) =>
+      limparVariavel(p.replace(/\{(\w+)\}/g, (_o, k) => String(dados[k] ?? "")), "-"),
+    );
+    return {
+      chamado: String(c.chamado),
+      modelo: modelo.nome,
+      numero,
+      valores,
+      texto: montarTexto(modelo.corpo, valores),
+    };
+  }
+
+  /** Prévia do aviso por WhatsApp: `{ texto, numero, modelo, ultimo }`. */
+  public async previaAvisoFila(req: Request, res: Response) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ message: "Chamado inválido." });
+      return;
+    }
+    try {
+      const { texto, numero, modelo } = await Chamados.montarAviso(id);
+      const ultimo = (await ultimosAvisos([id])).get(id) ?? null;
+      res.status(200).json({ texto, numero, modelo, ultimo });
+    } catch (error) {
+      if (error instanceof ErroDeUso) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
+      console.error("Erro na prévia do aviso:", error);
+      res.status(500).json({ message: "Erro ao montar o aviso." });
+    }
+  }
+
+  /**
+   * Manda ao cliente o aviso por WhatsApp do assunto do chamado e registra em
+   * chamados_avisos e no sis_ativ. Corpo: `{ reenviar?: boolean }`, obrigatório
+   * se o cliente já foi avisado (menos quando o último envio falhou).
+   */
+  public async avisarFila(req: Request, res: Response) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ message: "Chamado inválido." });
+      return;
+    }
+    try {
+      const aviso = await Chamados.montarAviso(id);
+      const ultimo = (await ultimosAvisos([id])).get(id);
+      if (ultimo && ultimo.situacao !== "falhou" && req.body?.reenviar !== true) {
+        res.status(409).json({ message: `O cliente já foi avisado por ${ultimo.por}.` });
+        return;
+      }
+      try {
+        await enviarComRegistro(
+          {
+            chamado_id: id,
+            modelo: aviso.modelo,
+            numero: aviso.numero,
+            texto: aviso.texto,
+            por: usuarioDe(req),
+          },
+          () => Whatsapp.MensagemTemplate(aviso.numero, aviso.modelo, "pt_BR", aviso.valores),
+        );
+      } catch (error: any) {
+        console.error("Erro ao mandar o aviso do chamado:", erroDaMeta(error));
+        res.status(502).json({ message: `O aviso não foi enviado: ${erroDaMeta(error)}` });
+        return;
+      }
+      // A mensagem já saiu: falha no log do MK-Auth não vira erro.
+      await registrarAtividade(
+        MkauthSource.manager,
+        req,
+        `avisou o cliente do chamado ${aviso.chamado} pelo WhatsApp (${aviso.numero})`,
+      ).catch((e) => console.error("Erro ao registrar o aviso no MK-Auth:", e));
+      res.status(201).json({ enviado: true });
+    } catch (error) {
+      if (error instanceof ErroDeUso) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
+      console.error("Erro ao avisar o cliente do chamado:", error);
+      res.status(500).json({ message: "Erro ao avisar o cliente." });
     }
   }
 }

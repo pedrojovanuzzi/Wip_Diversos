@@ -44,6 +44,9 @@ vi.mock("../../../database/API_MK", () => ({
   },
 }));
 
+const mockSituacoes = vi.hoisted(() => vi.fn());
+vi.mock("../../../services/chamadoAvisos", () => ({ atualizarSituacoes: mockSituacoes }));
+
 vi.mock("fs", () => ({
   default: {
     readFile: vi.fn((_path: any, _enc: any, cb: any) => cb(null, "[]")),
@@ -124,6 +127,17 @@ describe("webhook.handler", () => {
       await index(req, res);
 
       expect(res.sendStatus).toHaveBeenCalledWith(200);
+      expect(mockQueueAdd).not.toHaveBeenCalled();
+    });
+
+    it("repassa a situação de entrega aos avisos de chamado, sem enfileirar", async () => {
+      const statuses = [{ id: "wamid.1", status: "delivered" }];
+      await index(
+        makeReq({}, { entry: [{ id: "production-id", changes: [{ value: { statuses } }] }] }),
+        makeRes(),
+      );
+
+      expect(mockSituacoes).toHaveBeenCalledWith(statuses);
       expect(mockQueueAdd).not.toHaveBeenCalled();
     });
 

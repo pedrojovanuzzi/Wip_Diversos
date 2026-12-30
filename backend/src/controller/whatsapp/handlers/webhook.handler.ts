@@ -9,6 +9,7 @@ import Conversations from "../../../entities/APIMK/Conversations";
 import { isSandbox, logFilePath, manutencao, redisOptions } from "../config";
 import fs from "fs";
 import Redis from "ioredis";
+import { atualizarSituacoes } from "../../../services/chamadoAvisos";
 
 // Deduplicação persistente: sobrevive a restarts do servidor.
 // TTL de 24h cobre toda a janela de retry do Meta.
@@ -66,7 +67,9 @@ export async function index(req: Request, res: Response) {
           for (const change of entry.changes) {
             const value = change.value;
 
-            // Ignora eventos de status (delivered, read, sent, failed)
+            // Eventos de status (delivered, read, sent, failed): só interessam
+            // para os avisos de chamado, que guardam a situação da entrega.
+            if (value && value.statuses) await atualizarSituacoes(value.statuses);
             if (value && value.statuses && !value.messages) {
               continue;
             }

@@ -40,6 +40,12 @@ router.put("/fila/:id/visualizar", protegido(2), Chamados.visualizarFila);
 router.get("/fila/:id/mensagens", protegido(2), Chamados.mensagensFila);
 // Responde um chamado em aberto (grava no sis_msg do MK-Auth como provedor).
 router.post("/fila/:id/mensagens", protegido(2), Chamados.responderFila);
+// Prévia do aviso por WhatsApp ao cliente do chamado: texto pronto, número e o último aviso
+// mandado. Só para assunto que tem modelo (ex.: CANCELAMENTO PELA EMPRESA).
+router.get("/fila/:id/aviso", protegido(2), Chamados.previaAvisoFila);
+// Manda o aviso por WhatsApp (template da Meta) e guarda quem mandou, o texto e a situação da
+// entrega. Quem já foi avisado só recebe de novo com { reenviar: true }.
+router.post("/fila/:id/aviso", protegido(2), Chamados.avisarFila);
 // Fecha um chamado em aberto, que já tenha técnico, com o motivo (grava no MK-Auth e registra no log
 // de atividades dele).
 router.post("/fila/:id/fechar", protegido(2), Chamados.fecharFila);
