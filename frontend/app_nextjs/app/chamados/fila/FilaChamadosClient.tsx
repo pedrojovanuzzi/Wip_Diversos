@@ -19,6 +19,7 @@ import { GraficoAssuntos, type PeriodoFechados } from "./GraficoAssuntos";
 import { ChamadosPorTecnico, type Arrastado } from "./ChamadosPorTecnico";
 import { BARRA_CRITICO, PRIORIDADES, criticoPendente, prioridadeDe } from "./prioridades";
 import { useFilaAoVivo } from "./useFilaAoVivo";
+import { buscarNaFila } from "./busca";
 import { ConsultasCpf, type TotalConsultasCpf } from "./ConsultasCpf";
 
 export interface ChamadoFila {
@@ -153,6 +154,8 @@ export default function FilaChamadosClient({
   // chamado com a janela do aviso por WhatsApp aberta
   const [avisando, setAvisando] = useState<ChamadoFila | null>(null);
   const [criando, setCriando] = useState(false);
+  // busca da lista (só aqui na tela: nome de cliente não vai para a URL)
+  const [busca, setBusca] = useState("");
   // chamado sendo arrastado para um técnico (a lista não recarrega no meio)
   const [arrastando, setArrastando] = useState<Arrastado | null>(null);
   // relógio do tempo de espera dos chamados altos e críticos
@@ -403,6 +406,10 @@ export default function FilaChamadosClient({
       return decrescente ? -r : r;
     });
   }, [filtrados, diaFiltro, hoje, ordenar, decrescente]);
+  // A busca vale só para a tabela: os gráficos e os totais seguem os filtros.
+  const buscando = busca.trim() !== "";
+  const visiveis = useMemo(() => buscarNaFila(lista, busca), [lista, busca]);
+  const temFiltro = marcados.size > 0 || prioridades.size > 0 || !!diaFiltro;
   // A ordem é a posição na fila de atendimento inteira (do filtro de
   // técnicos), mesmo olhando um dia só ou ordenando por outra coluna.
   const ordem = useMemo(() => new Map(chamados.map((c, i) => [c.id, i + 1])), [chamados]);
@@ -516,6 +523,32 @@ export default function FilaChamadosClient({
 
         {/* Filtros: técnicos, prioridade e dia num bloco só */}
         <section className="bg-white rounded-lg border border-gray-200 shadow-sm px-3 py-2 mb-3 flex flex-wrap items-start gap-x-6 gap-y-1.5">
+          <div role="search" className="w-full flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <input
+              type="search"
+              aria-label="Buscar na fila"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setBusca("")}
+              placeholder="Buscar por cliente, PPPoE, endereço, assunto ou nº do chamado"
+              className="h-[34px] w-full sm:w-[460px] px-3 rounded-md border border-gray-300 bg-white text-gray-800 text-[13px] placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+            {buscando && (
+              <>
+                <span role="status" className="text-[12px] text-gray-600">
+                  {visiveis.length} de {lista.length} chamado(s)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBusca("")}
+                  className="text-[12px] font-semibold text-blue-700 hover:underline"
+                >
+                  Limpar busca
+                </button>
+              </>
+            )}
+          </div>
+
           <div role="group" aria-label="Técnicos" className="flex flex-wrap items-center gap-1.5">
             <h2 className={tituloFiltro}>Técnicos</h2>
             <button
@@ -637,7 +670,7 @@ export default function FilaChamadosClient({
                 </tr>
               </thead>
               <tbody>
-                {lista.map((c) => {
+                {visiveis.map((c) => {
                   const p = prioridadeDe(c.prioridade);
                   const salvandoEste = salvando === c.id;
                   const dia = c.visita?.slice(0, 10) || "";
@@ -905,9 +938,12 @@ export default function FilaChamadosClient({
               </tbody>
             </table>
           </div>
-          {!carregando && lista.length === 0 && (
+          {!carregando && visiveis.length === 0 && (
             <p className="text-center py-10 text-[15px] text-gray-500">
-              {erro || "Nenhum chamado em aberto."}
+              {erro ||
+                (buscando && lista.length > 0
+                  ? `Nenhum chamado encontrado para "${busca.trim()}"${temFiltro ? " nos filtros marcados" : ""}.`
+                  : "Nenhum chamado em aberto.")}
             </p>
           )}
         </section>
@@ -929,7 +965,7 @@ export default function FilaChamadosClient({
           lista={lista}
           tecnicos={dados.tecnicos}
           escolhidos={verTecnicos}
-          filtrado={marcados.size > 0 || prioridades.size > 0 || !!diaFiltro}
+          filtrado={temFiltro}
           hoje={hoje}
           carregando={carregando}
           chip={chip}

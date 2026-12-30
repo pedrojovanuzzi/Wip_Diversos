@@ -72,6 +72,32 @@ test.describe("páginas abrem sem erro", () => {
   }
 });
 
+test("fila de chamados: a busca acha o cliente", async ({ page }) => {
+  await entrarCom(page, TOKEN[2]);
+  await page.goto("/chamados/fila", { waitUntil: "networkidle" });
+  const busca = page.getByLabel("Buscar na fila");
+  const linhas = page.locator("table").first().locator("tbody tr");
+  await expect(linhas).toHaveCount(5);
+
+  // Nome fora de ordem, PPPoE, endereço, assunto com acento e número.
+  for (const [texto, achado] of [
+    ["cancelado cliente", "Cliente Cancelado"],
+    ["OUTRO.CLI", "Outro Cliente"],
+    ["rua de teste", "Cliente Atendido"],
+    ["instalação", "Outro Cliente"],
+    ["29102610203040", "Cliente Pronto"],
+  ]) {
+    await busca.fill(texto);
+    await expect(linhas).toHaveCount(1);
+    await expect(linhas).toContainText(achado);
+  }
+
+  await busca.fill("ninguem");
+  await expect(page.getByText('Nenhum chamado encontrado para "ninguem".')).toBeVisible();
+  await page.getByRole("button", { name: "Limpar busca" }).click();
+  await expect(linhas).toHaveCount(5);
+});
+
 test.describe("portaria", () => {
   for (const [rota, token] of BARRADAS) {
     test(`${rota} barra ${token ?? "quem não está logado"}`, async ({ page }) => {
